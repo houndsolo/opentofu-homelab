@@ -123,6 +123,7 @@ run "inventory_targets" {
         "Storage/ceph-cluster.json"                        = "ceph-cluster"
         "Storage/ceph-osd.json"                            = "ceph-osd"
         "Storage/ceph-rgw-buckets.json"                    = "ceph-rgw-buckets"
+        "Storage/zfs-pools.json"                           = "zfs-pools"
         "Storage/ceph-cluster-advanced.json"               = "ceph-cluster-advanced"
         "Storage/ceph-filesystem.json"                     = "ceph-filesystem"
         "Storage/ceph-osd-device-details.json"             = "ceph-osd-device-details"
@@ -166,7 +167,7 @@ run "inventory_targets" {
       contains(jsondecode(content).tags, "ceph") &&
       length([for l in jsondecode(content).links : l if l.type == "dashboards" && contains(l.tags, "ceph")]) == 1 &&
       !strcontains(content, "$datasource") && !strcontains(content, "$${datasource}")
-    ) if startswith(rel, "Storage/")])
+    ) if startswith(rel, "Storage/ceph-")])
     error_message = "Ceph dashboards carry the ceph tag, a Ceph dashboards dropdown, and no $datasource references."
   }
 

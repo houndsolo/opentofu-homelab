@@ -199,6 +199,7 @@ folder (tags `lylat-<folder>`).
 | Storage | Ceph RBD details (mixin) (`ceph-rbd-details`) | ceph-mixin | One image: IOPS, throughput, latency |
 | Storage | Ceph filesystem (mixin) (`ceph-filesystem`) | ceph-mixin | CephFS pools, MDS requests, sessions, caps |
 | Storage | Ceph RGW buckets (`ceph-rgw-buckets`) | custom (`rgw.py`) | Per-bucket size, objects, growth, quotas from [pve-collectors](pve-collectors/README.md) |
+| Storage | ZFS pools (`zfs-pools`) | custom (`zfs.py`) | Pool state, fill, scrubs, per-disk ZFS + SMART errors, disk I/O, ARC, NFS server (pool-level only: no dataset names); zfs-pool-stats from [pve-collectors](pve-collectors/README.md) |
 | Proxmox | Proxmox overview (`proxmox-overview`) | custom (job `pvestatd`) | Cluster, nodes table, node trends, top guests, storage |
 | Proxmox | Proxmox node (`proxmox-node`) | custom | One node: CPU/memory/load, NICs, its guests and storages, node_exporter extras |
 | Proxmox | Proxmox guests (`proxmox-guest`) | custom | Guest table, then one guest: CPU, memory, pressure, disks, NICs |
@@ -293,7 +294,7 @@ Never edit the JSON by hand; regenerate it, review the diff, apply. File and fol
 - **Custom:** run `python3 -I modules/services/monitoring/dashboards/custom.py` (offline). Builders:
   `custom.py` (overview, FRR, probes, monitoring stack, Ceph), `pve.py` (Proxmox), `fwwan.py`, `logs.py`,
   `wireless.py` (its docstring lists the `wlc_*` names it relies on), `databases.py` (Postgres, Valkey),
-  `promtsdb.py`, `mimir.py`, `loki.py`, `telegraf.py`, `nginx.py`, `dns.py`, `rgw.py`, `snmp.py`, `triage.py`;
+  `promtsdb.py`, `mimir.py`, `loki.py`, `telegraf.py`, `nginx.py`, `dns.py`, `rgw.py`, `zfs.py`, `snmp.py`, `triage.py`;
   `theme.py` is the palette pass both scripts apply.
 - **fw-wan snapshot:** after changing fw-wan's firewall, NAT, interfaces or VRFs, run
   `python3 -I modules/services/monitoring/dashboards/fwwan_config.py` (reads the config over

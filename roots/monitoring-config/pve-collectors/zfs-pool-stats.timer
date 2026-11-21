@@ -1,0 +1,11 @@
+# Installed by roots/monitoring-config/pve-collectors/zfs-install.sh (not managed by OpenTofu).
+[Unit]
+Description=Collect ZFS pool health every minute
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=1min
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

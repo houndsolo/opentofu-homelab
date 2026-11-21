@@ -1,0 +1,97 @@
+{
+ "output_version": {
+  "command": "zpool get",
+  "vers_major": 0,
+  "vers_minor": 1
+ },
+ "pools": {
+  "sauria": {
+   "name": "sauria",
+   "pool_guid": 13730845256705986243,
+   "properties": {
+    "allocated": {
+     "source": {
+      "data": "-",
+      "type": "NONE"
+     },
+     "value": 28593407164416
+    },
+    "capacity": {
+     "source": {
+      "data": "-",
+      "type": "NONE"
+     },
+     "value": 89
+    },
+    "dedupratio": {
+     "source": {
+      "data": "-",
+      "type": "NONE"
+     },
+     "value": "1.01"
+    },
+    "feature@block_cloning": {
+     "source": {
+      "data": "-",
+      "type": "LOCAL"
+     },
+     "value": "disabled"
+    },
+    "feature@fast_dedup": {
+     "source": {
+      "data": "-",
+      "type": "LOCAL"
+     },
+     "value": "disabled"
+    },
+    "feature@zstd_compress": {
+     "source": {
+      "data": "-",
+      "type": "LOCAL"
+     },
+     "value": "enabled"
+    },
+    "fragmentation": {
+     "source": {
+      "data": "-",
+      "type": "NONE"
+     },
+     "value": 40
+    },
+    "free": {
+     "source": {
+      "data": "-",
+      "type": "NONE"
+     },
+     "value": 3412689125376
+    },
+    "freeing": {
+     "source": {
+      "data": "-",
+      "type": "NONE"
+     },
+     "value": 0
+    },
+    "leaked": {
+     "source": {
+      "data": "-",
+      "type": "NONE"
+     },
+     "value": 0
+    },
+    "size": {
+     "source": {
+      "data": "-",
+      "type": "NONE"
+     },
+     "value": 32006096289792
+    }
+   },
+   "spa_version": 5000,
+   "state": "ONLINE",
+   "txg": 16106459,
+   "type": "POOL",
+   "zpl_version": 5
+  }
+ }
+}

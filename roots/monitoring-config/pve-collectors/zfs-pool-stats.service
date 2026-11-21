@@ -1,0 +1,11 @@
+# Installed by roots/monitoring-config/pve-collectors/zfs-install.sh (not managed by OpenTofu).
+[Unit]
+Description=ZFS pool/vdev/dataset health for node_exporter (zfs_pools.prom)
+After=zfs.target
+ConditionPathIsDirectory=/var/lib/prometheus/node-exporter
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/zfs-pool-stats
+Nice=10
+TimeoutStartSec=90

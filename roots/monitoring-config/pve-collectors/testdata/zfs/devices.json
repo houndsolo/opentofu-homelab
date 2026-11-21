@@ -1,0 +1,6 @@
+{
+ "/dev/disk/by-id/wwn-0x5000c500dc894a84-part1": "sde",
+ "/dev/disk/by-id/wwn-0x5000c500c626f2e5-part1": "sdf",
+ "/dev/disk/by-id/ata-ST8000DM004-2U9188_ZR14NMWD-part1": "sdg",
+ "/dev/disk/by-id/ata-ST8000DM004-2U9188_ZR14NN9D-part1": "sdh"
+}

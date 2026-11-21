@@ -96,6 +96,13 @@ locals {
         static_configs = [for t in var.targets.node : {
           targets = ["${t.address}:9100"], labels = merge({ host = t.host }, t.labels)
         }]
+        # ZFS dataset names below the pool are private (owner's request): drop node_exporter's
+        # per-dataset objset kstats and the child datasets' filesystem series. Pool roots stay
+        # (pool fill on the ZFS dashboard), and so does a ZFS root filesystem mounted at "/".
+        metric_relabel_configs = [
+          { source_labels = ["__name__", "dataset"], regex = "node_zfs_zpool_dataset_.+;.+/.+", action = "drop" },
+          { source_labels = ["__name__", "fstype", "device", "mountpoint"], regex = "node_filesystem_.+;zfs;.+/.+;/.+", action = "drop" },
+        ]
       },
       {
         job_name = "vyos-node"

@@ -1,0 +1,134 @@
+{
+ "output_version": {
+  "command": "zpool status",
+  "vers_major": 0,
+  "vers_minor": 1
+ },
+ "pools": {
+  "sauria": {
+   "action": "Enable all features using 'zpool upgrade'. Once this is done,\n\tthe pool may no longer be accessible by software that does not support\n\tthe features. See zpool-features(7) for details.\n",
+   "error_count": 0,
+   "name": "sauria",
+   "pool_guid": 13730845256705986243,
+   "scan_stats": {
+    "bytes_per_scan": 0,
+    "end_time": 1794191854,
+    "errors": 0,
+    "examined": 28593429659648,
+    "function": "SCRUB",
+    "issued": 28593397522432,
+    "issued_bytes_per_scan": 4429430243328,
+    "pass_start": 1794178269,
+    "processed": 0,
+    "scrub_pause": 0,
+    "scrub_spent_paused": 0,
+    "skipped": 6217728,
+    "start_time": 1794115442,
+    "state": "FINISHED",
+    "to_examine": 28593405100032
+   },
+   "spa_version": 5000,
+   "state": "ONLINE",
+   "status": "Some supported and requested features are not enabled on the pool.\n\tThe pool can still be used, but some features are unavailable.\n",
+   "txg": 16106459,
+   "vdevs": {
+    "sauria": {
+     "alloc_space": 28593407164416,
+     "checksum_errors": 0,
+     "class": "normal",
+     "def_space": 23254429335552,
+     "guid": 13730845256705986243,
+     "name": "sauria",
+     "read_errors": 0,
+     "state": "ONLINE",
+     "total_space": 32006096289792,
+     "vdev_type": "root",
+     "vdevs": {
+      "raidz1-0": {
+       "alloc_space": 28593407164416,
+       "checksum_errors": 0,
+       "class": "normal",
+       "def_space": 23254429335552,
+       "guid": 831114671340801965,
+       "name": "raidz1-0",
+       "read_errors": 0,
+       "rep_dev_size": 32006096289792,
+       "state": "ONLINE",
+       "total_space": 32006096289792,
+       "vdev_type": "raidz",
+       "vdevs": {
+        "ata-ST8000DM004-2U9188_ZR14NMWD": {
+         "checksum_errors": 0,
+         "class": "normal",
+         "devid": "ata-ST8000DM004-2U9188_ZR14NMWD-part1",
+         "guid": 17615158242446033416,
+         "name": "ata-ST8000DM004-2U9188_ZR14NMWD",
+         "path": "/dev/disk/by-id/ata-ST8000DM004-2U9188_ZR14NMWD-part1",
+         "phys_path": "pci-0000:08:00.0-sas-phy2-lun-0",
+         "phys_space": 8001553432576,
+         "read_errors": 0,
+         "rep_dev_size": 8001528791040,
+         "slow_ios": 0,
+         "state": "ONLINE",
+         "vdev_type": "disk",
+         "write_errors": 0
+        },
+        "ata-ST8000DM004-2U9188_ZR14NN9D": {
+         "checksum_errors": 0,
+         "class": "normal",
+         "devid": "ata-ST8000DM004-2U9188_ZR14NN9D-part1",
+         "guid": 14635456325330997117,
+         "name": "ata-ST8000DM004-2U9188_ZR14NN9D",
+         "path": "/dev/disk/by-id/ata-ST8000DM004-2U9188_ZR14NN9D-part1",
+         "phys_path": "pci-0000:08:00.0-sas-phy3-lun-0",
+         "phys_space": 8001553432576,
+         "read_errors": 0,
+         "rep_dev_size": 8001528791040,
+         "slow_ios": 0,
+         "state": "ONLINE",
+         "vdev_type": "disk",
+         "write_errors": 0
+        },
+        "wwn-0x5000c500c626f2e5": {
+         "checksum_errors": 0,
+         "class": "normal",
+         "devid": "ata-ST8000DM004-2CX188_ZCT2MCWB-part1",
+         "guid": 11033529558040377389,
+         "name": "wwn-0x5000c500c626f2e5",
+         "path": "/dev/disk/by-id/wwn-0x5000c500c626f2e5-part1",
+         "phys_path": "pci-0000:08:00.0-sas-phy1-lun-0",
+         "phys_space": 8001553432576,
+         "read_errors": 0,
+         "rep_dev_size": 8001528791040,
+         "slow_ios": 0,
+         "state": "ONLINE",
+         "vdev_type": "disk",
+         "write_errors": 0
+        },
+        "wwn-0x5000c500dc894a84": {
+         "checksum_errors": 0,
+         "class": "normal",
+         "devid": "ata-ST8000DM004-2CX188_ZR121NB4-part1",
+         "guid": 9382726878895548012,
+         "name": "wwn-0x5000c500dc894a84",
+         "path": "/dev/disk/by-id/wwn-0x5000c500dc894a84-part1",
+         "phys_path": "pci-0000:08:00.0-sas-phy0-lun-0",
+         "phys_space": 8001553432576,
+         "read_errors": 0,
+         "rep_dev_size": 8001528791040,
+         "slow_ios": 0,
+         "state": "ONLINE",
+         "vdev_type": "disk",
+         "write_errors": 0
+        }
+       },
+       "write_errors": 0
+      }
+     },
+     "write_errors": 0
+    }
+   },
+   "zpl_version": 5
+  }
+ }
+}

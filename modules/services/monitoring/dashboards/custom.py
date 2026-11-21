@@ -8,7 +8,7 @@ so edit this script and re-run it rather than editing them by hand. It needs no
 network access. Most dashboards are built by the modules main() imports, each
 with its own DASHBOARDS map: pve.py (Proxmox, pvestatd), fwwan.py (fw-wan), logs.py
 (the log dashboards, Loki), wireless.py (C9800 telemetry, wlc_* series), rgw.py
-(Ceph RGW buckets), snmp.py, dns.py, nginx.py, triage.py, and the Databases folder
+(Ceph RGW buckets), zfs.py (ZFS pools), snmp.py, dns.py, nginx.py, triage.py, and the Databases folder
 (databases.py, promtsdb.py, mimir.py, loki.py, telegraf.py). Each dashboard:
 
 - queries the provisioned Prometheus datasource (uid "prometheus") directly;
@@ -2084,10 +2084,12 @@ def main():
     import telegraf
     import triage
     import wireless
+    import zfs
     for rel, build in {**DASHBOARDS, **pve.DASHBOARDS, **fwwan.DASHBOARDS, **logs.DASHBOARDS,
                        **wireless.DASHBOARDS, **rgw.DASHBOARDS, **snmp.DASHBOARDS, **triage.DASHBOARDS,
                        **databases.DASHBOARDS, **nginx.DASHBOARDS, **dns.DASHBOARDS, **promtsdb.DASHBOARDS,
-                       **mimir.DASHBOARDS, **loki.DASHBOARDS, **telegraf.DASHBOARDS}.items():
+                       **mimir.DASHBOARDS, **loki.DASHBOARDS, **telegraf.DASHBOARDS,
+                       **zfs.DASHBOARDS}.items():
         out = HERE / rel
         out.parent.mkdir(parents=True, exist_ok=True)
         dash = theme.apply_theme(theme.categorize(build(), rel))
