@@ -199,6 +199,7 @@ variable "blackbox_https_targets" {
     bao         = "https://bao.lylat.space/v1/sys/health?standbyok=true" # through the proxy to bao01-03: 200 = an unsealed node answered
     proxy       = "https://proxy.lylat.space/"                           # the proxy's landing page
     drawio      = "https://drawio.lylat.space/"                          # through the proxy to drawio01
+    matrix      = "https://matrix.lylat.space/_matrix/client/versions"   # through the proxy to matrix01
     pve         = "https://pve.lylat.space/"                             # Proxmox cluster UI (greatfox's pve-greatfox isn't probed: often off)
   }
 }

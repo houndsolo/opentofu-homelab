@@ -17,7 +17,7 @@ locals {
   # The roles services-config configures (node_exporter and Grafana Alloy from there), in the order of the
   # node job's targets. Alloy: HTTP on the telemetry address (alloy job); it pushes to Loki's telemetry VIP
   # (logging-guard allows 10.55.0.0/16 on 3100).
-  service_config_roles = ["dns", "valkey", "netbox", "nextcloud", "radius", "forgejo", "arr", "bao", "drawio", "proxy", "ticketing"]
+  service_config_roles = ["dns", "valkey", "netbox", "nextcloud", "radius", "forgejo", "arr", "bao", "drawio", "matrix", "proxy", "ticketing"]
   alloy_service_vms    = { for name, vm in local.service_vms : name => vm if contains(local.service_config_roles, coalesce(vm.role, "-")) }
   deploy_vms           = merge(local.monitoring_vms, local.grafana_vms, local.logging_vms)
 

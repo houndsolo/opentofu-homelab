@@ -811,6 +811,40 @@ vms = {
       ssh_pubkeys  = ["desktop"]
     }
   }
+  matrix01 = {
+    # Matrix homeserver (services-config matrix.tf): continuwuity as a Podman Quadlet container, database on this
+    # disk (RocksDB). Internal only, no federation; https://matrix.lylat.space via the proxy pair.
+    owner              = "services-vms"
+    role               = "matrix"
+    ha                 = { group = "matrix" } # Proxmox HA restarts it elsewhere if fichina dies (single VM, no spread rule)
+    node               = "fichina"
+    vm_id              = 1164
+    image              = "debian13"
+    management_address = "10.20.11.64/16"
+    network_devices = [
+      {
+        bridge       = "vmbr4000"
+        vlan_id      = 1201
+        ipv4_address = "10.52.23.64/16"
+        ipv4_gateway = "10.52.0.1"
+        ipv6_address = "fd69:5201::23:64/64"
+      },
+      {
+        bridge       = "vmbr4000"
+        vlan_id      = 1501
+        ipv4_address = "10.55.23.64/16"
+        ipv6_address = "fd69:5501::23:64/64"
+      },
+    ]
+    config = {
+      tags         = ["opentofu", "debian", "matrix"]
+      cpu_cores    = 2
+      memory_mb    = 2048 # continuwuity idles at ~100-300 MB for a few users; RocksDB cache
+      disk_size_gb = 30   # OS + image + database and media uploads (grows with attachments; Proxmox can grow it)
+      ssh_username = "mechanic"
+      ssh_pubkeys  = ["desktop"]
+    }
+  }
   valkey01 = {
     # Valkey + Sentinel for NetBox (cache and task queue), trio valkey01-03: valkey01 starts as the
     # primary, the others replicate; the three Sentinels (quorum 2) promote a replica if the primary
