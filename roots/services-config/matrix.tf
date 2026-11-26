@@ -4,6 +4,8 @@
 # through the proxy pair (proxy.tf). Server name matrix.lylat.space: user IDs are @<name>:matrix.lylat.space and
 # can never change, so the name stays even if the VM is renamed. The database lives on the VM's disk
 # (/var/lib/continuwuity), backed up with the VM by PBS.
+# ntfy runs beside it as the UnifiedPush server for the phones (https://ntfy.lylat.space, internal only): the
+# Android apps keep a connection to it over the VPN, so notifications never go through Google or ntfy.sh.
 # Registration needs a token: the deploy generates one on the VM (/etc/continuwuity/registration_token, root 0600)
 # the first time and never prints or stores it here; the account scripts read it over ssh.
 variable "matrix" {
@@ -13,6 +15,8 @@ variable "matrix" {
     client_url    = optional(string, "https://matrix.lylat.space") # .well-known/matrix/client base URL (through the proxy)
     port          = optional(number, 8008)                         # published on the lylat-app address
     max_upload_mb = optional(number, 100)                          # max_request_size; keep proxy.tf max_body in step
+    ntfy_port     = optional(number, 2586)                         # ntfy, published on the lylat-app address
+    ntfy_base_url = optional(string, "https://ntfy.lylat.space")
   })
   default = {}
 }
@@ -40,6 +44,14 @@ locals {
         client_url       = var.matrix.client_url
         max_request_size = var.matrix.max_upload_mb * 1048576
       }) },
+      { path = "/etc/containers/systemd/ntfy.container", units = ["ntfy"], content = templatefile("${path.module}/templates/ntfy.container.tftpl", {
+        image  = local.container_images.ntfy
+        listen = local.matrix_listen[name]
+        port   = var.matrix.ntfy_port
+      }) },
+      { path = "/etc/ntfy/server.yml", units = ["ntfy"], restart = true, content = templatefile("${path.module}/templates/ntfy.server.yml.tftpl", {
+        base_url = var.matrix.ntfy_base_url
+      }) },
     ]
   }
 }
@@ -51,16 +63,19 @@ module "matrix" {
   name   = "matrix"
   host   = each.key
   files  = each.value
-  units  = ["continuwuity"]
-  images = [local.container_images.continuwuity]
-  dirs   = [{ path = "/var/lib/continuwuity", mode = "0700" }]
+  units  = ["continuwuity", "ntfy"]
+  images = [local.container_images.continuwuity, local.container_images.ntfy]
+  dirs   = [{ path = "/var/lib/continuwuity", mode = "0700" }, { path = "/var/lib/ntfy", mode = "0700" }]
   # One registration token per server, made on the VM the first time (never in the repo or the state).
   setup = [
     "install -d -m 0755 /etc/continuwuity",
     "[ -s /etc/continuwuity/registration_token ] || (umask 077; head -c 48 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 40 > /etc/continuwuity/registration_token)",
   ]
   # The image is FROM scratch (no shell, no curl), so the health check runs from the host.
-  verify = ["retry curl -fsS -o /dev/null --max-time 5 'http://${local.matrix_listen[each.key]}:${var.matrix.port}/_matrix/client/versions'"]
+  verify = [
+    "retry curl -fsS -o /dev/null --max-time 5 'http://${local.matrix_listen[each.key]}:${var.matrix.port}/_matrix/client/versions'",
+    "retry curl -fsS -o /dev/null --max-time 5 'http://${local.matrix_listen[each.key]}:${var.matrix.ntfy_port}/v1/health'",
+  ]
 }
 
 resource "terraform_data" "matrix" {

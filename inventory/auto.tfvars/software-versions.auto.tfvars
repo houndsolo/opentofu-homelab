@@ -54,6 +54,7 @@ containers = {
   openbao        = { image = "quay.io/openbao/openbao", version = "2.7.2" }                    # openbao.tf (bao01-03)
   drawio         = { image = "docker.io/jgraph/drawio", version = "32.7.4" }                   # drawio.tf (drawio01)
   continuwuity   = { image = "ghcr.io/continuwuity/continuwuity", version = "v26.9.4" }        # matrix.tf (matrix01, Matrix homeserver)
+  ntfy           = { image = "docker.io/binwiederhier/ntfy", version = "v2.38.2" }             # matrix.tf (matrix01, UnifiedPush for the Matrix apps)
 }
 
 # Debian packages: name = version, the upstream version ("18.6" = any Debian revision of 18.6) or a full Debian version

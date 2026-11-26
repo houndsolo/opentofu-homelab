@@ -67,6 +67,8 @@ variable "proxy" {
       # Matrix homeserver (matrix.tf): matrix01. Uploads up to matrix.max_upload_mb; sync long-polls stay under
       # nginx's default 60 s read timeout (clients ask for 30 s).
       matrix = { role = "matrix", port = 8008, max_body = "100m" }
+      # ntfy (matrix.tf, on matrix01): UnifiedPush for the phones. Long-lived subscriptions: no buffering, 1 h timeouts.
+      ntfy = { role = "matrix", port = 2586, websockets = true, stream = true }
     })
     # Plain TCP forwards (nginx stream), name => listen port on every proxy (clients use proxy-vip) and every
     # VM of a role on target_port. Clients must name the port; 22 stays the proxies' own sshd.

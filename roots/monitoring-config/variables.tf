@@ -200,6 +200,7 @@ variable "blackbox_https_targets" {
     proxy       = "https://proxy.lylat.space/"                           # the proxy's landing page
     drawio      = "https://drawio.lylat.space/"                          # through the proxy to drawio01
     matrix      = "https://matrix.lylat.space/_matrix/client/versions"   # through the proxy to matrix01
+    ntfy        = "https://ntfy.lylat.space/v1/health"                   # through the proxy to matrix01
     pve         = "https://pve.lylat.space/"                             # Proxmox cluster UI (greatfox's pve-greatfox isn't probed: often off)
   }
 }

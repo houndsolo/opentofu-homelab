@@ -1,0 +1,22 @@
+# Managed by OpenTofu (services-config, matrix.tf). Local edits are overwritten.
+# ntfy server config (reference: server/server.yml in the ntfy repo, same release as the image).
+base-url: "${base_url}"
+listen-http: ":80"
+# Behind the proxy pair: the visitor is the X-Forwarded-For address.
+behind-proxy: true
+
+# Messages wait here for phones that are offline (VPN down) and are delivered when they reconnect.
+cache-file: "/var/lib/ntfy/cache.db"
+cache-duration: "24h"
+attachment-cache-dir: "/var/lib/ntfy/attachments"
+
+# Open on the internal network only (no public route; reached over the VPN / lab). UnifiedPush topics are long
+# random names the apps create, so they aren't guessable.
+auth-default-access: "read-write"
+enable-login: false
+
+# Short keepalives so the phones' connection survives VPN and mobile NAT timeouts.
+keepalive-interval: "25s"
+
+# Every client is internal: no per-visitor rate limits (Matrix pushes all come from the proxy pair).
+visitor-request-limit-exempt-hosts: "10.0.0.0/8"

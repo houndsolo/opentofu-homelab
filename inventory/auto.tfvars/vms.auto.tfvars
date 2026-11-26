@@ -813,7 +813,8 @@ vms = {
   }
   matrix01 = {
     # Matrix homeserver (services-config matrix.tf): continuwuity as a Podman Quadlet container, database on this
-    # disk (RocksDB). Internal only, no federation; https://matrix.lylat.space via the proxy pair.
+    # disk (RocksDB), plus ntfy (UnifiedPush for the phones). Internal only, no federation;
+    # https://matrix.lylat.space and https://ntfy.lylat.space via the proxy pair.
     owner              = "services-vms"
     role               = "matrix"
     ha                 = { group = "matrix" } # Proxmox HA restarts it elsewhere if fichina dies (single VM, no spread rule)
