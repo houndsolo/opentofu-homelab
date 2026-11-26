@@ -776,6 +776,41 @@ vms = {
       ssh_pubkeys  = ["desktop"]
     }
   }
+  drawio01 = {
+    # draw.io web editor (services-config drawio.tf): the jgraph/drawio image as a Podman Quadlet container,
+    # stateless (diagrams live in the browser or the user's files). https://drawio.lylat.space via the proxy pair.
+    owner              = "services-vms"
+    role               = "drawio"
+    ha                 = { group = "drawio" } # Proxmox HA restarts it elsewhere if fichina dies (single VM, no spread rule)
+    node               = "fichina"
+    vm_id              = 1163
+    image              = "debian13"
+    management_address = "10.20.11.63/16"
+    network_devices = [
+      {
+        # lylat-app (VNI 5201), app id 22: the proxies reach :8080 here. Default route via the anycast gateway.
+        bridge       = "vmbr4000"
+        vlan_id      = 1201
+        ipv4_address = "10.52.22.63/16"
+        ipv4_gateway = "10.52.0.1"
+        ipv6_address = "fd69:5201::22:63/64"
+      },
+      {
+        bridge       = "vmbr4000"
+        vlan_id      = 1501
+        ipv4_address = "10.55.22.63/16"
+        ipv6_address = "fd69:5501::22:63/64"
+      },
+    ]
+    config = {
+      tags         = ["opentofu", "debian", "drawio"]
+      cpu_cores    = 2
+      memory_mb    = 2048 # Tomcat/JVM serving static files
+      disk_size_gb = 10   # OS + the ~1 GB image; no data
+      ssh_username = "mechanic"
+      ssh_pubkeys  = ["desktop"]
+    }
+  }
   valkey01 = {
     # Valkey + Sentinel for NetBox (cache and task queue), trio valkey01-03: valkey01 starts as the
     # primary, the others replicate; the three Sentinels (quorum 2) promote a replica if the primary

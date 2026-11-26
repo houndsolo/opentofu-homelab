@@ -198,6 +198,7 @@ variable "blackbox_https_targets" {
     jellyfin    = "https://jellyfin.lylat.space/health"                  # through the proxy to arr01 (Jellyfin; the arr apps share its VM)
     bao         = "https://bao.lylat.space/v1/sys/health?standbyok=true" # through the proxy to bao01-03: 200 = an unsealed node answered
     proxy       = "https://proxy.lylat.space/"                           # the proxy's landing page
+    drawio      = "https://drawio.lylat.space/"                          # through the proxy to drawio01
     pve         = "https://pve.lylat.space/"                             # Proxmox cluster UI (greatfox's pve-greatfox isn't probed: often off)
   }
 }

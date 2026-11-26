@@ -62,6 +62,8 @@ variable "proxy" {
       seerr    = { role = "arr", port = 5055, websockets = true }
       # OpenBao (openbao.tf): bao01-03, TLS end to end (verified), any node answers (standbys forward).
       bao = { role = "bao", port = 8200, tls_name = "bao.lylat.space" }
+      # draw.io web editor (drawio.tf): drawio01, stateless.
+      drawio = { role = "drawio", port = 8080 }
     })
     # Plain TCP forwards (nginx stream), name => listen port on every proxy (clients use proxy-vip) and every
     # VM of a role on target_port. Clients must name the port; 22 stays the proxies' own sshd.

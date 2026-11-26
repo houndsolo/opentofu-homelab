@@ -52,6 +52,7 @@ containers = {
   seerr          = { image = "docker.io/seerr/seerr", version = "v3.5.2" }                     # arr.tf (Jellyseerr's successor)
   flaresolverr   = { image = "ghcr.io/flaresolverr/flaresolverr", version = "v3.5.2" }         # arr.tf (pod-internal Cloudflare solver for Prowlarr)
   openbao        = { image = "quay.io/openbao/openbao", version = "2.7.2" }                    # openbao.tf (bao01-03)
+  drawio         = { image = "docker.io/jgraph/drawio", version = "32.7.4" }                   # drawio.tf (drawio01)
 }
 
 # Debian packages: name = version, the upstream version ("18.6" = any Debian revision of 18.6) or a full Debian version

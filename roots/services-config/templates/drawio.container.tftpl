@@ -1,0 +1,27 @@
+# Managed by OpenTofu (services-config, drawio.tf). Local edits are overwritten.
+# draw.io web editor (official jgraph/drawio image, Tomcat as uid 1001). Stateless: no volumes. Published on the
+# VM's lylat-app address; the proxy pair serves https://drawio.lylat.space/.
+[Unit]
+Description=draw.io web editor
+Wants=network-online.target
+After=network-online.target
+
+[Container]
+Image=${image}
+ContainerName=drawio
+PublishPort=${listen}:${port}:8080
+Environment=DRAWIO_SERVER_URL=${server_url}
+# Health: Tomcat serves the editor page. Notify=healthy: systemctl start/restart returns only once it does.
+HealthCmd=curl -fsS -o /dev/null http://127.0.0.1:8080/
+HealthInterval=30s
+HealthTimeout=10s
+HealthStartPeriod=2m
+Notify=healthy
+
+[Service]
+Restart=always
+RestartSec=5
+TimeoutStartSec=300
+
+[Install]
+WantedBy=multi-user.target
