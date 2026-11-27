@@ -1,0 +1,58 @@
+# Cilium BGP control plane (v2 API): every worker peers with its leaf through the lylat-k8s anycast gateway
+# 10.57.0.1 (= the leaf of the Proxmox host it runs on, wherever HA moves it) and advertises the LoadBalancer
+# /32s. The leaves answer as AS 65000 on every leaf (local-as), so one peer config fits all nodes.
+# Leaf side: vnis.auto.tfvars lylat-k8s bgp_listen. Keep ASNs in step with talos.cilium.bgp.
+apiVersion: cilium.io/v2
+kind: CiliumBGPClusterConfig
+metadata:
+  name: lylat-leaves
+spec:
+  nodeSelector:
+    matchExpressions:
+      - key: node-role.kubernetes.io/control-plane
+        operator: DoesNotExist
+  bgpInstances:
+    - name: lylat-k8s
+      localASN: 65057
+      peers:
+        - name: leaf
+          peerASN: 65000
+          peerAddress: 10.57.0.1
+          peerConfigRef:
+            name: lylat-leaf
+---
+apiVersion: cilium.io/v2
+kind: CiliumBGPPeerConfig
+metadata:
+  name: lylat-leaf
+spec:
+  timers:
+    holdTimeSeconds: 9
+    keepAliveTimeSeconds: 3
+  gracefulRestart:
+    enabled: true
+    restartTimeSeconds: 120
+  families:
+    - afi: ipv4
+      safi: unicast
+      advertisements:
+        matchLabels:
+          advertise: lylat-leaves
+---
+apiVersion: cilium.io/v2
+kind: CiliumBGPAdvertisement
+metadata:
+  name: loadbalancer-ips
+  labels:
+    advertise: lylat-leaves
+spec:
+  advertisements:
+    - advertisementType: Service
+      service:
+        addresses:
+          - LoadBalancerIP
+      # Every LoadBalancer Service (an empty selector matches nothing, so match on "has no opt-out label").
+      selector:
+        matchExpressions:
+          - key: lylat.space/no-bgp
+            operator: DoesNotExist

@@ -1,0 +1,30 @@
+# OPTIONAL (talos-addons var.cephfs_enabled): ceph-csi-cephfs for ReadWriteMany, subvolumes in group "csi" of the
+# lab's CephFS "cephfs". Separate Ceph client client.k8s-cephfs (its caps include mgr "allow rw", broader than RBD's).
+csiConfig:
+  - clusterID: 3bf61670-e425-4e28-9566-caedf6962e35
+    monitors: [10.27.0.12:6789, 10.27.0.13:6789, 10.27.0.14:6789, 10.27.0.16:6789, 10.27.0.17:6789]
+    cephFS:
+      subvolumeGroup: csi
+
+storageClass:
+  create: true
+  name: cephfs
+  clusterID: 3bf61670-e425-4e28-9566-caedf6962e35
+  fsName: cephfs
+  reclaimPolicy: Delete
+  allowVolumeExpansion: true
+  provisionerSecret: csi-cephfs-secret
+  controllerExpandSecret: csi-cephfs-secret
+  nodeStageSecret: csi-cephfs-secret
+
+secret:
+  create: true
+  name: csi-cephfs-secret
+  userID: k8s-cephfs
+  # userKey: set by roots/talos-addons from var.k8s_cephfs_key
+
+provisioner:
+  replicaCount: 2
+  enableHostNetwork: true
+
+selinuxMount: false

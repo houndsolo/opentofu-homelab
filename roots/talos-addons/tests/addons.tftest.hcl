@@ -1,0 +1,69 @@
+# roots/talos-addons with mocked providers: the manifests parse into the objects it applies, their lab values
+# match talos.auto.tfvars, and the optional parts follow their secrets. Run: tofu -chdir=roots/talos-addons test
+mock_provider "kubernetes" {}
+mock_provider "helm" {}
+
+variables {
+  state_passphrase = "mock-passphrase-for-tests-only-0123456789"
+  k8s_ceph_key     = "mock"
+  k8s_s3           = { access_key = "mock", secret_key = "mock" }
+}
+
+run "objects" {
+  command = plan
+  assert {
+    condition = (
+      contains(keys(local.objects), "CiliumLoadBalancerIPPool/_/default") &&
+      contains(keys(local.objects), "CiliumBGPClusterConfig/_/lylat-leaves") &&
+      contains(keys(local.objects), "Service/hello/hello") &&
+      contains(keys(local.objects), "EndpointSlice/s3-example/rgw-1") &&
+      contains(keys(local.objects), "PersistentVolumeClaim/storage-example/data") &&
+      keys(local.namespaces) == ["Namespace/_/hello", "Namespace/_/s3-example", "Namespace/_/storage-example"]
+    )
+    error_message = "Every manifest file becomes kind/namespace/name objects; namespaces are applied first."
+  }
+  assert {
+    condition     = local.objects["Service/hello/hello"].metadata.annotations["lbipam.cilium.io/ips"] == "10.57.200.10"
+    error_message = "The sample app pins 10.57.200.10 from the LB pool."
+  }
+  assert {
+    condition     = length(helm_release.ceph_csi_rbd) == 1 && length(helm_release.ceph_csi_cephfs) == 0 && length(kubernetes_secret_v1.s3_credentials) == 1
+    error_message = "RBD and the S3 example follow their secrets; CephFS is off without its key."
+  }
+}
+
+run "no_secrets_no_storage" {
+  command = plan
+  variables {
+    k8s_ceph_key    = null
+    k8s_s3          = null
+    storage_example = false
+  }
+  assert {
+    condition     = length(helm_release.ceph_csi_rbd) == 0 && !contains(keys(local.objects), "EndpointSlice/s3-example/rgw-1")
+    error_message = "Without the Ceph key and S3 user, ceph-csi and the S3 example are skipped."
+  }
+}
+
+run "pool_mismatch_is_caught" {
+  command = plan
+  variables {
+    talos = {
+      cluster_name       = "lylat-k8s"
+      talos_version      = "v1.14.7"
+      config_contract    = "v1.14"
+      kubernetes_version = "v1.37.1"
+      extensions         = ["siderolabs/qemu-guest-agent"]
+      endpoint_vip       = "10.20.57.10"
+      node_subnet        = "10.57.0.0/16"
+      nameservers        = ["10.8.53.53"]
+      time_servers       = ["10.20.10.255"]
+      cilium = {
+        version  = "1.20.5"
+        lb_pools = { default = "10.57.201.0/24" }
+        bgp      = { local_asn = 65057, peer_asn = 65000, peer_address = "10.57.0.1" }
+      }
+    }
+  }
+  expect_failures = [check.manifests_match_inventory]
+}

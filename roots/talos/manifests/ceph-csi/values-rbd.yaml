@@ -1,0 +1,41 @@
+# ceph-csi-rbd against the lab's EXTERNAL Ceph (Proxmox-managed, tentacle 20.2.2; not Rook). roots/talos-addons
+# adds secret.userKey (client.k8s's key, k8s.secret.auto.tfvars) at apply; it never lives in git.
+csiConfig:
+  - clusterID: 3bf61670-e425-4e28-9566-caedf6962e35 # ceph fsid
+    monitors: # all five mons (ceph mon dump, 2026-11-27); v1 port, the kernel client speaks both
+      - 10.27.0.12:6789 # macbeth
+      - 10.27.0.13:6789 # titania
+      - 10.27.0.14:6789 # zoness
+      - 10.27.0.16:6789 # eldarad
+      - 10.27.0.17:6789 # venom
+
+storageClass:
+  create: true
+  name: ceph-rbd
+  annotations:
+    storageclass.kubernetes.io/is-default-class: "true"
+  clusterID: 3bf61670-e425-4e28-9566-caedf6962e35
+  pool: k8s-rbd # own pool, not Proxmox's ceph_rbd (README.md#ceph)
+  imageFeatures: layering,exclusive-lock,object-map,fast-diff # all supported by the Talos 6.18 kernel rbd client
+  reclaimPolicy: Delete
+  allowVolumeExpansion: true
+  mountOptions:
+    - discard
+  provisionerSecret: csi-rbd-secret
+  controllerExpandSecret: csi-rbd-secret
+  nodeStageSecret: csi-rbd-secret
+
+secret:
+  create: true
+  name: csi-rbd-secret
+  userID: k8s # client.k8s (no "client." prefix)
+  # userKey: set by roots/talos-addons from var.k8s_ceph_key
+
+provisioner:
+  replicaCount: 2
+  # The provisioner talks to the mons/OSDs itself; on the host network it uses the workers' Ceph public NIC
+  # (eth2, 10.27/16) directly instead of relying on pod masquerading toward 10.27.
+  enableHostNetwork: true
+
+# Talos: /etc is read-only and there is no SELinux policy to mount.
+selinuxMount: false

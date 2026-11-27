@@ -1,0 +1,16 @@
+# NOT applied (roots/talos-addons doesn't read it): the zero-leaf-change alternative to BGP. One node answers ARP
+# for each LoadBalancer IP on the lylat-k8s segment; EVPN learns it as a type-2 route like a keepalived VIP.
+# Needs l2announcements.enabled=true (and k8sClientRateLimit raised) in cilium/values.yaml. No ECMP, failover
+# = lease timeout (~15 s) + EVPN MAC move. README.md#load-balancing.
+apiVersion: cilium.io/v2alpha1
+kind: CiliumL2AnnouncementPolicy
+metadata:
+  name: lylat-k8s-segment
+spec:
+  nodeSelector:
+    matchExpressions:
+      - key: node-role.kubernetes.io/control-plane
+        operator: DoesNotExist
+  interfaces:
+    - ^eth1$
+  loadBalancerIPs: true

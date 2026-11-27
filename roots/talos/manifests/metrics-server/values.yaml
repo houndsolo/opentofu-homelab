@@ -1,0 +1,7 @@
+# metrics-server (kubectl top, HPA). Talos kubelets serve self-signed certs unless
+# KubeletConfig rotate-server-certificates + a CSR approver are set up; until then skip kubelet TLS verification
+# (the scrape stays inside the cluster). README.md open question.
+args:
+  - --kubelet-insecure-tls
+  - --kubelet-preferred-address-types=InternalIP
+replicas: 2

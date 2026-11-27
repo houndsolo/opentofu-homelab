@@ -1,0 +1,85 @@
+# S3 on the lab's Ceph RGW (radosgw on macbeth/titania/venom :7480, Ceph public network) for an app:
+# - Service "rgw" without a selector + an EndpointSlice with the three gateways: apps use
+#   http://rgw.s3-example.svc:7480 and Cilium balances across the RGWs (what haproxy does for Loki/Mimir).
+# - Secret "s3-credentials" (AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY) is created by roots/talos-addons from
+#   var.k8s_s3 (RGW user k8s-apps, k8s.secret.auto.tfvars), never committed.
+# - A CronJob lists/writes the bucket hourly with rclone, as a smoke test.
+# The workers reach 10.27.0.x on their Ceph public NIC (eth2); pods are masqueraded to the node there.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: s3-example
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: rgw
+  namespace: s3-example
+spec:
+  ports:
+    - { name: http, port: 7480, targetPort: 7480, protocol: TCP }
+---
+apiVersion: discovery.k8s.io/v1
+kind: EndpointSlice
+metadata:
+  name: rgw-1
+  namespace: s3-example
+  labels:
+    kubernetes.io/service-name: rgw
+    endpointslice.kubernetes.io/managed-by: talos-addons.lylat.space
+addressType: IPv4
+ports:
+  - { name: http, port: 7480, protocol: TCP }
+endpoints:
+  - addresses: ["10.27.0.12"] # macbeth
+  - addresses: ["10.27.0.13"] # titania
+  - addresses: ["10.27.0.17"] # venom
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: rclone
+  namespace: s3-example
+data:
+  rclone.conf: |
+    [rgw]
+    type = s3
+    provider = Ceph
+    env_auth = true
+    endpoint = http://rgw.s3-example.svc:7480
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: s3-smoke
+  namespace: s3-example
+spec:
+  schedule: "17 * * * *"
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        spec:
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            seccompProfile: { type: RuntimeDefault }
+          containers:
+            - name: rclone
+              image: docker.io/rclone/rclone:1.72.0
+              command: ["sh", "-c", "date | rclone --config /config/rclone.conf rcat rgw:k8s-example/smoke/last-run.txt && rclone --config /config/rclone.conf ls rgw:k8s-example"]
+              envFrom:
+                - secretRef: { name: s3-credentials }
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities: { drop: [ALL] }
+              volumeMounts:
+                - { name: config, mountPath: /config }
+              resources:
+                requests: { cpu: 10m, memory: 32Mi }
+                limits: { memory: 128Mi }
+          volumes:
+            - name: config
+              configMap: { name: rclone }

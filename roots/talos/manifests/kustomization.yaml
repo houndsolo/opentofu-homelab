@@ -1,0 +1,10 @@
+# Every plain manifest roots/talos-addons applies (helm values files are not listed: they feed helm_release).
+# Validation: kubectl kustomize roots/talos/manifests | kubeconform (README.md#validation).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - cilium/lb-ipam.yaml
+  - cilium/bgp.yaml
+  - ceph-csi/example-pvc.yaml
+  - rgw-example/rgw-example.yaml
+  - hello/hello.yaml

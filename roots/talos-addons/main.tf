@@ -1,0 +1,137 @@
+# Add-ons on the running Talos cluster (roots/talos builds it): Cilium LB-IPAM pool + BGP peering, ceph-csi (RBD;
+# CephFS optional), an RGW/S3 example, a sample LoadBalancer app, metrics-server.
+#
+# A separate root on purpose: the helm/kubernetes providers need a reachable API server at plan time
+# (kubernetes_manifest reads the OpenAPI schema and the CRDs), which doesn't exist until roots/talos has been
+# applied. In one root the first plan can't work, and a later cluster replacement would plan against a provider
+# configured from values that are unknown (README.md#why-two-roots).
+#
+# The manifests are plain YAML under roots/talos/manifests (kubeconform/kustomize-checkable); the checks below
+# keep their lab values (pool, ASNs) in step with talos.auto.tfvars.
+provider "kubernetes" {
+  config_path = pathexpand(var.kubeconfig_path)
+}
+
+provider "helm" {
+  kubernetes = {
+    config_path = pathexpand(var.kubeconfig_path)
+  }
+}
+
+locals {
+  manifests = "${path.module}/../talos/manifests"
+
+  # Whether each optional part is on. Only whether a secret is set, never its value, so not sensitive.
+  rbd_enabled    = nonsensitive(var.k8s_ceph_key != null)
+  cephfs_enabled = nonsensitive(var.k8s_cephfs_key != null)
+  s3_enabled     = nonsensitive(var.k8s_s3 != null)
+
+  # Multi-document YAML file -> { "<kind>/<namespace>/<name>" = object }.
+  docs = {
+    for f in compact([
+      "cilium/lb-ipam.yaml",
+      "cilium/bgp.yaml",
+      "hello/hello.yaml",
+      var.storage_example ? "ceph-csi/example-pvc.yaml" : "",
+      local.s3_enabled ? "rgw-example/rgw-example.yaml" : "",
+      ]) : f => {
+      for doc in [for d in split("\n---\n", file("${local.manifests}/${f}")) : yamldecode(d) if can(yamldecode(d).kind)] :
+      "${doc.kind}/${try(doc.metadata.namespace, "_")}/${doc.metadata.name}" => doc
+    }
+  }
+  namespaces = merge([for f, docs in local.docs : { for k, d in docs : k => d if d.kind == "Namespace" }]...)
+  objects    = merge([for f, docs in local.docs : { for k, d in docs : k => d if d.kind != "Namespace" }]...)
+
+  lb_pool = local.docs["cilium/lb-ipam.yaml"]["CiliumLoadBalancerIPPool/_/default"]
+  bgp     = local.docs["cilium/bgp.yaml"]["CiliumBGPClusterConfig/_/lylat-leaves"].spec.bgpInstances[0]
+}
+
+check "manifests_match_inventory" {
+  assert {
+    condition = (
+      sort([for b in local.lb_pool.spec.blocks : b.cidr]) == sort(values(var.talos.cilium.lb_pools)) &&
+      local.bgp.localASN == var.talos.cilium.bgp.local_asn &&
+      local.bgp.peers[0].peerASN == var.talos.cilium.bgp.peer_asn &&
+      local.bgp.peers[0].peerAddress == var.talos.cilium.bgp.peer_address
+    )
+    error_message = "manifests/cilium/lb-ipam.yaml or bgp.yaml disagree with talos.cilium in talos.auto.tfvars (pool CIDRs, localASN, peerASN, peerAddress)."
+  }
+}
+
+# Namespaces first (their own resources, so objects can depend on them).
+resource "kubernetes_manifest" "namespace" {
+  for_each = local.namespaces
+  manifest = each.value
+}
+
+resource "kubernetes_manifest" "object" {
+  for_each = local.objects
+  manifest = each.value
+
+  depends_on = [kubernetes_manifest.namespace, helm_release.ceph_csi_rbd, kubernetes_secret_v1.s3_credentials]
+}
+
+# --- ceph-csi (external Ceph) -------------------------------------------------------------------------------
+# Pod Security: Talos enforces "baseline" by default; the node plugins are privileged (they map RBD devices).
+resource "kubernetes_namespace_v1" "ceph_csi" {
+  for_each = toset(concat(local.rbd_enabled ? ["ceph-csi-rbd"] : [], local.cephfs_enabled ? ["ceph-csi-cephfs"] : []))
+  metadata {
+    name = each.key
+    labels = {
+      "pod-security.kubernetes.io/enforce" = "privileged"
+    }
+  }
+}
+
+resource "helm_release" "ceph_csi_rbd" {
+  count      = local.rbd_enabled ? 1 : 0
+  name       = "ceph-csi-rbd"
+  namespace  = kubernetes_namespace_v1.ceph_csi["ceph-csi-rbd"].metadata[0].name
+  repository = "https://ceph.github.io/csi-charts"
+  chart      = "ceph-csi-rbd"
+  version    = var.versions.ceph_csi
+  values     = [file("${local.manifests}/ceph-csi/values-rbd.yaml")]
+  set_sensitive = [{
+    name  = "secret.userKey"
+    value = var.k8s_ceph_key
+  }]
+}
+
+resource "helm_release" "ceph_csi_cephfs" {
+  count      = local.cephfs_enabled ? 1 : 0
+  name       = "ceph-csi-cephfs"
+  namespace  = kubernetes_namespace_v1.ceph_csi["ceph-csi-cephfs"].metadata[0].name
+  repository = "https://ceph.github.io/csi-charts"
+  chart      = "ceph-csi-cephfs"
+  version    = var.versions.ceph_csi
+  values     = [file("${local.manifests}/ceph-csi/values-cephfs.yaml")]
+  set_sensitive = [{
+    name  = "secret.userKey"
+    value = var.k8s_cephfs_key
+  }]
+}
+
+# --- RGW / S3 example -----------------------------------------------------------------------------------------
+resource "kubernetes_secret_v1" "s3_credentials" {
+  count = local.s3_enabled ? 1 : 0
+  metadata {
+    name      = "s3-credentials"
+    namespace = "s3-example"
+  }
+  data = {
+    AWS_ACCESS_KEY_ID     = var.k8s_s3.access_key
+    AWS_SECRET_ACCESS_KEY = var.k8s_s3.secret_key
+  }
+
+  depends_on = [kubernetes_manifest.namespace]
+}
+
+# --- metrics-server -------------------------------------------------------------------------------------------
+resource "helm_release" "metrics_server" {
+  name       = "metrics-server"
+  namespace  = "kube-system"
+  repository = "https://kubernetes-sigs.github.io/metrics-server/"
+  chart      = "metrics-server"
+  version    = var.versions.metrics_server
+  values     = [file("${local.manifests}/metrics-server/values.yaml")]
+}

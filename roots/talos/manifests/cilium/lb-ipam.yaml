@@ -1,0 +1,9 @@
+# Cilium LB-IPAM: the pool LoadBalancer Services get their IP from. Must match talos.cilium.lb_pools
+# (talos.auto.tfvars) and the leaves' bgp_listen.accept_prefixes (vnis.auto.tfvars); roots/talos-addons checks it.
+apiVersion: cilium.io/v2
+kind: CiliumLoadBalancerIPPool
+metadata:
+  name: default
+spec:
+  blocks:
+    - cidr: 10.57.200.0/24

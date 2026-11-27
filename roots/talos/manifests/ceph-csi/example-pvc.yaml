@@ -1,0 +1,54 @@
+# Example: a 1 GiB RBD volume (default StorageClass ceph-rbd) mounted by a one-replica Deployment.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: storage-example
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: data
+  namespace: storage-example
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: ceph-rbd
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: writer
+  namespace: storage-example
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate # RWO: the old pod must release the volume first
+  selector:
+    matchLabels: { app: writer }
+  template:
+    metadata:
+      labels: { app: writer }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        fsGroup: 65534
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: writer
+          image: docker.io/library/busybox:1.37.0
+          command: ["sh", "-c", "while true; do date >> /data/log; tail -n1 /data/log; sleep 60; done"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: data, mountPath: /data }
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { memory: 32Mi }
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: data
