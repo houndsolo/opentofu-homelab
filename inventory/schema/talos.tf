@@ -1,0 +1,83 @@
+variable "talos" {
+  description = <<-EOT
+    The Talos Kubernetes cluster built by roots/talos (VMs = vms entries with owner "talos") and configured by
+    roots/talos-addons. Versions, schematic, API endpoint, cluster networks, Cilium and its BGP peering.
+    Values: inventory/auto.tfvars/talos.auto.tfvars. Design and runbook: roots/talos/README.md.
+  EOT
+  type = object({
+    cluster_name = string # kubeconfig/talosconfig context, etcd/cluster name
+
+    # Installed Talos OS on every node. Bumping it upgrades the nodes in place (talos_machine.image): run that
+    # apply with -parallelism=1 so nodes go one at a time (roots/talos/README.md#upgrades).
+    talos_version = string # "v1.14.7"
+    # Version contract of the generated machine config (talos_machine_configuration.talos_version). Pin it to the
+    # version the cluster was created with; it is not the installed version and is not bumped on upgrades.
+    config_contract = string # "v1.14"
+    # Kubernetes. Bumping it runs Talos's upgrade-k8s procedure (talos_cluster), node by node with health gating.
+    kubernetes_version = string # "v1.37.1"
+
+    # Image Factory schematic: official system extensions and extra kernel arguments. Changing either gives a
+    # new schematic id = a new installer image = an in-place upgrade of every node (same as a version bump).
+    extensions        = list(string)                              # ["siderolabs/qemu-guest-agent"]
+    extra_kernel_args = optional(list(string), ["net.ifnames=0"]) # eth0..ethN in PCI order = Proxmox net0..netN
+
+    # The nocloud qcow2 new VMs are created from (cephfs:import/<image_file_name>). Only used when a VM is
+    # created; an existing VM never sees a change here (same file name, see roots/talos/image.tf). null = talos_version.
+    boot_image_version = optional(string)
+    image_datastore    = optional(string, "cephfs")
+    image_file_name    = optional(string, "talos-nocloud-amd64.qcow2")
+
+    # Kubernetes API: a Talos layer-2 VIP on the control planes' management NIC (eth0, flat 10.20/16), shared by
+    # tofu, talosctl/kubectl on a0-nix and the workers' KubePrism bootstrap. endpoint_name gets a DNS record
+    # (dns-records.auto.tfvars) and a certificate SAN.
+    endpoint_vip  = string           # "10.20.57.10"
+    endpoint_name = optional(string) # "k8s-api.lylat.space"
+
+    # Networks. node_subnet = the zone segment the kubelets/etcd advertise on (the NIC with the default route).
+    node_subnet  = string # "10.57.0.0/16"
+    pod_cidr     = optional(string, "10.244.0.0/16")
+    service_cidr = optional(string, "10.96.0.0/12")
+    nameservers  = list(string) # node resolvers (lab DNS VIP)
+    time_servers = list(string) # NTP (fw-wan on mgmt)
+    install_disk = optional(string, "/dev/vda")
+
+    allow_scheduling_on_control_planes = optional(bool, false)
+
+    # Cilium (CNI, kube-proxy replacement, LB-IPAM, BGP). The chart is rendered by roots/talos (helm_template) into
+    # the control planes' inlineManifests; the LB pool and BGP CRs are roots/talos-addons.
+    cilium = object({
+      version = string # chart + image version, "1.20.5"
+      # LB-IPAM pools: name => CIDR. Inside node_subnet's zone /16 on purpose: the leaves leak only the zone /16
+      # between local VRFs (RM-<VRF>-BGP-TO-LOCAL-VPN), the /32s come in via BGP inside the zone VRF.
+      lb_pools = map(string) # { default = "10.57.200.0/24" }
+      bgp = object({
+        local_asn    = number # the cluster's AS (every node)
+        peer_asn     = number # the leaves' local-as toward the cluster (same on every leaf, so HA moves don't matter)
+        peer_address = string # the zone's anycast gateway = the local leaf, wherever the VM runs
+        # Nodes that speak BGP: "workers" (default), "all".
+        speakers = optional(string, "workers")
+      })
+    })
+  })
+
+  validation {
+    condition = (
+      can(regex("^v[0-9]+\\.[0-9]+\\.[0-9]+$", var.talos.talos_version)) &&
+      can(regex("^v[0-9]+\\.[0-9]+$", var.talos.config_contract)) &&
+      can(regex("^v[0-9]+\\.[0-9]+\\.[0-9]+$", var.talos.kubernetes_version)) &&
+      (var.talos.boot_image_version == null || can(regex("^v[0-9]+\\.[0-9]+\\.[0-9]+$", coalesce(var.talos.boot_image_version, "v0.0.0"))))
+    )
+    error_message = "talos_version, kubernetes_version and boot_image_version are v<major>.<minor>.<patch>; config_contract is v<major>.<minor>."
+  }
+  validation {
+    condition = alltrue([
+      can(cidrhost(var.talos.node_subnet, 0)), can(cidrhost(var.talos.pod_cidr, 0)), can(cidrhost(var.talos.service_cidr, 0)),
+      can(cidrhost("${var.talos.endpoint_vip}/32", 0)), can(cidrhost("${var.talos.cilium.bgp.peer_address}/32", 0)),
+    ]) && alltrue([for cidr in values(var.talos.cilium.lb_pools) : can(cidrhost(cidr, 0))])
+    error_message = "node_subnet, pod_cidr, service_cidr and lb_pools are IPv4 CIDRs; endpoint_vip and bgp.peer_address are IPv4 addresses."
+  }
+  validation {
+    condition     = contains(["workers", "all"], var.talos.cilium.bgp.speakers) && var.talos.cilium.bgp.local_asn != var.talos.cilium.bgp.peer_asn
+    error_message = "cilium.bgp.speakers is workers or all; local_asn and peer_asn differ (eBGP)."
+  }
+}

@@ -2,13 +2,13 @@ variable "vms" {
   description = "VM definitions and overrides. owner selects the deploying root."
   type = map(object({
     image              = optional(string)
-    owner              = string           # fabric-vms, services-vms or workloads.
-    role               = optional(string) # services-vms only: dns, dhcp, monitoring, grafana, logging, metrics, postgres, ticketing, netbox, valkey, proxy, nextcloud, radius, forgejo, arr or bao.
+    owner              = string           # fabric-vms, services-vms, workloads or talos.
+    role               = optional(string) # services-vms: dns, dhcp, monitoring, grafana, logging, metrics, postgres, ticketing, netbox, valkey, proxy, nextcloud, radius, forgejo, arr or bao; talos (required): controlplane or worker.
     node               = optional(string)
     vm_id              = optional(number)
     management_address = optional(string) # IPv4 CIDR, required (validation below); no DHCP for now
     gateway            = optional(string)
-    # Proxmox VE HA (services-vms): the VM becomes an HA resource that the cluster restarts on another
+    # Proxmox VE HA (services-vms, talos): the VM becomes an HA resource that the cluster restarts on another
     # node when its node dies, on any node HA picks (no home node). With a `group`, never on a node
     # with another VM of that group (negative resource-affinity rule); `ha = {}` is a plain HA
     # resource with no placement rule. Disks must be on shared storage
@@ -90,23 +90,24 @@ variable "vms" {
   validation {
     condition = alltrue([
       for vm in values(var.vms) :
-      contains(["fabric-vms", "services-vms", "workloads"], vm.owner) &&
-      (vm.role == null || (vm.owner == "services-vms" && contains(["dns", "dhcp", "monitoring", "grafana", "logging", "metrics", "postgres", "ticketing", "netbox", "valkey", "proxy", "nextcloud", "radius", "forgejo", "arr", "bao", "drawio", "matrix", "hermes"], vm.role)))
+      contains(["fabric-vms", "services-vms", "workloads", "talos"], vm.owner) &&
+      (vm.owner == "talos" ? contains(["controlplane", "worker"], coalesce(vm.role, "none")) :
+      (vm.role == null || (vm.owner == "services-vms" && contains(["dns", "dhcp", "monitoring", "grafana", "logging", "metrics", "postgres", "ticketing", "netbox", "valkey", "proxy", "nextcloud", "radius", "forgejo", "arr", "bao", "drawio", "matrix", "hermes"], vm.role))))
     ])
-    error_message = "owner must be fabric-vms, services-vms or workloads; role (dns, dhcp, monitoring, grafana, logging, metrics, postgres, ticketing, netbox, valkey, proxy, nextcloud, radius, forgejo, arr, bao, drawio, matrix or hermes) applies only to services-vms."
+    error_message = "owner must be fabric-vms, services-vms, workloads or talos; role (dns, dhcp, monitoring, grafana, logging, metrics, postgres, ticketing, netbox, valkey, proxy, nextcloud, radius, forgejo, arr, bao, drawio, matrix or hermes) applies only to services-vms; talos VMs need role controlplane or worker."
   }
 
   validation {
     condition = alltrue([
       for vm in values(var.vms) : vm.ha == null || try(
-        vm.owner == "services-vms" && vm.node != null &&
+        contains(["services-vms", "talos"], vm.owner) && vm.node != null &&
         (vm.ha.group == null || can(regex("^[a-z][a-z0-9-]{0,40}$", vm.ha.group))) &&
         contains(["started", "stopped", "disabled", "ignored"], vm.ha.state) &&
         vm.ha.max_restart >= 0 && vm.ha.max_restart <= 10 &&
         vm.ha.max_relocate >= 0 && vm.ha.max_relocate <= 10, false
       )
     ])
-    error_message = "ha applies only to services-vms VMs with a node; group (optional) is lowercase [a-z][a-z0-9-], state started|stopped|disabled|ignored, max_restart/max_relocate 0..10."
+    error_message = "ha applies only to services-vms and talos VMs with a node; group (optional) is lowercase [a-z][a-z0-9-], state started|stopped|disabled|ignored, max_restart/max_relocate 0..10."
   }
   validation {
     condition = alltrue([

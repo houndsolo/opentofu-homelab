@@ -1732,4 +1732,204 @@ vms = {
       ssh_pubkeys  = ["desktop"]
     }
   }
+
+  # Talos Kubernetes cluster lylat-k8s (roots/talos; design roots/talos/README.md). Zone lylat-k8s (Z = 57): VM id 57<h>,
+  # mgmt 10.20.57.<h>, zone 10.57.57.<h> (app id 57, like dns 53), Ceph public 10.27.57.<h> (workers), telemetry
+  # 10.55.57.<h>. Talos has no ssh/cloud-init user: cloud-init only hands it the NIC addresses (nocloud platform).
+  # NIC order = eth0.. (net.ifnames=0 in the schematic): the Talos config patches name eth0 (VIP) and rely on it.
+  k8s-cp01 = {
+    owner              = "talos"
+    role               = "controlplane"
+    ha                 = { group = "k8s-cp" } # Proxmox HA restarts it elsewhere; never two of the group on one node
+    node               = "fichina"
+    vm_id              = 5711
+    image              = "talos"          # roots/talos adds this vm_images entry (the Image Factory qcow2 it downloads)
+    management_address = "10.20.57.11/16" # eth0: Talos API (50000), Kubernetes API + VIP 10.20.57.10; no gateway
+    network_devices = [
+      {
+        # eth1, lylat-k8s (VNI 5701): kubelet/etcd node IP, pod traffic (Cilium native routing), BGP to the leaf, default route.
+        bridge       = "vmbr4000"
+        vlan_id      = 1701
+        ipv4_address = "10.57.57.11/16"
+        ipv4_gateway = "10.57.0.1"
+      },
+      {
+        # eth2, lylat-telemetry (VNI 5501): node-exporter scrapes, Alloy log pushes. No gateway (on-link).
+        bridge       = "vmbr4000"
+        vlan_id      = 1501
+        ipv4_address = "10.55.57.11/16"
+      },
+    ]
+    config = {
+      tags         = ["opentofu", "talos", "k8s-cp"]
+      cpu_cores    = 4    # etcd + apiserver + Cilium; Talos recommends 4 cores for a control plane
+      memory_mb    = 4096 # small cluster: ~2-2.5 GiB used; Talos minimum 2 GiB, recommended 4 GiB
+      disk_size_gb = 20   # Talos ~1 GB; EPHEMERAL (etcd, images, logs) grows into the rest
+    }
+  }
+  k8s-cp02 = {
+    owner              = "talos"
+    role               = "controlplane"
+    ha                 = { group = "k8s-cp" } # Proxmox HA restarts it elsewhere; never two of the group on one node
+    node               = "titania"
+    vm_id              = 5712
+    image              = "talos"          # roots/talos adds this vm_images entry (the Image Factory qcow2 it downloads)
+    management_address = "10.20.57.12/16" # eth0: Talos API (50000), Kubernetes API + VIP 10.20.57.10; no gateway
+    network_devices = [
+      {
+        # eth1, lylat-k8s (VNI 5701): kubelet/etcd node IP, pod traffic (Cilium native routing), BGP to the leaf, default route.
+        bridge       = "vmbr4000"
+        vlan_id      = 1701
+        ipv4_address = "10.57.57.12/16"
+        ipv4_gateway = "10.57.0.1"
+      },
+      {
+        # eth2, lylat-telemetry (VNI 5501): node-exporter scrapes, Alloy log pushes. No gateway (on-link).
+        bridge       = "vmbr4000"
+        vlan_id      = 1501
+        ipv4_address = "10.55.57.12/16"
+      },
+    ]
+    config = {
+      tags         = ["opentofu", "talos", "k8s-cp"]
+      cpu_cores    = 4    # etcd + apiserver + Cilium; Talos recommends 4 cores for a control plane
+      memory_mb    = 4096 # small cluster: ~2-2.5 GiB used; Talos minimum 2 GiB, recommended 4 GiB
+      disk_size_gb = 20   # Talos ~1 GB; EPHEMERAL (etcd, images, logs) grows into the rest
+    }
+  }
+  k8s-cp03 = {
+    owner              = "talos"
+    role               = "controlplane"
+    ha                 = { group = "k8s-cp" } # Proxmox HA restarts it elsewhere; never two of the group on one node
+    node               = "zoness"
+    vm_id              = 5713
+    image              = "talos"          # roots/talos adds this vm_images entry (the Image Factory qcow2 it downloads)
+    management_address = "10.20.57.13/16" # eth0: Talos API (50000), Kubernetes API + VIP 10.20.57.10; no gateway
+    network_devices = [
+      {
+        # eth1, lylat-k8s (VNI 5701): kubelet/etcd node IP, pod traffic (Cilium native routing), BGP to the leaf, default route.
+        bridge       = "vmbr4000"
+        vlan_id      = 1701
+        ipv4_address = "10.57.57.13/16"
+        ipv4_gateway = "10.57.0.1"
+      },
+      {
+        # eth2, lylat-telemetry (VNI 5501): node-exporter scrapes, Alloy log pushes. No gateway (on-link).
+        bridge       = "vmbr4000"
+        vlan_id      = 1501
+        ipv4_address = "10.55.57.13/16"
+      },
+    ]
+    config = {
+      tags         = ["opentofu", "talos", "k8s-cp"]
+      cpu_cores    = 4    # etcd + apiserver + Cilium; Talos recommends 4 cores for a control plane
+      memory_mb    = 4096 # small cluster: ~2-2.5 GiB used; Talos minimum 2 GiB, recommended 4 GiB
+      disk_size_gb = 20   # Talos ~1 GB; EPHEMERAL (etcd, images, logs) grows into the rest
+    }
+  }
+  k8s-w01 = {
+    owner              = "talos"
+    role               = "worker"
+    ha                 = { group = "k8s-worker" } # Proxmox HA restarts it elsewhere; never two of the group on one node
+    node               = "macbeth"
+    vm_id              = 5721
+    image              = "talos"          # roots/talos adds this vm_images entry (the Image Factory qcow2 it downloads)
+    management_address = "10.20.57.21/16" # eth0: Talos API (50000); no gateway
+    network_devices = [
+      {
+        # eth1, lylat-k8s (VNI 5701): kubelet/etcd node IP, pod traffic (Cilium native routing), BGP to the leaf, default route.
+        bridge       = "vmbr4000"
+        vlan_id      = 1701
+        ipv4_address = "10.57.57.21/16"
+        ipv4_gateway = "10.57.0.1"
+      },
+      {
+        # eth2, Ceph public: ceph-csi (kernel rbd/ceph clients on the node) to the mons/OSDs.
+        bridge       = "vmbr27"
+        ipv4_address = "10.27.57.21/16"
+      },
+      {
+        # eth3, lylat-telemetry (VNI 5501): node-exporter scrapes, Alloy log pushes. No gateway (on-link).
+        bridge       = "vmbr4000"
+        vlan_id      = 1501
+        ipv4_address = "10.55.57.21/16"
+      },
+    ]
+    config = {
+      tags         = ["opentofu", "talos", "k8s-worker"]
+      cpu_cores    = 4
+      memory_mb    = 8192 # workloads; 3 x 8 GiB fits the free RAM on any 6 of the 7 hosts
+      disk_size_gb = 50   # container images + emptyDir; PVCs live in Ceph (ceph-csi), not here
+    }
+  }
+  k8s-w02 = {
+    owner              = "talos"
+    role               = "worker"
+    ha                 = { group = "k8s-worker" } # Proxmox HA restarts it elsewhere; never two of the group on one node
+    node               = "eldarad"
+    vm_id              = 5722
+    image              = "talos"          # roots/talos adds this vm_images entry (the Image Factory qcow2 it downloads)
+    management_address = "10.20.57.22/16" # eth0: Talos API (50000); no gateway
+    network_devices = [
+      {
+        # eth1, lylat-k8s (VNI 5701): kubelet/etcd node IP, pod traffic (Cilium native routing), BGP to the leaf, default route.
+        bridge       = "vmbr4000"
+        vlan_id      = 1701
+        ipv4_address = "10.57.57.22/16"
+        ipv4_gateway = "10.57.0.1"
+      },
+      {
+        # eth2, Ceph public: ceph-csi (kernel rbd/ceph clients on the node) to the mons/OSDs.
+        bridge       = "vmbr27"
+        ipv4_address = "10.27.57.22/16"
+      },
+      {
+        # eth3, lylat-telemetry (VNI 5501): node-exporter scrapes, Alloy log pushes. No gateway (on-link).
+        bridge       = "vmbr4000"
+        vlan_id      = 1501
+        ipv4_address = "10.55.57.22/16"
+      },
+    ]
+    config = {
+      tags         = ["opentofu", "talos", "k8s-worker"]
+      cpu_cores    = 4
+      memory_mb    = 8192 # workloads; 3 x 8 GiB fits the free RAM on any 6 of the 7 hosts
+      disk_size_gb = 50   # container images + emptyDir; PVCs live in Ceph (ceph-csi), not here
+    }
+  }
+  k8s-w03 = {
+    owner              = "talos"
+    role               = "worker"
+    ha                 = { group = "k8s-worker" } # Proxmox HA restarts it elsewhere; never two of the group on one node
+    node               = "fortuna"
+    vm_id              = 5723
+    image              = "talos"          # roots/talos adds this vm_images entry (the Image Factory qcow2 it downloads)
+    management_address = "10.20.57.23/16" # eth0: Talos API (50000); no gateway
+    network_devices = [
+      {
+        # eth1, lylat-k8s (VNI 5701): kubelet/etcd node IP, pod traffic (Cilium native routing), BGP to the leaf, default route.
+        bridge       = "vmbr4000"
+        vlan_id      = 1701
+        ipv4_address = "10.57.57.23/16"
+        ipv4_gateway = "10.57.0.1"
+      },
+      {
+        # eth2, Ceph public: ceph-csi (kernel rbd/ceph clients on the node) to the mons/OSDs.
+        bridge       = "vmbr27"
+        ipv4_address = "10.27.57.23/16"
+      },
+      {
+        # eth3, lylat-telemetry (VNI 5501): node-exporter scrapes, Alloy log pushes. No gateway (on-link).
+        bridge       = "vmbr4000"
+        vlan_id      = 1501
+        ipv4_address = "10.55.57.23/16"
+      },
+    ]
+    config = {
+      tags         = ["opentofu", "talos", "k8s-worker"]
+      cpu_cores    = 4
+      memory_mb    = 8192 # workloads; 3 x 8 GiB fits the free RAM on any 6 of the 7 hosts
+      disk_size_gb = 50   # container images + emptyDir; PVCs live in Ceph (ceph-csi), not here
+    }
+  }
 }
