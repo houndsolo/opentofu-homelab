@@ -1,0 +1,162 @@
+# roots/talos against the real inventory (vms, vnis, talos), every provider mocked: placement, HA spread rules,
+# addresses, the Talos config patches per role, and the checks that keep Cilium's BGP in step with the leaves.
+# Run: tofu -chdir=roots/talos test   (needs no credentials: the provider/secret variables get dummies below)
+mock_provider "proxmox" {}
+mock_provider "helm" {
+  mock_data "helm_template" {
+    defaults = { manifest = "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: mock\n" }
+  }
+}
+mock_provider "talos" {
+  mock_data "talos_image_factory_urls" {
+    defaults = {
+      urls = {
+        installer  = "factory.talos.dev/nocloud-installer/mock:v1.14.7"
+        disk_image = "https://factory.talos.dev/image/mock/v1.14.7/nocloud-amd64.qcow2"
+      }
+    }
+  }
+  mock_data "talos_image_factory_extensions_versions" {
+    defaults = { extensions_info = [{ name = "siderolabs/qemu-guest-agent", ref = "mock", digest = "mock", author = "", description = "" }] }
+  }
+}
+
+variables {
+  pve_api_token      = "mock"
+  greatfox_api_token = "mock"
+  state_passphrase   = "mock-passphrase-for-tests-only-0123456789"
+}
+
+run "nodes_and_placement" {
+  command = plan
+  # The cluster health check needs a live cluster: with no state its result is unknown at plan, which tofu test
+  # reports as a check failure (every run below lists it too).
+  expect_failures = [check.cluster_health]
+  assert {
+    condition = (
+      keys(local.control_plane) == ["k8s-cp01", "k8s-cp02", "k8s-cp03"] &&
+      keys(local.workers) == ["k8s-w01", "k8s-w02", "k8s-w03"] &&
+      local.first_control_plane == "k8s-cp01"
+    )
+    error_message = "Three control planes and three workers from the inventory (owner talos)."
+  }
+  assert {
+    condition = (
+      local.node_ip["k8s-cp01"] == "10.57.57.11" && local.management_ip["k8s-cp01"] == "10.20.57.11" &&
+      local.node_ip["k8s-w03"] == "10.57.57.23" && local.management_ip["k8s-w03"] == "10.20.57.23"
+    )
+    error_message = "Node IP = the zone NIC with the gateway, Talos API = the management address."
+  }
+  assert {
+    condition     = length(distinct([for vm in values(local.nodes) : vm.node])) == 6
+    error_message = "The six nodes start on six different Proxmox hosts."
+  }
+  assert {
+    condition = (
+      proxmox_harule.spread["k8s-cp"].resources == toset(["vm:5711", "vm:5712", "vm:5713"]) &&
+      proxmox_harule.spread["k8s-worker"].resources == toset(["vm:5721", "vm:5722", "vm:5723"]) &&
+      proxmox_harule.spread["k8s-cp"].affinity == "negative"
+    )
+    error_message = "One negative resource-affinity rule per group keeps control planes (and workers) apart."
+  }
+  assert {
+    condition     = module.vm["k8s-w01"].vm_id == 5721 && module.vm["k8s-cp02"].node_name == "titania"
+    error_message = "VM ids and hosts come from the inventory."
+  }
+  assert {
+    condition     = proxmox_download_file.talos.file_name == "talos-nocloud-amd64.qcow2" && proxmox_download_file.talos.content_type == "import" && local.boot_image_id == "cephfs:import/talos-nocloud-amd64.qcow2"
+    error_message = "The boot image keeps one file name on cephfs:import, so re-downloads never touch the VMs."
+  }
+}
+
+run "machine_config_patches" {
+  command         = plan
+  expect_failures = [check.cluster_health]
+  # The installer URL and the rendered Cilium chart are only known at apply, so this checks the document
+  # objects (common_documents / controlplane_documents) rather than the final YAML strings.
+  assert {
+    condition = (
+      [for d in local.common_documents : d.kind] == ["UnattendedInstallConfig", "KubeNodeConfig", "KubeNetworkConfig", "KubeFlannelCNIConfig", "ResolverConfig", "TimeSyncConfig"] &&
+      local.common_documents[3]["$patch"] == "delete" &&
+      local.common_documents[0].provisioning.diskSelector.match == "disk.dev_path == \"/dev/vda\"" &&
+      local.common_documents[1].nodeIP.validSubnets == ["10.57.0.0/16"] &&
+      local.common_documents[2].podSubnets == ["10.244.0.0/16"] &&
+      local.common_documents[4].nameservers == [{ address = "10.8.53.53" }]
+    )
+    error_message = "Every node: unattended install on /dev/vda, kubelet node IP on the zone, pod CIDR, Flannel deleted, lab DNS."
+  }
+  assert {
+    condition = (
+      local.controlplane_documents[0].kind == "KubeProxyConfig" && local.controlplane_documents[0].enabled == false &&
+      local.controlplane_documents[1].cluster.etcd.advertisedSubnets == ["10.57.0.0/16"] &&
+      contains(local.controlplane_documents[2].certExtraSANs, "k8s-api.lylat.space") &&
+      local.controlplane_documents[3].kind == "Layer2VIPConfig" &&
+      local.controlplane_documents[3].link == "eth0" && local.controlplane_documents[3].name == "10.20.57.10"
+    )
+    error_message = "Control planes: kube-proxy off, etcd on the zone, API cert for k8s-api.lylat.space, VIP 10.20.57.10 on eth0."
+  }
+  assert {
+    condition = (
+      length(local.node_patches["k8s-w01"]) == length(local.common_documents) &&
+      length(local.node_patches["k8s-cp01"]) == length(local.common_documents) + length(local.controlplane_documents) + 1
+    )
+    error_message = "Workers get only the common documents (Talos rejects KubeProxyConfig on workers); control planes add theirs + Cilium."
+  }
+}
+
+run "bgp_matches_leaves" {
+  command         = plan
+  expect_failures = [check.cluster_health]
+  assert {
+    condition     = local.k8s_zone.vrf == "lylat-k8s" && local.k8s_segment.anycast_gw_ip == "10.57.0.1"
+    error_message = "node_subnet resolves to the lylat-k8s VRF and its segment."
+  }
+}
+
+# Cilium's AS out of step with the leaves' bgp_listen: the check warns.
+run "bgp_mismatch_is_caught" {
+  command = plan
+  variables {
+    talos = {
+      cluster_name       = "lylat-k8s"
+      talos_version      = "v1.14.7"
+      config_contract    = "v1.14"
+      kubernetes_version = "v1.37.1"
+      extensions         = ["siderolabs/qemu-guest-agent"]
+      endpoint_vip       = "10.20.57.10"
+      node_subnet        = "10.57.0.0/16"
+      nameservers        = ["10.8.53.53"]
+      time_servers       = ["10.20.10.255"]
+      cilium = {
+        version  = "1.20.5"
+        lb_pools = { default = "10.57.200.0/24" }
+        bgp      = { local_asn = 65058, peer_asn = 65000, peer_address = "10.57.0.1" }
+      }
+    }
+  }
+  expect_failures = [check.bgp_matches_leaves, check.cluster_health]
+}
+
+# The VIP may not be a node address.
+run "vip_is_not_a_node" {
+  command = plan
+  variables {
+    talos = {
+      cluster_name       = "lylat-k8s"
+      talos_version      = "v1.14.7"
+      config_contract    = "v1.14"
+      kubernetes_version = "v1.37.1"
+      extensions         = ["siderolabs/qemu-guest-agent"]
+      endpoint_vip       = "10.20.57.11"
+      node_subnet        = "10.57.0.0/16"
+      nameservers        = ["10.8.53.53"]
+      time_servers       = ["10.20.10.255"]
+      cilium = {
+        version  = "1.20.5"
+        lb_pools = { default = "10.57.200.0/24" }
+        bgp      = { local_asn = 65057, peer_asn = 65000, peer_address = "10.57.0.1" }
+      }
+    }
+  }
+  expect_failures = [check.talos_inventory, check.cluster_health]
+}

@@ -1,0 +1,50 @@
+# Cilium on Talos (lylat-k8s). Rendered by roots/talos/cilium.tf (helm_template, + ipv4NativeRoutingCIDR from the
+# inventory) into the control planes' inlineManifests. Validate: README.md#validation.
+
+# Talos: kube-proxy is disabled in the machine config; the API is KubePrism on every node.
+kubeProxyReplacement: true
+k8sServiceHost: localhost
+k8sServicePort: 7445
+
+ipam:
+  mode: kubernetes # node podCIDRs from kube-controller-manager (cluster.network.podSubnets)
+
+# Talos mounts cgroup v2 itself and forbids SYS_MODULE in pods.
+cgroup:
+  autoMount:
+    enabled: false
+  hostRoot: /sys/fs/cgroup
+securityContext:
+  capabilities:
+    ciliumAgent: [CHOWN, KILL, NET_ADMIN, NET_RAW, IPC_LOCK, SYS_ADMIN, SYS_RESOURCE, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    cleanCiliumState: [NET_ADMIN, SYS_ADMIN, SYS_RESOURCE]
+
+# All nodes share one L2 segment (lylat-k8s 10.57/16): native routing, direct node routes, no tunnel (no
+# VXLAN-in-VXLAN). Pod traffic leaving the cluster is masqueraded to the node IP (eBPF).
+routingMode: native
+autoDirectNodeRoutes: true
+# ipv4NativeRoutingCIDR: set from talos.pod_cidr by cilium.tf
+enableIPv4Masquerade: true
+bpf:
+  masquerade: true
+
+# LB-IPAM is always on in Cilium; BGP control plane advertises the LoadBalancer IPs to the leaves
+# (CiliumBGPClusterConfig etc. in roots/talos-addons). L2 announcements stay off (alternative, README).
+bgpControlPlane:
+  enabled: true
+
+operator:
+  replicas: 2
+
+hubble:
+  enabled: true
+  tls:
+    auto:
+      # Not "helm" (the chart default): that generates a new random CA on every render, so the rendered
+      # manifest (and every control plane's machine config) would change on every plan. The certgen job
+      # creates the certs in the cluster instead.
+      method: cronJob
+  relay:
+    enabled: false
+  ui:
+    enabled: false

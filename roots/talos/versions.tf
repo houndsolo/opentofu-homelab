@@ -1,0 +1,1 @@
+../../inventory/versions/talos-versions.tf
