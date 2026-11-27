@@ -147,6 +147,10 @@ resource "talos_machine" "controlplane" {
   kubeconfig_wo         = ephemeral.talos_cluster_kubeconfig.drain.kubeconfig_raw
   # Kubernetes component versions belong to talos_cluster (upgrade-k8s), not to a parallel config re-apply.
   ignore_kubernetes_upgrade_drift = true
+  # Replacing a node (README.md#replacing-a-node) destroys this before its VM (it depends on the VM): the node
+  # leaves etcd and wipes itself, so etcd never keeps a dead member. A full destroy of the last control plane
+  # can't leave etcd; that is a rebuild from scratch anyway (talos_machine_secrets has prevent_destroy).
+  on_destroy = { graceful = true, reset = true, reboot = false }
 
   timeouts = {
     create = "20m"
@@ -165,6 +169,7 @@ resource "talos_machine" "worker" {
   drain_on_upgrade                = true
   kubeconfig_wo                   = ephemeral.talos_cluster_kubeconfig.drain.kubeconfig_raw
   ignore_kubernetes_upgrade_drift = true
+  on_destroy                      = { graceful = false, reset = true, reboot = false } # workers hold no etcd
 
   timeouts = {
     create = "20m"

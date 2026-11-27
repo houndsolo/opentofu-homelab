@@ -39,6 +39,11 @@ is real-world readiness (a leaf can't be configured until its VM boots and its A
 | 10 | [monitoring-config](monitoring-config/README.md) | Prometheus, Alertmanager, exporters, Telegraf, Grafana, Loki, Mimir, Patroni Postgres (SSH); PVE metric servers (API) | Monitoring VMs have Podman + passwordless sudo; zone segments, lylat-telemetry (VLAN 1501) and the `ha_*` L2VNIs on the leaves | `proxmox`, `monitoring`, `logging`, `metrics`, `postgres`, `app-db` |
 | 11 | [workloads](workloads/README.md) | Every `owner = "workloads"` VM | Images and host bridges | `proxmox` |
 
+[talos](talos/README.md) and [talos-addons](talos-addons/README.md) (the Talos Kubernetes cluster lylat-k8s:
+VMs, Talos config, bootstrap and upgrades; then LB/BGP, ceph-csi and examples on the running cluster; linked
+secrets `proxmox`, `state` / `k8s`, `state`) are not part of the walk either: run them by hand, after
+fabric-leaves (zone lylat-k8s) and services-config (DNS).
+
 [radius](radius/README.md) (RADIUS users, groups and clients on the rad01/02 pair; linked secrets
 `radius`, `state`) is not part of the walk: run it by hand once services-config has deployed
 FreeRADIUS. It writes `radius-clients.secret.auto.tfvars`, which fabric-leaves reads for the leaves'

@@ -44,6 +44,7 @@ replace a link with a copy (that root silently stops seeing changes).
 | `vips.auto.tfvars` | `vips` | Every keepalived VIP: DNS name, address, VRID, role | services-config, monitoring-config |
 | `proxmox-settings.auto.tfvars` | `proxmox_settings` | Datacenter options, DNS, time zone of the hosts | proxmox-settings |
 | `software-versions.auto.tfvars` | `containers`, `packages` | Every pinned software version | services-config, monitoring-config |
+| `talos.auto.tfvars` | `talos` | Talos cluster lylat-k8s: versions, schematic, API VIP, networks, Cilium LB pool and BGP | talos, talos-addons |
 
 ### nodes.auto.tfvars: Proxmox hosts
 
@@ -234,6 +235,7 @@ One `vms` map. `owner` decides which root creates the VM; service VMs also take 
 | `services-vms` | `bao` | certs, services-config (OpenBao) | `bao01`-`bao03` |
 | `services-vms` | none | nothing | any other service VM |
 | `workloads` | none | nothing | ordinary VMs |
+| `talos` | `controlplane` or `worker` (required) | roots/talos (Talos config, bootstrap, upgrades) | `k8s-cp01`-`03`, `k8s-w01`-`03`; `image = "talos"`, no ssh keys; `ha` allowed |
 | `fabric-vms` | none | fabric-leaves | only **overrides** of generated `vtep-<node>` VMs |
 
 ```hcl
@@ -490,7 +492,8 @@ machine that runs OpenTofu. Git ignores the directory and any `*.secret.auto.tfv
 | `radius.secret.auto.tfvars` | `password_hashes` (crypt hashes of chosen RADIUS passwords) | radius |
 | `radius-clients.secret.auto.tfvars` | `radius_servers`, `radius_client_secrets`; **written by roots/radius**, don't edit | fabric-leaves |
 | `cloudflare.secret.auto.tfvars` | `cloudflare` (API token per zone, DNS-01) | certs |
-| `state.secret.auto.tfvars` | `state_passphrase` (state/plan encryption, >= 32 chars) | certs, radius, services-config |
+| `state.secret.auto.tfvars` | `state_passphrase` (state/plan encryption, >= 32 chars) | certs, radius, services-config, talos, talos-addons |
+| `k8s.secret.auto.tfvars` | `k8s_ceph_key` (client.k8s), `k8s_cephfs_key` (optional), `k8s_s3` (RGW user k8s-apps) | talos-addons |
 | `ssh_keys.secret.auto.tfvars` | `ssh_keys` | nothing (no root reads it) |
 
 ```hcl
