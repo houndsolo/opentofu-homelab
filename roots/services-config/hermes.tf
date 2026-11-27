@@ -7,7 +7,8 @@
 # Instructions/opentofu-vm-files/07-hermes-vm.md.
 #
 # Install (no NixOS here): a pinned uv binary, a uv-managed CPython, and Hermes from its pinned commit with the
-# commit's own uv.lock (`uv sync --frozen`) into /opt/hermes/venv-<commit> (root-owned: the agent can't change its
+# commit's own uv.lock (`uv sync --frozen`, editable from /opt/hermes/src-<commit>: upstream refuses wheel builds
+# outside Nix) into /opt/hermes/venv-<commit> (root-owned: the agent can't change its
 # own code; versions change here only). herdr is the same pinned release binary as /etc/nixos/herdr.nix.
 # Settings OpenTofu owns (var.hermes_settings, the copy of hermes.nix's settings) are rendered to
 # /etc/hermes/config.base.yaml and merged into $HERMES_HOME/config.yaml before every gateway start; other keys and
@@ -144,7 +145,7 @@ locals {
     # uv
     "[ \"$(/opt/hermes/bin/uv --version 2>/dev/null | cut -d' ' -f2)\" = '${var.hermes.uv.version}' ] || { t=$(mktemp -d) && curl -fsSL -o \"$t/uv.tgz\" 'https://github.com/astral-sh/uv/releases/download/${var.hermes.uv.version}/uv-x86_64-unknown-linux-gnu.tar.gz' && echo '${var.hermes.uv.sha256}  '\"$t/uv.tgz\" | sha256sum -c --quiet - && tar -xzf \"$t/uv.tgz\" -C \"$t\" && install -m 0755 \"$t\"/uv-x86_64-unknown-linux-gnu/uv \"$t\"/uv-x86_64-unknown-linux-gnu/uvx /opt/hermes/bin/ && rm -rf \"$t\" && echo 'installed uv ${var.hermes.uv.version}'; }",
     # Hermes from the pinned commit with its own lock file; the venv is per commit, /opt/hermes/venv points at it.
-    "[ -x /opt/hermes/venv-${local.hermes_short}/bin/hermes ] || { t=$(mktemp -d) && curl -fsSL 'https://codeload.github.com/${var.hermes.repo}/tar.gz/${var.hermes.commit}' | tar -xz -C \"$t\" --strip-components=1 && UV_PYTHON_INSTALL_DIR=/opt/hermes/python UV_PYTHON_PREFERENCE=only-managed UV_CACHE_DIR=/var/cache/hermes-uv UV_PROJECT_ENVIRONMENT=/opt/hermes/venv-${local.hermes_short} /opt/hermes/bin/uv sync -q --project \"$t\" --frozen --no-dev --no-editable --compile-bytecode --python '${var.hermes.python}' ${join(" ", [for e in var.hermes.extras : "--extra '${e}'"])} && rm -rf \"$t\" && echo 'installed hermes ${local.hermes_short}'; }",
+    "[ -x /opt/hermes/venv-${local.hermes_short}/bin/hermes ] || { t=/opt/hermes/src-${local.hermes_short} && rm -rf \"$t\" && mkdir -p \"$t\" && curl -fsSL 'https://codeload.github.com/${var.hermes.repo}/tar.gz/${var.hermes.commit}' | tar -xz -C \"$t\" --strip-components=1 && UV_PYTHON_INSTALL_DIR=/opt/hermes/python UV_PYTHON_PREFERENCE=only-managed UV_CACHE_DIR=/var/cache/hermes-uv UV_PROJECT_ENVIRONMENT=/opt/hermes/venv-${local.hermes_short} /opt/hermes/bin/uv sync -q --project \"$t\" --frozen --no-dev --compile-bytecode --python '${var.hermes.python}' ${join(" ", [for e in var.hermes.extras : "--extra '${e}'"])} && echo 'installed hermes ${local.hermes_short}'; }",
     "ln -sfn /opt/hermes/venv-${local.hermes_short} /opt/hermes/venv",
     "ln -sfn /opt/hermes/venv/bin/hermes /usr/local/bin/hermes",
     # herdr (release binary, same file as herdr.nix)
