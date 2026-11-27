@@ -15,7 +15,7 @@ storageClass:
   annotations:
     storageclass.kubernetes.io/is-default-class: "true"
   clusterID: 3bf61670-e425-4e28-9566-caedf6962e35
-  pool: k8s-rbd # own pool, not Proxmox's ceph_rbd (README.md#ceph)
+  pool: haypool # own pool (3 TiB quota), not Proxmox's ceph_rbd (README.md#ceph)
   imageFeatures: layering,exclusive-lock,object-map,fast-diff # all supported by the Talos 6.18 kernel rbd client
   reclaimPolicy: Delete
   allowVolumeExpansion: true

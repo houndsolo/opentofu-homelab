@@ -21,7 +21,7 @@ variable "storage_example" {
 
 # k8s.secret.auto.tfvars (git-ignored, linked from inventory/auto.tfvars.secret/), like the other roots' Ceph keys.
 variable "k8s_ceph_key" {
-  description = "Key of client.k8s (RBD pool k8s-rbd). null = no ceph-csi-rbd."
+  description = "Key of client.k8s (RBD pool haypool). null = no ceph-csi-rbd."
   type        = string
   default     = null
   sensitive   = true
