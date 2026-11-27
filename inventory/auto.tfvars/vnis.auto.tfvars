@@ -10,7 +10,7 @@ vnis = [
       remote_as   = 420 # fw-wan (VXLAN_Border_Spine in its lylat-external VRF)
       description = "lylat-external L3 external connectivity"
     }
-    ipv4_rt_imports = "700:6900 700:6700 700:5100 700:5200 700:5300 700:5400 700:5600"
+    ipv4_rt_imports = "700:6900 700:6700 700:5100 700:5200 700:5300 700:5400 700:5600 700:6400"
     ipv4_rt_exports = "700:6666"
     import_ipv4_vpn = true
     export_vpn_ipv4 = true
@@ -23,6 +23,7 @@ vnis = [
       "700:5300",
       "700:5400",
       "700:5600",
+      "700:6400",
     ]
     evpn_rt_exports = [
       "700:6666",
@@ -173,7 +174,7 @@ vnis = [
     roles           = ["proxmox"]
     vrf             = "lylat-dns"
     vrf_table       = 5300
-    ipv4_rt_imports = "700:5100 700:5200 700:5400 700:5600 700:6900 700:6700 700:6666"
+    ipv4_rt_imports = "700:5100 700:5200 700:5400 700:5600 700:6900 700:6700 700:6666 700:6400"
     ipv4_rt_exports = "700:5300"
     import_ipv4_vpn = true
     export_vpn_ipv4 = true
@@ -186,6 +187,7 @@ vnis = [
       "700:6900",
       "700:6700",
       "700:6666",
+      "700:6400",
     ]
     evpn_rt_exports = [
       "700:5300",
@@ -353,6 +355,39 @@ vnis = [
             }
           }
         }
+      }
+    }
+  },
+
+  # hay-k8s: a second Talos Kubernetes cluster (parallel to lylat-k8s), reachable from haystack (fw-wan
+  # PL_HAY_EXPORT) with internet egress (fw-wan nat source rule 330). One flat /16, legacy numbering:
+  # L2VNI 9000 + VLAN, gateway 10.<vlan>.0.1. Imports lylat-external (default) and lylat-dns.
+  {
+    vlan_id         = 64
+    vni             = 6400
+    roles           = ["proxmox"]
+    vrf             = "hay-k8s"
+    vrf_table       = 6400
+    ipv4_rt_imports = "700:6666 700:5300"
+    ipv4_rt_exports = "700:6400"
+    import_ipv4_vpn = true
+    export_vpn_ipv4 = true
+    evpn_rt_imports = [
+      "700:6400",
+      "700:6666",
+      "700:5300",
+    ]
+    evpn_rt_exports = [
+      "700:6400",
+    ]
+
+    l2 = {
+      33 = {
+        vni             = 9033
+        vlan_id         = 33
+        anycast_gw_ip   = "10.33.0.1"
+        anycast_gw_cidr = 16
+        anycast_mac     = "02:00:00:00:33:01"
       }
     }
   }
