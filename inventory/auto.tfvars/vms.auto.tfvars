@@ -846,6 +846,41 @@ vms = {
       ssh_pubkeys  = ["desktop"]
     }
   }
+  hermes01 = {
+    # Hermes Agent (services-config hermes.tf): the Matrix gateway (@hermes, profile qwen = @qwen), its sessions,
+    # skills, memories and cron, plus herdr for the agent panes. Off a0-nix for isolation: the tofu repo, state and
+    # device credentials stay there; Hermes reaches them over ssh (key made on this VM). No web UI, no proxy host.
+    owner              = "services-vms"
+    role               = "hermes"
+    ha                 = { group = "hermes" } # Proxmox HA restarts it elsewhere if fortuna dies (single VM, no spread rule)
+    node               = "fortuna"
+    vm_id              = 1165
+    image              = "debian13"
+    management_address = "10.20.11.65/16"
+    network_devices = [
+      {
+        bridge       = "vmbr4000"
+        vlan_id      = 1201
+        ipv4_address = "10.52.24.65/16"
+        ipv4_gateway = "10.52.0.1"
+        ipv6_address = "fd69:5201::24:65/64"
+      },
+      {
+        bridge       = "vmbr4000"
+        vlan_id      = 1501
+        ipv4_address = "10.55.24.65/16"
+        ipv6_address = "fd69:5501::24:65/64"
+      },
+    ]
+    config = {
+      tags         = ["opentofu", "debian", "hermes"]
+      cpu_cores    = 4    # gateway + a few CLI sessions in herdr panes + Chromium for the browser tool
+      memory_mb    = 8192 # a0-nix today: Hermes processes ~1.7 GB RSS with 8 sessions, Chromium adds ~0.5-1 GB per browser
+      disk_size_gb = 40   # OS, Chromium, uv Python + venv (~2 GB), HERMES_HOME (~0.5 GB, state.db grows ~75 MB/week), caches
+      ssh_username = "mechanic"
+      ssh_pubkeys  = ["desktop"]
+    }
+  }
   valkey01 = {
     # Valkey + Sentinel for NetBox (cache and task queue), trio valkey01-03: valkey01 starts as the
     # primary, the others replicate; the three Sentinels (quorum 2) promote a replica if the primary

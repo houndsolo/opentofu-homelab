@@ -1,7 +1,8 @@
 # Every pinned software version the OpenTofu roots deploy: container images and Debian packages. Change a version
 # here, plan the roots named in the section, apply. Schema: inventory/schema/software-versions.tf.
 #
-# Not covered here: dark-triage (built on the VM from its git commit, var.ticketing.commit); the PVE nodes' Alloy (a
+# Not covered here: dark-triage (built on the VM from its git commit, var.ticketing.commit); Hermes Agent, uv and herdr
+# on hermes01 (commit + sha256 pins in services-config var.hermes, hermes.tf); the PVE nodes' Alloy (a
 # .deb pinned by ALLOY_VERSION + ALLOY_SHA256 in roots/monitoring-config/log-senders/pve-alloy-install.sh, run by
 # hand: keep it in step with containers.alloy); the OpenTofu providers (inventory/versions/).
 

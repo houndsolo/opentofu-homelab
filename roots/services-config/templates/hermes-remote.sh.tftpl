@@ -1,0 +1,10 @@
+#!/bin/bash
+# Managed by OpenTofu (services-config, hermes.tf). `${name}` runs on a0-nix, where its credentials, the tofu
+# repo and the state live; none of them come to this VM. Arguments are quoted for the remote shell, stdin and the
+# exit code pass through.
+set -u
+t=-T
+[ -t 0 ] && [ -t 1 ] && t=-t
+args=
+[ $# -gt 0 ] && args=$(printf ' %q' "$@")
+exec ssh -o BatchMode=yes -o ConnectTimeout=10 "$t" a0-nix -- "${remote}$args"

@@ -1,0 +1,33 @@
+[Unit]
+# Managed by OpenTofu (services-config, hermes.tf). The Matrix gateway: one process serves every profile
+# (gateway.multiplex_profiles), each with its own bot identity in its .env. Never run it while the gateway on
+# a0-nix runs: two gateways with the same bot token fight over the same sync stream.
+Description=Hermes Agent Gateway
+After=network-online.target user@${uid}.service
+Wants=network-online.target user@${uid}.service
+# Not migrated yet (no bot credentials): don't start.
+ConditionPathExists=${hermes_home}/.env
+
+[Service]
+User=${user}
+Group=${user}
+Environment=HERMES_HOME=${hermes_home}
+Environment=HOME=${home}
+# Hermes starts its workers with systemd-run --user: the user manager (linger) lives here.
+Environment=XDG_RUNTIME_DIR=/run/user/${uid}
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+WorkingDirectory=${home}
+UMask=0077
+# Same sandbox as the NixOS unit on a0-nix: no sudo from the agent's tools, read-only system.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=${hermes_home} ${home}
+# The settings OpenTofu owns win; every other key in config.yaml is kept (like the NixOS module's merge).
+ExecStartPre=/usr/local/sbin/hermes-config-merge /etc/hermes/config.base.yaml ${hermes_home}/config.yaml
+ExecStart=/opt/hermes/venv/bin/hermes gateway
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

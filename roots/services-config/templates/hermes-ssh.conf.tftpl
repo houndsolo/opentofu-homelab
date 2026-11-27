@@ -1,0 +1,12 @@
+# Managed by OpenTofu (services-config, hermes.tf). a0-nix over the management network (on-link, no leaf in the
+# path); the key is made on this VM by the deploy and never leaves it.
+Host a0-nix
+  HostName ${a0_nix}
+  User ${user}
+  IdentityFile ~/.ssh/${key_name}
+  IdentitiesOnly yes
+  ForwardAgent no
+  StrictHostKeyChecking yes
+  GlobalKnownHostsFile /etc/ssh/a0-nix.known_hosts
+  UserKnownHostsFile /dev/null
+  ServerAliveInterval 30

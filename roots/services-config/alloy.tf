@@ -30,7 +30,7 @@ check "alloy_telemetry_nic" {
 locals {
   # Every service VM this root configures: the Alloy parts (below) and the node_exporter parts
   # (dns-node-exporter.tf, also when var.alloy is null) are built for each of them.
-  monitored_service_vms = merge(local.dns_vms, local.netbox_vms, local.nextcloud_vms, local.radius_vms, local.proxy_vms, local.valkey_vms, local.ticketing_vms, local.forgejo_vms, local.openbao_vms, local.drawio_vms, local.matrix_vms,
+  monitored_service_vms = merge(local.dns_vms, local.netbox_vms, local.nextcloud_vms, local.radius_vms, local.proxy_vms, local.valkey_vms, local.ticketing_vms, local.forgejo_vms, local.openbao_vms, local.drawio_vms, local.matrix_vms, local.hermes_vms,
   { for n, vm in var.vms : n => vm if vm.owner == "services-vms" && vm.role == "arr" }) # arr: role filter inline, arr.tf is git-ignored
 
   # VM name => Alloy's part of a deployment (modules/services/quadlet-deploy inputs); empty when var.alloy is
