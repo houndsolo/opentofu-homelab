@@ -10,7 +10,7 @@ vnis = [
       remote_as   = 420 # fw-wan (VXLAN_Border_Spine in its lylat-external VRF)
       description = "lylat-external L3 external connectivity"
     }
-    ipv4_rt_imports = "700:6900 700:6700 700:5100 700:5200 700:5300 700:5400 700:5600 700:6400"
+    ipv4_rt_imports = "700:6900 700:6700 700:5100 700:5200 700:5300 700:5400 700:5600 700:6400 700:5700"
     ipv4_rt_exports = "700:6666"
     import_ipv4_vpn = true
     export_vpn_ipv4 = true
@@ -24,6 +24,7 @@ vnis = [
       "700:5400",
       "700:5600",
       "700:6400",
+      "700:5700",
     ]
     evpn_rt_exports = [
       "700:6666",
@@ -174,7 +175,7 @@ vnis = [
     roles           = ["proxmox"]
     vrf             = "lylat-dns"
     vrf_table       = 5300
-    ipv4_rt_imports = "700:5100 700:5200 700:5400 700:5600 700:6900 700:6700 700:6666 700:6400"
+    ipv4_rt_imports = "700:5100 700:5200 700:5400 700:5600 700:6900 700:6700 700:6666 700:6400 700:5700"
     ipv4_rt_exports = "700:5300"
     import_ipv4_vpn = true
     export_vpn_ipv4 = true
@@ -184,6 +185,7 @@ vnis = [
       "700:5200",
       "700:5400",
       "700:5600",
+      "700:5700",
       "700:6900",
       "700:6700",
       "700:6666",
@@ -284,6 +286,50 @@ vnis = [
         anycast_gw_cidr = 16
         anycast_mac     = "02:00:00:16:01:01"
         anycast_gw_ipv6 = "fd69:5601::1/64"
+        router_advert   = true
+      }
+    }
+  },
+
+  # lylat-k8s (Z = 57; zone design: "zones can grow to 10.57-10.59"): the Talos Kubernetes cluster (roots/talos).
+  # Nodes 10.57.57.<h> (app id 57), LoadBalancer pool 10.57.200.0/24 advertised by Cilium over BGP (bgp_listen) as
+  # /32s. Imports DNS directly and 6666 (egress, and the border-leaf hairpin every zone uses to reach the others);
+  # lylat-external and lylat-dns import 700:5700 back. Clients (lylat-lan, the proxy) reach the LB IPs through
+  # that hairpin, like every other zone today.
+  {
+    vlan_id         = 1700
+    vni             = 5700
+    roles           = ["proxmox"]
+    vrf             = "lylat-k8s"
+    vrf_table       = 5700
+    ipv4_rt_imports = "700:5300 700:6666"
+    ipv4_rt_exports = "700:5700"
+    import_ipv4_vpn = true
+    export_vpn_ipv4 = true
+    evpn_rt_imports = [
+      "700:5700",
+      "700:5300",
+      "700:6666",
+    ]
+    evpn_rt_exports = [
+      "700:5700",
+    ]
+    bgp_listen = {
+      peer_group      = "K8S_NODES"
+      ranges          = ["10.57.57.0/24"]  # the Talos nodes (talos.cilium.bgp in talos.auto.tfvars)
+      remote_as       = 65057              # = talos.cilium.bgp.local_asn
+      local_as        = 65000              # = talos.cilium.bgp.peer_asn, on every leaf
+      accept_prefixes = ["10.57.200.0/24"] # = talos.cilium.lb_pools; /32s only
+    }
+
+    l2 = {
+      1701 = {
+        vni             = 5701
+        vlan_id         = 1701
+        anycast_gw_ip   = "10.57.0.1"
+        anycast_gw_cidr = 16
+        anycast_mac     = "02:00:00:17:01:01"
+        anycast_gw_ipv6 = "fd69:5701::1/64"
         router_advert   = true
       }
     }

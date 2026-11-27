@@ -13,6 +13,7 @@ resource "vyoscmd_commands" "this" {
     local.monitoring_commands,
     local.syslog_commands,
     local.external_commands,
+    local.bgp_listen_commands,
   ])
 
   lifecycle {

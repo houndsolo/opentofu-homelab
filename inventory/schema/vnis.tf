@@ -22,6 +22,19 @@ variable "vnis" {
       description = optional(string, "external L3 connectivity")
     }))
     export_vpn_ipv4 = optional(bool, false)
+    # Dynamic eBGP neighbors in this VRF (the Talos nodes' Cilium, advertising LoadBalancer /32s): hosts in
+    # `ranges` connect to the VRF's anycast gateway, i.e. to the leaf of whatever Proxmox host they run on. The
+    # leaf presents `local_as` (the same on every leaf, so a VM can move hosts), accepts only /32s inside
+    # `accept_prefixes` (they go into EVPN as type-5 like any VRF route) and sends nothing back.
+    bgp_listen = optional(object({
+      peer_group      = string       # VyOS peer-group name, e.g. "K8S_NODES"
+      ranges          = list(string) # listen ranges (CIDRs inside the VRF's L2VNI subnets)
+      remote_as       = number       # the neighbors' AS
+      local_as        = number       # AS the leaf shows them (local-as ... no-prepend replace-as)
+      accept_prefixes = list(string) # only /32s inside these are accepted
+      max_prefixes    = optional(number, 256)
+      bfd             = optional(bool, false)
+    }))
     l2 = optional(map(object({
       vni             = number
       vlan_id         = number
@@ -80,6 +93,20 @@ variable "vnis" {
   validation {
     condition     = alltrue([for l3 in var.vnis : l3.ext_l3_peer == null || (l3.ext_l3 && contains(l3.roles, "external_l3"))])
     error_message = "ext_l3_peer needs ext_l3 = true and the external_l3 role."
+  }
+
+  validation {
+    condition = alltrue([
+      for l3 in var.vnis : l3.bgp_listen == null || try(
+        length(l3.l2) > 0 &&
+        can(regex("^[A-Za-z][A-Za-z0-9_-]{0,63}$", l3.bgp_listen.peer_group)) &&
+        length(l3.bgp_listen.ranges) > 0 && length(l3.bgp_listen.accept_prefixes) > 0 &&
+        alltrue([for c in concat(l3.bgp_listen.ranges, l3.bgp_listen.accept_prefixes) : can(cidrhost(c, 0)) && !strcontains(c, ":")]) &&
+        l3.bgp_listen.remote_as != l3.bgp_listen.local_as &&
+        l3.bgp_listen.max_prefixes >= 1, false
+      )
+    ])
+    error_message = "bgp_listen needs a VRF with L2VNIs, a peer_group name, IPv4 CIDR ranges and accept_prefixes, remote_as != local_as, max_prefixes >= 1."
   }
 
   validation {
