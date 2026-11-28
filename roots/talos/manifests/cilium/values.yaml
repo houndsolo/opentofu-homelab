@@ -40,6 +40,10 @@ operator:
 # HTTPS for the cluster's sites. Needs the Gateway API CRDs first (roots/talos KubeExternalManifestConfig).
 gatewayAPI:
   enabled: true
+  # "true", not the chart default "auto": Talos renders this chart offline (helm_template), where "auto" never sees
+  # the GatewayClass CRD and so never creates the GatewayClass (seen 2026-11-28: no class, Gateways never programmed).
+  gatewayClass:
+    create: "true"
 
 hubble:
   enabled: true
