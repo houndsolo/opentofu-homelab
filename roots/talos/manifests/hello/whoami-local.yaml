@@ -1,5 +1,5 @@
 # Second sample app for the LoadBalancer test: the same whoami image as hello, but its Service uses
-# externalTrafficPolicy: Local. http://whoami-k8s.lylat.space (10.101.0.12) shows your real client IP as
+# externalTrafficPolicy: Local. http://whoami.lylat.space (10.101.0.12) shows your real client IP as
 # RemoteAddr (hello shows a node IP: SNAT under Cluster policy), and only the workers that run a whoami-local
 # pod announce 10.101.0.12/32 to their leaf. Scale it (kubectl -n hello scale deploy/whoami-local --replicas=1)
 # and watch the other leaves withdraw the route.

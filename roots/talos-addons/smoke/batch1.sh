@@ -14,7 +14,7 @@ hubble() {
   kubectl -n kube-system rollout status deploy/hubble-relay --timeout=120s >/dev/null && ok "hubble-relay ready" || fail "hubble-relay"
   kubectl -n kube-system rollout status deploy/hubble-ui --timeout=120s >/dev/null && ok "hubble-ui ready" || fail "hubble-ui"
   code=$(curl -s -m 5 -o /dev/null -w '%{http_code}' http://10.101.0.11/ || true)
-  [ "$code" = 200 ] && ok "UI answers on http://10.101.0.11/ (hubble-k8s.lylat.space)" || fail "UI on 10.101.0.11 -> $code"
+  [ "$code" = 200 ] && ok "UI answers on http://10.101.0.11/ (hubble.lylat.space)" || fail "UI on 10.101.0.11 -> $code"
   kubectl -n kube-system exec ds/cilium -c cilium-agent -- hubble observe --last 3 -o compact >/dev/null 2>&1 \
     && ok "hubble observe works on a node" || fail "hubble observe"
 }

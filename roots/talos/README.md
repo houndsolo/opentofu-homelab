@@ -46,7 +46,7 @@ needs a running API server is the next root, [talos-addons](../talos-addons/READ
    `set nat source rule 1000 description 'lylat-k8s egress'`, `... rule 1000 outbound-interface name 'eth5'`,
    `... rule 1000 source address '10.100.0.0/16'`, `... rule 1000 translation address 'masquerade'`.
    Without it Talos can't reach the Image Factory or the registries.
-2. **DNS** (services-config): `k8s-api`, `hello-k8s` and the generated node records.
+2. **DNS** (services-config): `k8s-api`, `hello` and the generated node records.
 3. **Ceph** (by hand, on a Proxmox node), only for talos-addons:
 
    ```sh
