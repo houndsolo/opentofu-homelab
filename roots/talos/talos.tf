@@ -59,6 +59,18 @@ locals {
       ntp        = { servers = var.talos.time_servers }
     },
   ]
+  # A blackhole route per LB pool on every node. Cilium answers an LB IP only in eBPF, for its Service's
+  # protocol/port; anything else (ping, a closed port) reached the kernel, which has no route for the pool and
+  # sent it back out its default route to the leaf, which routed it to the node again: a loop until TTL ran out
+  # ("Time to live exceeded" from 10.100.0.1, 2026-11-28). Service traffic is caught by eBPF before the routing
+  # lookup and is unaffected; the rest is now dropped on the node. (Talos 1.14 has no "unreachable" route type.)
+  lb_blackhole_documents = [
+    for name, cidr in var.talos.cilium.lb_pools : {
+      apiVersion = "v1alpha1"
+      kind       = "BlackholeRouteConfig"
+      name       = cidr
+    }
+  ]
 
   controlplane_documents = [
     {
@@ -107,7 +119,7 @@ locals {
   }))
 
   # YAML strings first: the document objects have different types, a conditional over them can't be typed.
-  common_yaml       = [for doc in local.common_documents : yamlencode(doc)]
+  common_yaml       = concat([for doc in local.common_documents : yamlencode(doc)], [for doc in local.lb_blackhole_documents : yamlencode(doc)])
   controlplane_yaml = concat([for doc in local.controlplane_documents : yamlencode(doc)], var.talos.allow_scheduling_on_control_planes ? [local.control_plane_scheduling_patch] : [], [local.cilium_patch])
   node_patches = {
     for name, vm in local.nodes : name => vm.role == "controlplane" ? concat(local.common_yaml, local.controlplane_yaml) : local.common_yaml

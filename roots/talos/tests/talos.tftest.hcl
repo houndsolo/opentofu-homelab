@@ -96,11 +96,15 @@ run "machine_config_patches" {
     error_message = "Control planes: kube-proxy off, etcd on the zone, API cert for k8s-api.lylat.space, VIP 10.20.100.10 on eth0."
   }
   assert {
+    condition     = local.lb_blackhole_documents == [{ apiVersion = "v1alpha1", kind = "BlackholeRouteConfig", name = "10.101.0.0/16" }]
+    error_message = "Every node blackholes the LB pool (10.101.0.0/16), so stray ICMP to an LB IP doesn't loop node <-> leaf."
+  }
+  assert {
     condition = (
-      length(local.node_patches["k8s-w01"]) == length(local.common_documents) &&
-      length(local.node_patches["k8s-cp01"]) == length(local.common_documents) + length(local.controlplane_documents) + 1
+      length(local.node_patches["k8s-w01"]) == length(local.common_documents) + length(local.lb_blackhole_documents) &&
+      length(local.node_patches["k8s-cp01"]) == length(local.common_documents) + length(local.lb_blackhole_documents) + length(local.controlplane_documents) + 1
     )
-    error_message = "Workers get only the common documents (Talos rejects KubeProxyConfig on workers); control planes add theirs + Cilium."
+    error_message = "Workers get only the common documents + the LB blackhole (Talos rejects KubeProxyConfig on workers); control planes add theirs + Cilium."
   }
 }
 
