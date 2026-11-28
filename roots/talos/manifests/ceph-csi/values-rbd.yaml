@@ -43,3 +43,14 @@ provisioner:
 
 # Talos: /etc is read-only and there is no SELinux policy to mount.
 selinuxMount: false
+
+# VolumeSnapshotClass for this driver (needs the snapshot.storage.k8s.io CRDs from the snapshot-controller release,
+# hence depends_on in talos-addons/main.tf). Test: roots/talos-addons/smoke/batch1.sh snapshot.
+volumeSnapshotClass:
+  create: true
+  name: ceph-rbd-snapclass
+  annotations:
+    snapshot.storage.kubernetes.io/is-default-class: "true"
+  clusterID: 3bf61670-e425-4e28-9566-caedf6962e35 # = storageClass.clusterID (Ceph fsid)
+  snapshotterSecret: csi-rbd-secret
+  deletionPolicy: Delete

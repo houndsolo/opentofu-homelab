@@ -1,19 +1,12 @@
 # piraeus snapshot-controller chart: the cluster-wide snapshot controller plus the snapshot.storage.k8s.io CRDs
 # (VolumeSnapshot, VolumeSnapshotContent, VolumeSnapshotClass). ceph-csi's provisioner already carries the
 # csi-snapshotter sidecar; without this controller and the CRDs it has nothing to do.
+# No volumeSnapshotClasses here: a class in the same release as the CRDs fails (helm validates every object
+# before creating any, and the kind doesn't exist yet). The ceph-rbd class comes from the ceph-csi-rbd release
+# (volumeSnapshotClass in ceph-csi/values-rbd.yaml), which talos-addons installs after this one.
 installCRDs: true
 controller:
   replicaCount: 2
 webhook:
   enabled: false # only needed for old v1beta1 group-snapshot objects; this cluster never had any
 
-volumeSnapshotClasses:
-  - name: ceph-rbd-snapclass
-    annotations:
-      snapshot.storage.kubernetes.io/is-default-class: "true"
-    driver: rbd.csi.ceph.com
-    deletionPolicy: Delete
-    parameters:
-      clusterID: 3bf61670-e425-4e28-9566-caedf6962e35 # = ceph-csi/values-rbd.yaml csiConfig clusterID (Ceph fsid)
-      csi.storage.k8s.io/snapshotter-secret-name: csi-rbd-secret
-      csi.storage.k8s.io/snapshotter-secret-namespace: ceph-csi-rbd

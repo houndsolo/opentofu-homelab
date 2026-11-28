@@ -97,6 +97,8 @@ resource "helm_release" "ceph_csi_rbd" {
     name  = "secret.userKey"
     value = var.k8s_ceph_key
   }]
+
+  depends_on = [helm_release.snapshot_controller] # its CRDs must exist for values-rbd.yaml's VolumeSnapshotClass
 }
 
 resource "helm_release" "ceph_csi_cephfs" {
@@ -114,8 +116,9 @@ resource "helm_release" "ceph_csi_cephfs" {
 }
 
 # --- Volume snapshots ------------------------------------------------------------------------------------------
-# snapshot-controller + CRDs + the ceph-rbd VolumeSnapshotClass (all from the chart, so no kubernetes_manifest
-# needs the snapshot CRDs at plan time). Test: roots/talos-addons/smoke/batch1.sh.
+# snapshot-controller + the snapshot.storage.k8s.io CRDs; installed BEFORE ceph-csi-rbd, whose release creates the
+# ceph-rbd-snapclass VolumeSnapshotClass. Both are helm objects, so nothing needs the CRDs at plan time.
+# Test: roots/talos-addons/smoke/batch1.sh snapshot.
 resource "helm_release" "snapshot_controller" {
   count      = local.rbd_enabled ? 1 : 0
   name       = "snapshot-controller"
@@ -124,8 +127,6 @@ resource "helm_release" "snapshot_controller" {
   chart      = "snapshot-controller"
   version    = var.versions.snapshot_controller
   values     = [file("${local.manifests}/snapshot-controller/values.yaml")]
-
-  depends_on = [helm_release.ceph_csi_rbd]
 }
 
 # --- RGW / S3 example -----------------------------------------------------------------------------------------
