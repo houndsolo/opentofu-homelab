@@ -1685,7 +1685,7 @@ vms = {
   }
 
   ebgptest11 = {
-    # Test host behind leaf-11 (VLAN 1201, lylat-app) used to verify the eBGP fabric, no HA. Remove with commit 15eac25.
+    # Test host behind leaf-11 (VLAN 33, hay-k8s L2VNI 9033) used to verify the eBGP fabric, no HA. Remove with commit 15eac25.
     owner              = "workloads"
     node               = "fichina"
     vm_id              = 9011
@@ -1694,10 +1694,9 @@ vms = {
     network_devices = [
       {
         bridge       = "vmbr4000"
-        vlan_id      = 1201
-        ipv4_address = "10.52.99.11/16"
-        ipv4_gateway = "10.52.0.1"
-        ipv6_address = "fd69:5201::99:11/64"
+        vlan_id      = 33
+        ipv4_address = "10.33.99.11/16"
+        ipv4_gateway = "10.33.0.1"
       },
     ]
     config = {
@@ -1710,7 +1709,7 @@ vms = {
     }
   }
   ebgptest15 = {
-    # Test host behind leaf-15 (VLAN 1201, lylat-app) used to verify the eBGP fabric, no HA. Remove with commit 15eac25.
+    # Test host behind leaf-15 (VLAN 33, hay-k8s L2VNI 9033) used to verify the eBGP fabric, no HA. Remove with commit 15eac25.
     owner              = "workloads"
     node               = "fortuna"
     vm_id              = 9015
@@ -1719,10 +1718,9 @@ vms = {
     network_devices = [
       {
         bridge       = "vmbr4000"
-        vlan_id      = 1201
-        ipv4_address = "10.52.99.15/16"
-        ipv4_gateway = "10.52.0.1"
-        ipv6_address = "fd69:5201::99:15/64"
+        vlan_id      = 33
+        ipv4_address = "10.33.99.15/16"
+        ipv4_gateway = "10.33.0.1"
       },
     ]
     config = {
