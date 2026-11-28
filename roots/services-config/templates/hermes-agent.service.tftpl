@@ -18,11 +18,8 @@ Environment=XDG_RUNTIME_DIR=/run/user/${uid}
 Environment=PATH=/usr/local/bin:/usr/bin:/bin
 WorkingDirectory=${home}
 UMask=0077
-# Same sandbox as the NixOS unit on a0-nix: no sudo from the agent's tools, read-only system.
-NoNewPrivileges=true
+# The owner allows sudo from the agent's tools: no NoNewPrivileges/ProtectSystem (unlike the NixOS unit on a0-nix).
 PrivateTmp=true
-ProtectSystem=strict
-ReadWritePaths=${hermes_home} ${home}
 # The settings OpenTofu owns win; every other key in config.yaml is kept (like the NixOS module's merge).
 ExecStartPre=/usr/local/sbin/hermes-config-merge /etc/hermes/config.base.yaml ${hermes_home}/config.yaml
 ExecStart=/opt/hermes/venv/bin/hermes gateway
