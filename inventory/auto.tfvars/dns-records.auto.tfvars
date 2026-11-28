@@ -31,8 +31,8 @@ dns_hosts = {
   # Talos Kubernetes cluster lylat-k8s (roots/talos). The nodes' own k8s-cp0N / k8s-w0N(.mgmt) records are generated.
   # k8s-api: the Talos layer-2 VIP on the control planes' mgmt NIC (talos.endpoint_vip, not a keepalived VIP).
   # hello-k8s: the sample LoadBalancer Service (Cilium LB-IPAM, advertised over BGP; manifests/hello).
-  k8s-api   = { A = "10.20.57.10" }
-  hello-k8s = { A = "10.57.200.10" }
+  k8s-api   = { A = "10.20.100.10" }
+  hello-k8s = { A = "10.101.0.10" }
 
   # Cisco C9800-CL WLCs (hand-managed, not in the VM inventory). <wlc> = Vlan5 (10.5.x),
   # <wlc>.mgmt = GigabitEthernet1 out-of-band management.

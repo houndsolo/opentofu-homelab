@@ -1,7 +1,7 @@
 locals {
   # Dynamic eBGP neighbors in a VRF (vnis[].bgp_listen; the Talos nodes' Cilium BGP): a peer-group with listen
   # ranges, the leaf answering as local_as (no-prepend replace-as: the neighbors only ever see local_as, whichever
-  # leaf they reach), import only /32s inside accept_prefixes, export nothing. The accepted routes join the VRF's
+  # leaf they reach), import only /32s inside accept_prefixes, export nothing, leak the /32s to the local VRFs. The accepted routes join the VRF's
   # BGP table, so RM-<VRF>-BGP-TO-EVPN sends them into EVPN as type-5 (RM-EVPN-SPINE-EXPORT only drops the exact
   # L2VNI subnets) and the VRF's existing route-targets decide who imports them.
   bgp_listen_vrfs = { for name, vrf in local.role_vrfs : name => vrf if vrf.bgp_listen != null }
@@ -19,6 +19,11 @@ locals {
       "set policy route-map RM-${upper(name)}-${upper(vrf.bgp_listen.peer_group)}-IN rule 10 match ip address prefix-list 'PL-${upper(name)}-${upper(vrf.bgp_listen.peer_group)}-IN'",
       "set policy route-map RM-${upper(name)}-${upper(vrf.bgp_listen.peer_group)}-IN rule 100 action 'deny'",
       "set policy route-map RM-${upper(name)}-${upper(vrf.bgp_listen.peer_group)}-OUT rule 100 action 'deny'",
+      # The pool needn't be an L2VNI subnet (lylat-k8s: nodes 10.100/16, pool 10.101/16). The vpn export route-map
+      # only lets the L2VNI subnets through (policy.tf rule 10/20), so rule 30 adds the accepted /32s: the VRFs that
+      # import this one's RT on the SAME leaf (lylat-dns, lylat-external) get them locally, the others via EVPN.
+      "set policy route-map RM-${upper(name)}-BGP-TO-LOCAL-VPN rule 30 action 'permit'",
+      "set policy route-map RM-${upper(name)}-BGP-TO-LOCAL-VPN rule 30 match ip address prefix-list 'PL-${upper(name)}-${upper(vrf.bgp_listen.peer_group)}-IN'",
       "set vrf name ${name} protocols bgp peer-group ${vrf.bgp_listen.peer_group} remote-as '${vrf.bgp_listen.remote_as}'",
       "set vrf name ${name} protocols bgp peer-group ${vrf.bgp_listen.peer_group} local-as ${vrf.bgp_listen.local_as} no-prepend replace-as",
       "set vrf name ${name} protocols bgp peer-group ${vrf.bgp_listen.peer_group} address-family ipv4-unicast route-map import 'RM-${upper(name)}-${upper(vrf.bgp_listen.peer_group)}-IN'",

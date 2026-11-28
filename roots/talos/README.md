@@ -7,9 +7,9 @@ needs a running API server is the next root, [talos-addons](../talos-addons/READ
 
 | What | Where |
 | --- | --- |
-| Nodes | `vms.auto.tfvars`, `owner = "talos"`: k8s-cp01-03 (VM 5711-5713 on fichina, titania, zoness), k8s-w01-03 (5721-5723 on macbeth, eldarad, fortuna) |
+| Nodes | `vms.auto.tfvars`, `owner = "talos"`: k8s-cp01-03 (VM 10011-10013 on fichina, titania, zoness), k8s-w01-03 (10021-10023 on macbeth, eldarad, fortuna) |
 | Cluster settings, versions | [`talos.auto.tfvars`](../../inventory/auto.tfvars/talos.auto.tfvars) (schema `inventory/schema/talos.tf`) |
-| Zone | `lylat-k8s` in `vnis.auto.tfvars`: VLAN 1701 / VNI 5701 / 10.57.0.0/16, L3VNI 5700, `bgp_listen` for Cilium |
+| Zone | `lylat-k8s` in `vnis.auto.tfvars`: VLAN 100 / VNI 9100 / 10.100.0.0/16, L3VNI 5700, `bgp_listen` for Cilium |
 | Code | `image.tf`, `vms.tf`, `talos.tf`, `cilium.tf`; manifests and Helm values in `manifests/` |
 | State | encrypted (`state-encryption.tf`, passphrase `state.secret.auto.tfvars`): it holds the cluster's CAs |
 
@@ -17,18 +17,20 @@ needs a running API server is the next root, [talos-addons](../talos-addons/READ
               a0-nix (tofu, talosctl, kubectl)
                  │ mgmt 10.20/16 (on-link)
    ┌─────────────┼───────────────────────────────┐
-   │ eth0  10.20.57.<h>   Talos API :50000, Kubernetes API VIP 10.20.57.10 (control planes)
-   │ eth1  10.57.57.<h>   lylat-k8s: node IP, pods (native routing), BGP to 10.57.0.1, default route
-   │ eth2  10.27.57.<h>   Ceph public (workers): ceph-csi to mons/OSDs/RGW
-   │ eth2/3 10.55.57.<h>  lylat-telemetry: scrapes, log pushes
+   │ eth0  10.20.100.<h>   Talos API :50000, Kubernetes API VIP 10.20.100.10 (control planes)
+   │ eth1  10.100.100.<h>   lylat-k8s: node IP, pods (native routing), BGP to 10.100.0.1, default route
+   │ eth2  10.27.100.<h>   Ceph public (workers): ceph-csi to mons/OSDs/RGW
+   │ eth2/3 10.55.100.<h>  lylat-telemetry: scrapes, log pushes
    └─────────────────────────────────────────────┘
 ```
 
 ## Numbers
 
-- VM id `57<h>`, mgmt `10.20.57.<h>`, zone `10.57.57.<h>` (zone Z = 57, app id 57, like DNS's 53), host
+- Address block `10.100.0.0/13`, and "100" wherever the cluster sits on a shared network: VM id `100<h>`,
+  mgmt `10.20.100.<h>`, node segment `10.100.100.<h>` (lylat-k8s VLAN 100, `10.100.0.0/16`), Ceph `10.27.100.<h>`,
+  telemetry `10.55.100.<h>`, LoadBalancer pool `10.101.0.0/16`, `10.102-10.107` reserved. Host
   `<h>` = 11-13 control planes, 21-23 workers. Pods `10.244.0.0/16`, Services `10.96.0.0/12` (Talos defaults,
-  unused in the lab). LoadBalancer pool `10.57.200.0/24`.
+  unused in the lab).
 - Sizing: control planes 4 vCPU / 4 GiB / 20 GB (etcd + API server + Cilium, Talos recommends 4 GiB), workers
   4 vCPU / 8 GiB / 50 GB (images and emptyDir; volumes are Ceph). 36 GiB RAM in total.
 - Placement: six different hosts, never greatfox; Proxmox HA with spread rules `spread-k8s-cp` and
@@ -38,6 +40,10 @@ needs a running API server is the next root, [talos-addons](../talos-addons/READ
 
 1. **Fabric** (fabric-leaves): the `lylat-k8s` VRF and its `bgp_listen`, and `700:5700` imported by lylat-external
    and lylat-dns. Without it the nodes have no gateway: no DNS, no image pulls.
+1. **fw-wan** (by hand, not in tofu): internet egress for the nodes, like hay-k8s's rule 330:
+   `set nat source rule 1000 description 'lylat-k8s egress'`, `... rule 1000 outbound-interface name 'eth5'`,
+   `... rule 1000 source address '10.100.0.0/16'`, `... rule 1000 translation address 'masquerade'`.
+   Without it Talos can't reach the Image Factory or the registries.
 2. **DNS** (services-config): `k8s-api`, `hello-k8s` and the generated node records.
 3. **Ceph** (by hand, on a Proxmox node), only for talos-addons:
 
@@ -58,7 +64,7 @@ tofu -chdir=roots/talos plan -out=talos.tfplan      # 25 to add on an empty stat
 tofu -chdir=roots/talos apply talos.tfplan
 tofu -chdir=roots/talos output -raw talosconfig > ~/.talos/config      && chmod 600 ~/.talos/config
 tofu -chdir=roots/talos output -raw kubeconfig  > ~/.kube/lylat-k8s    && chmod 600 ~/.kube/lylat-k8s
-talosctl health --nodes 10.20.57.11
+talosctl health --nodes 10.20.100.11
 KUBECONFIG=~/.kube/lylat-k8s kubectl get nodes -o wide
 ```
 
@@ -85,7 +91,7 @@ bootstraps etcd on k8s-cp01 -> Talos applies the Cilium inline manifest -> nodes
 | Talos OS | `talos_version` | `tofu apply -parallelism=1` | `talos_machine`: cordon, drain, upgrade to the factory installer, reboot, uncordon; one node at a time, control planes first |
 | Extensions, kernel args | `extensions`, `extra_kernel_args` | same | new schematic id = new installer = same rolling upgrade |
 | Kubernetes | `kubernetes_version` | `tofu apply` | `talos_cluster`: Talos's `upgrade-k8s` (pre-pull, static pods one by one with health gating, kubelets node by node, bootstrap manifests re-synced) |
-| Cilium | `cilium.version` / `manifests/cilium/values.yaml` | `tofu apply`, then `talosctl -n 10.20.57.11 upgrade-k8s --to <current k8s version>` | the inline manifest changes in the config (no reboot); Talos only re-syncs bootstrap manifests during upgrade-k8s |
+| Cilium | `cilium.version` / `manifests/cilium/values.yaml` | `tofu apply`, then `talosctl -n 10.20.100.11 upgrade-k8s --to <current k8s version>` | the inline manifest changes in the config (no reboot); Talos only re-syncs bootstrap manifests during upgrade-k8s |
 | Boot image for new VMs | `boot_image_version` | `tofu apply` | re-download under the same name; existing VMs see no change |
 
 Never bump `config_contract`: it is the config format the cluster was created with. `-parallelism=1` matters:
@@ -102,11 +108,11 @@ kubectl delete node k8s-w02   # if the old Node object is still there
 
 `talos_machine` is destroyed first (it depends on the VM) and resets the node (`on_destroy`: a control plane
 leaves etcd gracefully). For a dead control plane, remove its etcd member from a healthy one first
-(`talosctl -n 10.20.57.12 etcd members`, `etcd remove-member <id>`). Adding a node = a new `vms` entry.
+(`talosctl -n 10.20.100.12 etcd members`, `etcd remove-member <id>`). Adding a node = a new `vms` entry.
 
 ## Load balancing
 
-Cilium LB-IPAM (pool `10.57.200.0/24`) + Cilium BGP: each worker peers with `10.57.0.1`, the anycast gateway,
+Cilium LB-IPAM (pool `10.101.0.0/16`) + Cilium BGP: each worker peers with `10.100.0.1`, the anycast gateway,
 which is always the leaf of the host it runs on. Every leaf answers as AS 65000 (`local-as ... no-prepend
 replace-as`), so one `CiliumBGPPeerConfig` fits every node and an HA move just re-establishes the session on the
 new leaf. Leaves accept only /32s in the pool, send nothing back, and put the /32s into EVPN as type-5 (ECMP

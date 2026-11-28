@@ -5,7 +5,7 @@
 # Talos specifics (Talos docs "Deploying Cilium CNI"): no kube-proxy (kubeProxyReplacement), API via KubePrism
 # (localhost:7445), cgroup v2 already mounted at /sys/fs/cgroup, capabilities without SYS_MODULE (Talos forbids
 # loading modules from pods).
-# Routing: native, autoDirectNodeRoutes. Every node sits on one flat L2 segment (lylat-k8s, 10.57/16), so pod
+# Routing: native, autoDirectNodeRoutes. Every node sits on one flat L2 segment (lylat-k8s, 10.100/16), so pod
 # routes are plain next hops on eth1 and pod traffic is not wrapped in VXLAN inside the fabric's VXLAN.
 data "helm_template" "cilium" {
   name         = "cilium"

@@ -1,6 +1,6 @@
-# Sample app behind a LoadBalancer Service: Cilium LB-IPAM gives it 10.57.200.10 (pinned by annotation), the
+# Sample app behind a LoadBalancer Service: Cilium LB-IPAM gives it 10.101.0.10 (pinned by annotation), the
 # workers advertise that /32 to their leaves over BGP, EVPN spreads it as type-5 (ECMP across the workers'
-# leaves). From the LAN: curl http://10.57.200.10/ (hello-k8s.lylat.space once the DNS record is added).
+# leaves). From the LAN: curl http://10.101.0.10/ (hello-k8s.lylat.space once the DNS record is added).
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -53,7 +53,7 @@ metadata:
   name: hello
   namespace: hello
   annotations:
-    lbipam.cilium.io/ips: 10.57.200.10
+    lbipam.cilium.io/ips: 10.101.0.10
 spec:
   type: LoadBalancer
   externalTrafficPolicy: Cluster # every worker advertises the /32 and forwards (Local = only nodes with a pod)

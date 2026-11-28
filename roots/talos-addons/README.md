@@ -10,7 +10,7 @@ the cluster's API server at plan time.
 | ceph-csi CephFS (`cephfs`, RWX), optional | `helm_release` ceph-csi-cephfs | `values-cephfs.yaml` + `k8s_cephfs_key` |
 | Example PVC + Deployment | `kubernetes_manifest` | `manifests/ceph-csi/example-pvc.yaml` |
 | S3 example (RGW Service/EndpointSlice, rclone CronJob) | `kubernetes_manifest`, `kubernetes_secret_v1` | `manifests/rgw-example/` + `k8s_s3` |
-| Sample app on `10.57.200.10` | `kubernetes_manifest` | `manifests/hello/hello.yaml` |
+| Sample app on `10.101.0.10` | `kubernetes_manifest` | `manifests/hello/hello.yaml` |
 | metrics-server | `helm_release` 3.14.0 | `manifests/metrics-server/values.yaml` |
 
 ```sh
@@ -18,7 +18,7 @@ tofu -chdir=roots/talos output -raw kubeconfig > ~/.kube/lylat-k8s && chmod 600 
 tofu -chdir=roots/talos-addons init
 tofu -chdir=roots/talos-addons plan     # needs the cluster up; CRDs come from the Cilium operator
 tofu -chdir=roots/talos-addons apply
-curl http://10.57.200.10/               # from the LAN, once the leaves have the bgp_listen change
+curl http://10.101.0.10/               # from the LAN, once the leaves have the bgp_listen change
 ```
 
 Secrets (git-ignored `k8s.secret.auto.tfvars`, linked from `inventory/auto.tfvars.secret/`; state encrypted):

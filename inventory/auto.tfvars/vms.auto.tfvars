@@ -1733,31 +1733,31 @@ vms = {
     }
   }
 
-  # Talos Kubernetes cluster lylat-k8s (roots/talos; design roots/talos/README.md). Zone lylat-k8s (Z = 57): VM id 57<h>,
-  # mgmt 10.20.57.<h>, zone 10.57.57.<h> (app id 57, like dns 53), Ceph public 10.27.57.<h> (workers), telemetry
-  # 10.55.57.<h>. Talos has no ssh/cloud-init user: cloud-init only hands it the NIC addresses (nocloud platform).
+  # Talos Kubernetes cluster lylat-k8s (roots/talos; design roots/talos/README.md). Block 10.100.0.0/13, "100" everywhere:
+  # VM id 100<h>, mgmt 10.20.100.<h>, node segment 10.100.100.<h> (lylat-k8s VLAN 100), Ceph public 10.27.100.<h>
+  # (workers), telemetry 10.55.100.<h>. Talos has no ssh/cloud-init user: cloud-init only hands it the NIC addresses (nocloud platform).
   # NIC order = eth0.. (net.ifnames=0 in the schematic): the Talos config patches name eth0 (VIP) and rely on it.
   k8s-cp01 = {
     owner              = "talos"
     role               = "controlplane"
     ha                 = { group = "k8s-cp" } # Proxmox HA restarts it elsewhere; never two of the group on one node
     node               = "fichina"
-    vm_id              = 5711
-    image              = "talos"          # roots/talos adds this vm_images entry (the Image Factory qcow2 it downloads)
-    management_address = "10.20.57.11/16" # eth0: Talos API (50000), Kubernetes API + VIP 10.20.57.10; no gateway
+    vm_id              = 10011
+    image              = "talos"           # roots/talos adds this vm_images entry (the Image Factory qcow2 it downloads)
+    management_address = "10.20.100.11/16" # eth0: Talos API (50000), Kubernetes API + VIP 10.20.100.10; no gateway
     network_devices = [
       {
-        # eth1, lylat-k8s (VNI 5701): kubelet/etcd node IP, pod traffic (Cilium native routing), BGP to the leaf, default route.
+        # eth1, lylat-k8s (VNI 9100): kubelet/etcd node IP, pod traffic (Cilium native routing), BGP to the leaf, default route.
         bridge       = "vmbr4000"
-        vlan_id      = 1701
-        ipv4_address = "10.57.57.11/16"
-        ipv4_gateway = "10.57.0.1"
+        vlan_id      = 100
+        ipv4_address = "10.100.100.11/16"
+        ipv4_gateway = "10.100.0.1"
       },
       {
         # eth2, lylat-telemetry (VNI 5501): node-exporter scrapes, Alloy log pushes. No gateway (on-link).
         bridge       = "vmbr4000"
         vlan_id      = 1501
-        ipv4_address = "10.55.57.11/16"
+        ipv4_address = "10.55.100.11/16"
       },
     ]
     config = {
@@ -1772,22 +1772,22 @@ vms = {
     role               = "controlplane"
     ha                 = { group = "k8s-cp" } # Proxmox HA restarts it elsewhere; never two of the group on one node
     node               = "titania"
-    vm_id              = 5712
-    image              = "talos"          # roots/talos adds this vm_images entry (the Image Factory qcow2 it downloads)
-    management_address = "10.20.57.12/16" # eth0: Talos API (50000), Kubernetes API + VIP 10.20.57.10; no gateway
+    vm_id              = 10012
+    image              = "talos"           # roots/talos adds this vm_images entry (the Image Factory qcow2 it downloads)
+    management_address = "10.20.100.12/16" # eth0: Talos API (50000), Kubernetes API + VIP 10.20.100.10; no gateway
     network_devices = [
       {
-        # eth1, lylat-k8s (VNI 5701): kubelet/etcd node IP, pod traffic (Cilium native routing), BGP to the leaf, default route.
+        # eth1, lylat-k8s (VNI 9100): kubelet/etcd node IP, pod traffic (Cilium native routing), BGP to the leaf, default route.
         bridge       = "vmbr4000"
-        vlan_id      = 1701
-        ipv4_address = "10.57.57.12/16"
-        ipv4_gateway = "10.57.0.1"
+        vlan_id      = 100
+        ipv4_address = "10.100.100.12/16"
+        ipv4_gateway = "10.100.0.1"
       },
       {
         # eth2, lylat-telemetry (VNI 5501): node-exporter scrapes, Alloy log pushes. No gateway (on-link).
         bridge       = "vmbr4000"
         vlan_id      = 1501
-        ipv4_address = "10.55.57.12/16"
+        ipv4_address = "10.55.100.12/16"
       },
     ]
     config = {
@@ -1802,22 +1802,22 @@ vms = {
     role               = "controlplane"
     ha                 = { group = "k8s-cp" } # Proxmox HA restarts it elsewhere; never two of the group on one node
     node               = "zoness"
-    vm_id              = 5713
-    image              = "talos"          # roots/talos adds this vm_images entry (the Image Factory qcow2 it downloads)
-    management_address = "10.20.57.13/16" # eth0: Talos API (50000), Kubernetes API + VIP 10.20.57.10; no gateway
+    vm_id              = 10013
+    image              = "talos"           # roots/talos adds this vm_images entry (the Image Factory qcow2 it downloads)
+    management_address = "10.20.100.13/16" # eth0: Talos API (50000), Kubernetes API + VIP 10.20.100.10; no gateway
     network_devices = [
       {
-        # eth1, lylat-k8s (VNI 5701): kubelet/etcd node IP, pod traffic (Cilium native routing), BGP to the leaf, default route.
+        # eth1, lylat-k8s (VNI 9100): kubelet/etcd node IP, pod traffic (Cilium native routing), BGP to the leaf, default route.
         bridge       = "vmbr4000"
-        vlan_id      = 1701
-        ipv4_address = "10.57.57.13/16"
-        ipv4_gateway = "10.57.0.1"
+        vlan_id      = 100
+        ipv4_address = "10.100.100.13/16"
+        ipv4_gateway = "10.100.0.1"
       },
       {
         # eth2, lylat-telemetry (VNI 5501): node-exporter scrapes, Alloy log pushes. No gateway (on-link).
         bridge       = "vmbr4000"
         vlan_id      = 1501
-        ipv4_address = "10.55.57.13/16"
+        ipv4_address = "10.55.100.13/16"
       },
     ]
     config = {
@@ -1832,27 +1832,27 @@ vms = {
     role               = "worker"
     ha                 = { group = "k8s-worker" } # Proxmox HA restarts it elsewhere; never two of the group on one node
     node               = "macbeth"
-    vm_id              = 5721
-    image              = "talos"          # roots/talos adds this vm_images entry (the Image Factory qcow2 it downloads)
-    management_address = "10.20.57.21/16" # eth0: Talos API (50000); no gateway
+    vm_id              = 10021
+    image              = "talos"           # roots/talos adds this vm_images entry (the Image Factory qcow2 it downloads)
+    management_address = "10.20.100.21/16" # eth0: Talos API (50000); no gateway
     network_devices = [
       {
-        # eth1, lylat-k8s (VNI 5701): kubelet/etcd node IP, pod traffic (Cilium native routing), BGP to the leaf, default route.
+        # eth1, lylat-k8s (VNI 9100): kubelet/etcd node IP, pod traffic (Cilium native routing), BGP to the leaf, default route.
         bridge       = "vmbr4000"
-        vlan_id      = 1701
-        ipv4_address = "10.57.57.21/16"
-        ipv4_gateway = "10.57.0.1"
+        vlan_id      = 100
+        ipv4_address = "10.100.100.21/16"
+        ipv4_gateway = "10.100.0.1"
       },
       {
         # eth2, Ceph public: ceph-csi (kernel rbd/ceph clients on the node) to the mons/OSDs.
         bridge       = "vmbr27"
-        ipv4_address = "10.27.57.21/16"
+        ipv4_address = "10.27.100.21/16"
       },
       {
         # eth3, lylat-telemetry (VNI 5501): node-exporter scrapes, Alloy log pushes. No gateway (on-link).
         bridge       = "vmbr4000"
         vlan_id      = 1501
-        ipv4_address = "10.55.57.21/16"
+        ipv4_address = "10.55.100.21/16"
       },
     ]
     config = {
@@ -1867,27 +1867,27 @@ vms = {
     role               = "worker"
     ha                 = { group = "k8s-worker" } # Proxmox HA restarts it elsewhere; never two of the group on one node
     node               = "eldarad"
-    vm_id              = 5722
-    image              = "talos"          # roots/talos adds this vm_images entry (the Image Factory qcow2 it downloads)
-    management_address = "10.20.57.22/16" # eth0: Talos API (50000); no gateway
+    vm_id              = 10022
+    image              = "talos"           # roots/talos adds this vm_images entry (the Image Factory qcow2 it downloads)
+    management_address = "10.20.100.22/16" # eth0: Talos API (50000); no gateway
     network_devices = [
       {
-        # eth1, lylat-k8s (VNI 5701): kubelet/etcd node IP, pod traffic (Cilium native routing), BGP to the leaf, default route.
+        # eth1, lylat-k8s (VNI 9100): kubelet/etcd node IP, pod traffic (Cilium native routing), BGP to the leaf, default route.
         bridge       = "vmbr4000"
-        vlan_id      = 1701
-        ipv4_address = "10.57.57.22/16"
-        ipv4_gateway = "10.57.0.1"
+        vlan_id      = 100
+        ipv4_address = "10.100.100.22/16"
+        ipv4_gateway = "10.100.0.1"
       },
       {
         # eth2, Ceph public: ceph-csi (kernel rbd/ceph clients on the node) to the mons/OSDs.
         bridge       = "vmbr27"
-        ipv4_address = "10.27.57.22/16"
+        ipv4_address = "10.27.100.22/16"
       },
       {
         # eth3, lylat-telemetry (VNI 5501): node-exporter scrapes, Alloy log pushes. No gateway (on-link).
         bridge       = "vmbr4000"
         vlan_id      = 1501
-        ipv4_address = "10.55.57.22/16"
+        ipv4_address = "10.55.100.22/16"
       },
     ]
     config = {
@@ -1902,27 +1902,27 @@ vms = {
     role               = "worker"
     ha                 = { group = "k8s-worker" } # Proxmox HA restarts it elsewhere; never two of the group on one node
     node               = "fortuna"
-    vm_id              = 5723
-    image              = "talos"          # roots/talos adds this vm_images entry (the Image Factory qcow2 it downloads)
-    management_address = "10.20.57.23/16" # eth0: Talos API (50000); no gateway
+    vm_id              = 10023
+    image              = "talos"           # roots/talos adds this vm_images entry (the Image Factory qcow2 it downloads)
+    management_address = "10.20.100.23/16" # eth0: Talos API (50000); no gateway
     network_devices = [
       {
-        # eth1, lylat-k8s (VNI 5701): kubelet/etcd node IP, pod traffic (Cilium native routing), BGP to the leaf, default route.
+        # eth1, lylat-k8s (VNI 9100): kubelet/etcd node IP, pod traffic (Cilium native routing), BGP to the leaf, default route.
         bridge       = "vmbr4000"
-        vlan_id      = 1701
-        ipv4_address = "10.57.57.23/16"
-        ipv4_gateway = "10.57.0.1"
+        vlan_id      = 100
+        ipv4_address = "10.100.100.23/16"
+        ipv4_gateway = "10.100.0.1"
       },
       {
         # eth2, Ceph public: ceph-csi (kernel rbd/ceph clients on the node) to the mons/OSDs.
         bridge       = "vmbr27"
-        ipv4_address = "10.27.57.23/16"
+        ipv4_address = "10.27.100.23/16"
       },
       {
         # eth3, lylat-telemetry (VNI 5501): node-exporter scrapes, Alloy log pushes. No gateway (on-link).
         bridge       = "vmbr4000"
         vlan_id      = 1501
-        ipv4_address = "10.55.57.23/16"
+        ipv4_address = "10.55.100.23/16"
       },
     ]
     config = {

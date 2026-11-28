@@ -1,5 +1,5 @@
 # Cilium BGP control plane (v2 API): every worker peers with its leaf through the lylat-k8s anycast gateway
-# 10.57.0.1 (= the leaf of the Proxmox host it runs on, wherever HA moves it) and advertises the LoadBalancer
+# 10.100.0.1 (= the leaf of the Proxmox host it runs on, wherever HA moves it) and advertises the LoadBalancer
 # /32s. The leaves answer as AS 65000 on every leaf (local-as), so one peer config fits all nodes.
 # Leaf side: vnis.auto.tfvars lylat-k8s bgp_listen. Keep ASNs in step with talos.cilium.bgp.
 apiVersion: cilium.io/v2
@@ -17,7 +17,7 @@ spec:
       peers:
         - name: leaf
           peerASN: 65000
-          peerAddress: 10.57.0.1
+          peerAddress: 10.100.0.1
           peerConfigRef:
             name: lylat-leaf
 ---

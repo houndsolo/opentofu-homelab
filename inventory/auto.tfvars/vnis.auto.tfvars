@@ -291,9 +291,11 @@ vnis = [
     }
   },
 
-  # lylat-k8s (Z = 57; zone design: "zones can grow to 10.57-10.59"): the Talos Kubernetes cluster (roots/talos).
-  # Nodes 10.57.57.<h> (app id 57), LoadBalancer pool 10.57.200.0/24 advertised by Cilium over BGP (bgp_listen) as
-  # /32s. Imports DNS directly and 6666 (egress, and the border-leaf hairpin every zone uses to reach the others);
+  # lylat-k8s: the Talos Kubernetes cluster (roots/talos). Own address block 10.100.0.0/13: L2 segment 10.100/16
+  # (VLAN 100, L2VNI 9000 + VLAN like hay-k8s, gw 10.100.0.1), nodes 10.100.100.<h>; LoadBalancer pool 10.101.0.0/16
+  # advertised by Cilium over BGP (bgp_listen) as /32s; 10.102-10.107 reserved for more k8s segments. L3VNI/RT
+  # stay 5700 / 700:5700. The pool is not an L2 subnet: bgp_listen also adds it to the VRF's local leak
+  # (RM-LYLAT-K8S-BGP-TO-LOCAL-VPN rule 30), so lylat-dns/lylat-external on the same leaf see the /32s too. Imports DNS directly and 6666 (egress, and the border-leaf hairpin every zone uses to reach the others);
   # lylat-external and lylat-dns import 700:5700 back. Clients (lylat-lan, the proxy) reach the LB IPs through
   # that hairpin, like every other zone today.
   {
@@ -316,20 +318,20 @@ vnis = [
     ]
     bgp_listen = {
       peer_group      = "K8S_NODES"
-      ranges          = ["10.57.57.0/24"]  # the Talos nodes (talos.cilium.bgp in talos.auto.tfvars)
-      remote_as       = 65057              # = talos.cilium.bgp.local_asn
-      local_as        = 65000              # = talos.cilium.bgp.peer_asn, on every leaf
-      accept_prefixes = ["10.57.200.0/24"] # = talos.cilium.lb_pools; /32s only
+      ranges          = ["10.100.100.0/24"] # the Talos nodes (talos.cilium.bgp in talos.auto.tfvars)
+      remote_as       = 65057               # = talos.cilium.bgp.local_asn
+      local_as        = 65000               # = talos.cilium.bgp.peer_asn, on every leaf
+      accept_prefixes = ["10.101.0.0/16"]   # = talos.cilium.lb_pools; /32s only
     }
 
     l2 = {
-      1701 = {
-        vni             = 5701
-        vlan_id         = 1701
-        anycast_gw_ip   = "10.57.0.1"
+      100 = {
+        vni             = 9100
+        vlan_id         = 100
+        anycast_gw_ip   = "10.100.0.1"
         anycast_gw_cidr = 16
-        anycast_mac     = "02:00:00:17:01:01"
-        anycast_gw_ipv6 = "fd69:5701::1/64"
+        anycast_mac     = "02:00:00:01:00:01"
+        anycast_gw_ipv6 = "fd69:9100::1/64"
         router_advert   = true
       }
     }

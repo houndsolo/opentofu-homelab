@@ -30,11 +30,11 @@ variable "talos" {
     # Kubernetes API: a Talos layer-2 VIP on the control planes' management NIC (eth0, flat 10.20/16), shared by
     # tofu, talosctl/kubectl on a0-nix and the workers' KubePrism bootstrap. endpoint_name gets a DNS record
     # (dns-records.auto.tfvars) and a certificate SAN.
-    endpoint_vip  = string           # "10.20.57.10"
+    endpoint_vip  = string           # "10.20.100.10"
     endpoint_name = optional(string) # "k8s-api.lylat.space"
 
     # Networks. node_subnet = the zone segment the kubelets/etcd advertise on (the NIC with the default route).
-    node_subnet  = string # "10.57.0.0/16"
+    node_subnet  = string # "10.100.0.0/16"
     pod_cidr     = optional(string, "10.244.0.0/16")
     service_cidr = optional(string, "10.96.0.0/12")
     nameservers  = list(string) # node resolvers (lab DNS VIP)
@@ -47,9 +47,10 @@ variable "talos" {
     # the control planes' inlineManifests; the LB pool and BGP CRs are roots/talos-addons.
     cilium = object({
       version = string # chart + image version, "1.20.5"
-      # LB-IPAM pools: name => CIDR. Inside node_subnet's zone /16 on purpose: the leaves leak only the zone /16
-      # between local VRFs (RM-<VRF>-BGP-TO-LOCAL-VPN), the /32s come in via BGP inside the zone VRF.
-      lb_pools = map(string) # { default = "10.57.200.0/24" }
+      # LB-IPAM pools: name => CIDR, each also in the zone's bgp_listen.accept_prefixes (checked in roots/talos).
+      # They may sit outside node_subnet (10.101/16): the leaves accept the /32s over BGP and leak them to the other
+      # local VRFs through RM-<VRF>-BGP-TO-LOCAL-VPN rule 30 (modules/fabric/leaf/listen.tf).
+      lb_pools = map(string) # { default = "10.101.0.0/16" }
       bgp = object({
         local_asn    = number # the cluster's AS (every node)
         peer_asn     = number # the leaves' local-as toward the cluster (same on every leaf, so HA moves don't matter)

@@ -1,5 +1,6 @@
 # Talos Kubernetes cluster (roots/talos + roots/talos-addons). Schema: inventory/schema/talos.tf. Nodes: the
-# owner = "talos" entries in vms.auto.tfvars. Zone: lylat-k8s (Z = 57) in vnis.auto.tfvars.
+# owner = "talos" entries in vms.auto.tfvars. Zone: lylat-k8s in vnis.auto.tfvars. Address block 10.100.0.0/13: nodes 10.100/16,
+# LoadBalancer pool 10.101/16, 10.102-10.107 reserved for more k8s segments.
 #
 # Versions checked 2026-11-27: Talos v1.14.7 (latest stable; v1.15 is beta), its default Kubernetes v1.37.1,
 # Cilium 1.20.5, provider siderolabs/talos 0.12.0 (Talos SDK v1.14.0).
@@ -14,20 +15,20 @@ talos = {
   # an extension (iscsi-tools is for Longhorn/democratic-csi/OpenEBS).
   extensions = ["siderolabs/qemu-guest-agent"]
 
-  endpoint_vip  = "10.20.57.10"
+  endpoint_vip  = "10.20.100.10"
   endpoint_name = "k8s-api.lylat.space"
 
-  node_subnet  = "10.57.0.0/16"
+  node_subnet  = "10.100.0.0/16"
   nameservers  = ["10.8.53.53"]   # lab DNS VIP (lylat-dns; lylat-k8s imports 700:5300)
   time_servers = ["10.20.10.255"] # fw-wan, on-link on mgmt (what the leaves use)
 
   cilium = {
     version  = "1.20.5"
-    lb_pools = { default = "10.57.200.0/24" } # host octets 10-99 are app ids; .200.x is the LB-IPAM range
+    lb_pools = { default = "10.101.0.0/16" } # its own /16, outside the node segment (= bgp_listen.accept_prefixes)
     bgp = {
-      local_asn    = 65057       # the cluster
-      peer_asn     = 65000       # leaves' local-as toward it (vnis.auto.tfvars lylat-k8s bgp_listen.local_as)
-      peer_address = "10.57.0.1" # anycast gateway of lylat-k8s = the leaf of whichever host the VM runs on
+      local_asn    = 65057        # the cluster
+      peer_asn     = 65000        # leaves' local-as toward it (vnis.auto.tfvars lylat-k8s bgp_listen.local_as)
+      peer_address = "10.100.0.1" # anycast gateway of lylat-k8s = the leaf of whichever host the VM runs on
     }
   }
 }

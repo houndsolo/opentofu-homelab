@@ -19,7 +19,7 @@ securityContext:
     ciliumAgent: [CHOWN, KILL, NET_ADMIN, NET_RAW, IPC_LOCK, SYS_ADMIN, SYS_RESOURCE, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
     cleanCiliumState: [NET_ADMIN, SYS_ADMIN, SYS_RESOURCE]
 
-# All nodes share one L2 segment (lylat-k8s 10.57/16): native routing, direct node routes, no tunnel (no
+# All nodes share one L2 segment (lylat-k8s 10.100/16): native routing, direct node routes, no tunnel (no
 # VXLAN-in-VXLAN). Pod traffic leaving the cluster is masqueraded to the node IP (eBPF).
 routingMode: native
 autoDirectNodeRoutes: true

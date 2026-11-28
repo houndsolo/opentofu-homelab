@@ -23,8 +23,8 @@ run "objects" {
     error_message = "Every manifest file becomes kind/namespace/name objects; namespaces are applied first."
   }
   assert {
-    condition     = local.objects["Service/hello/hello"].metadata.annotations["lbipam.cilium.io/ips"] == "10.57.200.10"
-    error_message = "The sample app pins 10.57.200.10 from the LB pool."
+    condition     = local.objects["Service/hello/hello"].metadata.annotations["lbipam.cilium.io/ips"] == "10.101.0.10"
+    error_message = "The sample app pins 10.101.0.10 from the LB pool."
   }
   assert {
     condition     = length(helm_release.ceph_csi_rbd) == 1 && length(helm_release.ceph_csi_cephfs) == 0 && length(kubernetes_secret_v1.s3_credentials) == 1
@@ -54,14 +54,14 @@ run "pool_mismatch_is_caught" {
       config_contract    = "v1.14"
       kubernetes_version = "v1.37.1"
       extensions         = ["siderolabs/qemu-guest-agent"]
-      endpoint_vip       = "10.20.57.10"
-      node_subnet        = "10.57.0.0/16"
+      endpoint_vip       = "10.20.100.10"
+      node_subnet        = "10.100.0.0/16"
       nameservers        = ["10.8.53.53"]
       time_servers       = ["10.20.10.255"]
       cilium = {
         version  = "1.20.5"
-        lb_pools = { default = "10.57.201.0/24" }
-        bgp      = { local_asn = 65057, peer_asn = 65000, peer_address = "10.57.0.1" }
+        lb_pools = { default = "10.102.0.0/16" }
+        bgp      = { local_asn = 65057, peer_asn = 65000, peer_address = "10.100.0.1" }
       }
     }
   }
