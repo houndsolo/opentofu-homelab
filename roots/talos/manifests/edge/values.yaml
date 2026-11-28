@@ -1,0 +1,20 @@
+# Installed by roots/talos-addons (helm_release.edge) after cert-manager; a local chart because its objects are
+# CRDs (cert-manager, Gateway API) that a kubernetes_manifest would need at plan time.
+domain: lylat.space
+gateway:
+  name: lylat
+  namespace: gateway # the helm release's namespace
+  address: 10.101.0.20 # from the LB pool (LB-IPAM via spec.addresses), DNS gateway.lylat.space
+# ClusterIssuer the certificate uses: letsencrypt (production) or letsencrypt-staging (untrusted, generous limits).
+issuer: letsencrypt
+acme:
+  letsencrypt: https://acme-v02.api.letsencrypt.org/directory
+  letsencrypt-staging: https://acme-staging-v02.api.letsencrypt.org/directory
+cloudflare:
+  secretName: cloudflare-api-token # in the cert-manager namespace (talos-addons kubernetes_secret_v1.cloudflare)
+  secretKey: api-token
+# Sites: <key>.<domain> -> Service <service>:<port> in <namespace>. http:// redirects to https:// for all of them.
+routes:
+  homepage: { namespace: homepage, service: homepage, port: 80 }
+  hello: { namespace: hello, service: hello, port: 80 }
+  hubble: { namespace: kube-system, service: hubble-ui, port: 80 }

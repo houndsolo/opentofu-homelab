@@ -25,6 +25,7 @@ locals {
   rbd_enabled    = nonsensitive(var.k8s_ceph_key != null)
   cephfs_enabled = nonsensitive(var.k8s_cephfs_key != null)
   s3_enabled     = nonsensitive(var.k8s_s3 != null)
+  edge_enabled   = nonsensitive(var.cloudflare != null) # cert-manager + Gateway (HTTPS) need the DNS-01 token
 
   # Multi-document YAML file -> { "<kind>/<namespace>/<name>" = object }.
   docs = {
@@ -33,7 +34,6 @@ locals {
       "cilium/bgp.yaml",
       "hello/hello.yaml",
       "hello/whoami-local.yaml",
-      "cilium/hubble-ui-lb.yaml",
       "homepage/homepage.yaml",
       var.storage_example ? "ceph-csi/example-pvc.yaml" : "",
       local.s3_enabled ? "rgw-example/rgw-example.yaml" : "",
@@ -175,6 +175,45 @@ resource "kubernetes_secret_v1" "s3_credentials" {
   }
 
   depends_on = [kubernetes_manifest.namespace]
+}
+
+# --- HTTPS for the sites: cert-manager + the Cilium Gateway (manifests/edge) -----------------------------------
+resource "helm_release" "cert_manager" {
+  count            = local.edge_enabled ? 1 : 0
+  name             = "cert-manager"
+  namespace        = "cert-manager"
+  create_namespace = true
+  repository       = "https://charts.jetstack.io"
+  chart            = "cert-manager"
+  version          = var.versions.cert_manager
+  values           = [file("${local.manifests}/cert-manager/values.yaml")]
+}
+
+# The Cloudflare API token roots/certs uses (Zone:DNS:Edit on lylat.space), for the DNS-01 challenges.
+resource "kubernetes_secret_v1" "cloudflare" {
+  count = local.edge_enabled ? 1 : 0
+  metadata {
+    name      = "cloudflare-api-token"
+    namespace = "cert-manager"
+  }
+  data = {
+    api-token = var.cloudflare["lylat.space"].api_token
+  }
+
+  depends_on = [helm_release.cert_manager]
+}
+
+# Issuers, wildcard certificate, Gateway (10.101.0.20) and one HTTPRoute per site. A local chart: its objects
+# are cert-manager / Gateway API CRDs, which kubernetes_manifest would need at plan time.
+resource "helm_release" "edge" {
+  count            = local.edge_enabled ? 1 : 0
+  name             = "edge"
+  namespace        = "gateway"
+  create_namespace = true
+  chart            = "${local.manifests}/edge"
+  values           = [yamlencode({ issuer = var.acme_issuer })]
+
+  depends_on = [helm_release.cert_manager, kubernetes_secret_v1.cloudflare, kubernetes_manifest.object]
 }
 
 # --- metrics-server -------------------------------------------------------------------------------------------

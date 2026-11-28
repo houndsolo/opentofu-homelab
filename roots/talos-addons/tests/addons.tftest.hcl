@@ -7,6 +7,7 @@ variables {
   state_passphrase = "mock-passphrase-for-tests-only-0123456789"
   k8s_ceph_key     = "mock"
   k8s_s3           = { access_key = "mock", secret_key = "mock" }
+  cloudflare       = { "lylat.space" = { account_id = "mock", api_token = "mock" } }
 }
 
 run "objects" {
@@ -19,7 +20,7 @@ run "objects" {
       contains(keys(local.objects), "EndpointSlice/s3-example/rgw-1") &&
       contains(keys(local.objects), "PersistentVolumeClaim/storage-example/data") &&
       contains(keys(local.objects), "Service/hello/whoami-local") &&
-      contains(keys(local.objects), "Service/kube-system/hubble-ui-lb") &&
+      !contains(keys(local.objects), "Service/kube-system/hubble-ui-lb") &&
       keys(local.namespaces) == ["Namespace/_/hello", "Namespace/_/homepage", "Namespace/_/s3-example", "Namespace/_/storage-example"]
     )
     error_message = "Every manifest file becomes kind/namespace/name objects; namespaces are applied first."
@@ -31,21 +32,19 @@ run "objects" {
   assert {
     condition = (
       local.objects["Service/hello/whoami-local"].metadata.annotations["lbipam.cilium.io/ips"] == "10.101.0.12" &&
-      local.objects["Service/hello/whoami-local"].spec.externalTrafficPolicy == "Local" &&
-      local.objects["Service/kube-system/hubble-ui-lb"].metadata.annotations["lbipam.cilium.io/ips"] == "10.101.0.11"
+      local.objects["Service/hello/whoami-local"].spec.externalTrafficPolicy == "Local"
     )
-    error_message = "whoami-local pins 10.101.0.12 with externalTrafficPolicy Local; the Hubble UI pins 10.101.0.11."
+    error_message = "whoami-local pins 10.101.0.12 with externalTrafficPolicy Local."
   }
   assert {
     condition = (
-      local.objects["Service/homepage/homepage"].metadata.annotations["lbipam.cilium.io/ips"] == "10.101.0.13" &&
-      local.objects["Service/homepage/homepage"].spec.externalTrafficPolicy == "Local" &&
+      try(local.objects["Service/homepage/homepage"].spec.type, "ClusterIP") == "ClusterIP" &&
       local.namespaces["Namespace/_/homepage"].metadata.labels["pod-security.kubernetes.io/enforce"] == "restricted" &&
       strcontains(kubernetes_config_map_v1.homepage_site.data["index.html"], "<title>") &&
       local.objects["Deployment/homepage/homepage"].spec.template.metadata.annotations["lylat.space/site-sha256"] == sha256(file("../talos/manifests/homepage/site/index.html")) &&
       local.objects["Deployment/homepage/homepage"].spec.template.metadata.labels.app == "homepage"
     )
-    error_message = "homepage: LB 10.101.0.13 (ETP Local), restricted namespace, site ConfigMap = site/index.html, pods stamped with its sha256."
+    error_message = "homepage: ClusterIP behind the Gateway, restricted namespace, site ConfigMap = site/index.html, pods stamped with its sha256."
   }
   assert {
     condition     = local.objects["PersistentVolumeClaim/storage-example/data"].spec.resources.requests.storage == "2Gi"
@@ -55,6 +54,13 @@ run "objects" {
     condition     = length(helm_release.ceph_csi_rbd) == 1 && length(helm_release.ceph_csi_cephfs) == 0 && length(kubernetes_secret_v1.s3_credentials) == 1 && length(helm_release.snapshot_controller) == 1
     error_message = "RBD and the S3 example follow their secrets; CephFS is off without its key."
   }
+  assert {
+    condition = (
+      length(helm_release.cert_manager) == 1 && length(kubernetes_secret_v1.cloudflare) == 1 && length(helm_release.edge) == 1 &&
+      var.acme_issuer == "letsencrypt" && helm_release.edge[0].namespace == "gateway"
+    )
+    error_message = "With the Cloudflare token: cert-manager, its token secret and the edge chart (production issuer)."
+  }
 }
 
 run "no_secrets_no_storage" {
@@ -63,9 +69,10 @@ run "no_secrets_no_storage" {
     k8s_ceph_key    = null
     k8s_s3          = null
     storage_example = false
+    cloudflare      = null
   }
   assert {
-    condition     = length(helm_release.ceph_csi_rbd) == 0 && length(helm_release.snapshot_controller) == 0 && !contains(keys(local.objects), "EndpointSlice/s3-example/rgw-1")
+    condition     = length(helm_release.ceph_csi_rbd) == 0 && length(helm_release.snapshot_controller) == 0 && length(helm_release.edge) == 0 && length(helm_release.cert_manager) == 0 && !contains(keys(local.objects), "EndpointSlice/s3-example/rgw-1")
     error_message = "Without the Ceph key and S3 user, ceph-csi, snapshots and the S3 example are skipped."
   }
 }

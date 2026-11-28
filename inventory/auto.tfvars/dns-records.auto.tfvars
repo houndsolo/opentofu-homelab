@@ -30,15 +30,15 @@ dns_hosts = {
 
   # Talos Kubernetes cluster lylat-k8s (roots/talos). The nodes' own k8s-cp0N / k8s-w0N(.mgmt) records are generated.
   # k8s-api: the Talos layer-2 VIP on the control planes' mgmt NIC (talos.endpoint_vip, not a keepalived VIP).
-  # hello: the sample LoadBalancer Service (Cilium LB-IPAM, advertised over BGP; manifests/hello).
-  # whoami: the externalTrafficPolicy Local sample (manifests/hello/whoami-local.yaml).
-  # hubble: the Hubble UI (manifests/cilium/hubble-ui-lb.yaml; no login, LAN only).
-  k8s-api = { A = "10.20.100.10" }
-  hello   = { A = "10.101.0.10" }
-  whoami  = { A = "10.101.0.12" }
-  hubble  = { A = "10.101.0.11" }
-  # homepage: the owner's start page as a site (manifests/homepage; the page is site/index.html in the repo).
-  homepage = { A = "10.101.0.13" }
+  # gateway: the cluster's HTTPS entry (Cilium Gateway + cert-manager wildcard, manifests/edge). hello, hubble and
+  # homepage are HTTPRoutes on it (https, http redirects). whoami stays on its own LB IP (plain http, shows the
+  # client IP; behind the Gateway it would see Envoy).
+  k8s-api  = { A = "10.20.100.10" }
+  gateway  = { A = "10.101.0.20" }
+  hello    = { CNAME = "gateway.lylat.space." }
+  hubble   = { CNAME = "gateway.lylat.space." }
+  homepage = { CNAME = "gateway.lylat.space." } # the page is roots/talos/manifests/homepage/site/index.html
+  whoami   = { A = "10.101.0.12" }
 
   # Cisco C9800-CL WLCs (hand-managed, not in the VM inventory). <wlc> = Vlan5 (10.5.x),
   # <wlc>.mgmt = GigabitEthernet1 out-of-band management.

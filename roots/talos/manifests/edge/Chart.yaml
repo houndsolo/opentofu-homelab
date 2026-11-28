@@ -1,0 +1,5 @@
+apiVersion: v2
+name: lylat-edge
+description: HTTPS for the cluster's sites. A Cilium Gateway with a cert-manager wildcard certificate (Let's Encrypt, Cloudflare DNS-01) and one HTTPRoute per site.
+type: application
+version: 0.1.0

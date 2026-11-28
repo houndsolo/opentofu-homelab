@@ -9,5 +9,4 @@ resources:
   - rgw-example/rgw-example.yaml
   - hello/hello.yaml
   - hello/whoami-local.yaml
-  - cilium/hubble-ui-lb.yaml
   - homepage/homepage.yaml

@@ -93,6 +93,14 @@ locals {
       certExtraSANs = compact([var.talos.endpoint_vip, var.talos.endpoint_name])
     },
     {
+      # Gateway API CRDs before Cilium needs them (gatewayAPI.enabled in manifests/cilium/values.yaml): Talos applies
+      # external manifests at bootstrap and re-syncs them on `talosctl upgrade-k8s` (server-side apply).
+      apiVersion = "v1alpha1"
+      kind       = "KubeExternalManifestConfig"
+      name       = "gateway-api-crds"
+      url        = "https://github.com/kubernetes-sigs/gateway-api/releases/download/${var.talos.cilium.gateway_api}/standard-install.yaml"
+    },
+    {
       # Layer-2 VIP for the Kubernetes API on the management NIC (eth0 with net.ifnames=0): gratuitous ARP from
       # the etcd-elected holder. mgmt is flat, switched L2 (10.20/16), so it follows the VIP wherever HA moves a VM.
       apiVersion = "v1alpha1"

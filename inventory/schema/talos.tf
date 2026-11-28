@@ -49,6 +49,9 @@ variable "talos" {
     # the control planes' inlineManifests; the LB pool and BGP CRs are roots/talos-addons.
     cilium = object({
       version = string # chart + image version, "1.20.5"
+      # Gateway API CRD bundle (standard channel) for Cilium's Gateway; the version this Cilium release declares
+      # (Cilium 1.20 needs >= v1.6.1, TLSRoute v1). Installed by Talos (KubeExternalManifestConfig) on the control planes.
+      gateway_api = optional(string, "v1.6.3")
       # LB-IPAM pools: name => CIDR, each also in the zone's bgp_listen.accept_prefixes (checked in roots/talos).
       # They may sit outside node_subnet (10.101/16): the leaves accept the /32s over BGP and leak them to the other
       # local VRFs through RM-<VRF>-BGP-TO-LOCAL-VPN rule 30 (modules/fabric/leaf/listen.tf).

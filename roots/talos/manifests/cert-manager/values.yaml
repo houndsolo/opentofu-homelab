@@ -1,0 +1,8 @@
+# jetstack cert-manager (talos-addons helm_release.cert_manager). CRDs from the chart (kept on uninstall).
+crds:
+  enabled: true
+  keep: true
+# DNS-01 self-check against public resolvers only: the lab's DNS (CoreDNS -> 10.8.53.53) is authoritative for
+# lylat.space and never has the _acme-challenge TXT records Cloudflare serves (roots/certs README, split horizon).
+dns01RecursiveNameservers: "1.1.1.1:53,1.0.0.1:53"
+dns01RecursiveNameserversOnly: true

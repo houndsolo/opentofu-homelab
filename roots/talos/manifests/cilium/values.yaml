@@ -36,6 +36,11 @@ bgpControlPlane:
 operator:
   replicas: 2
 
+# Gateway API (Envoy, which cilium-envoy already runs): the Gateway in talos-addons (manifests/edge) terminates
+# HTTPS for the cluster's sites. Needs the Gateway API CRDs first (roots/talos KubeExternalManifestConfig).
+gatewayAPI:
+  enabled: true
+
 hubble:
   enabled: true
   tls:

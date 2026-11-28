@@ -1,0 +1,23 @@
+{{- range $name, $server := .Values.acme }}
+---
+# ACME account per server; no email (as roots/certs). DNS-01 through Cloudflare. The self-check asks 1.1.1.1
+# (cert-manager values dns01RecursiveNameservers): the lab's DNS is authoritative for the internal zone and never
+# sees the _acme-challenge TXT records (roots/certs README "Split-horizon DNS").
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: {{ $name }}
+spec:
+  acme:
+    server: {{ $server }}
+    privateKeySecretRef:
+      name: {{ $name }}-account
+    solvers:
+      - selector:
+          dnsZones: [{{ $.Values.domain | quote }}]
+        dns01:
+          cloudflare:
+            apiTokenSecretRef:
+              name: {{ $.Values.cloudflare.secretName }}
+              key: {{ $.Values.cloudflare.secretKey }}
+{{- end }}

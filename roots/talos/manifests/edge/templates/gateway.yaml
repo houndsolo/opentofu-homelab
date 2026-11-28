@@ -1,0 +1,57 @@
+# One wildcard certificate for every site (renewed by cert-manager ~30 days before expiry; Envoy picks it up live).
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: wildcard
+  namespace: {{ .Values.gateway.namespace }}
+spec:
+  secretName: wildcard-tls
+  dnsNames: ["*.{{ .Values.domain }}"]
+  privateKey: { algorithm: ECDSA, size: 256 }
+  issuerRef:
+    kind: ClusterIssuer
+    name: {{ .Values.issuer }}
+---
+# Cilium's Gateway: Envoy on every node behind one LoadBalancer IP, announced over BGP like any other Service.
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: {{ .Values.gateway.name }}
+  namespace: {{ .Values.gateway.namespace }}
+spec:
+  gatewayClassName: cilium
+  addresses:
+    - type: IPAddress
+      value: {{ .Values.gateway.address }}
+  listeners:
+    - name: https
+      protocol: HTTPS
+      port: 443
+      hostname: "*.{{ .Values.domain }}"
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - kind: Secret
+            name: wildcard-tls
+      allowedRoutes:
+        namespaces: { from: All } # each site's HTTPRoute lives next to its Service
+    - name: http
+      protocol: HTTP
+      port: 80
+      hostname: "*.{{ .Values.domain }}"
+      allowedRoutes:
+        namespaces: { from: Same } # only the redirect below
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: https-redirect
+  namespace: {{ .Values.gateway.namespace }}
+spec:
+  parentRefs:
+    - name: {{ .Values.gateway.name }}
+      sectionName: http
+  rules:
+    - filters:
+        - type: RequestRedirect
+          requestRedirect: { scheme: https, statusCode: 301 }

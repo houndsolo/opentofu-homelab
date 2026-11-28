@@ -1,10 +1,9 @@
-# The owner's start page as a site: http://homepage.lylat.space (10.101.0.13).
+# The owner's start page as a site: https://homepage.lylat.space (through the Gateway, manifests/edge).
 # The repo is the source of truth: roots/talos/manifests/homepage/site/index.html. talos-addons puts it in the
 # ConfigMap homepage-site (read-only mount, nginx serves it as is) and stamps its sha256 on the pod template
 # (annotation lylat.space/site-sha256), so changing the file + apply rolls both pods onto the new page.
 # Edit: change site/index.html, commit, `tofu -chdir=roots/talos-addons apply`.
-# externalTrafficPolicy Local: nginx's access log shows real client IPs; only nodes running a pod announce
-# 10.101.0.13/32 (2 replicas on 2 nodes, so a rollout or a drain never empties it).
+# 2 replicas on 2 nodes, so a rollout or a drain never empties it.
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -65,16 +64,13 @@ spec:
         - name: tmp
           emptyDir: { sizeLimit: 64Mi }
 ---
+# ClusterIP: published at https://homepage.lylat.space by the Gateway (manifests/edge), not on its own LB IP.
 apiVersion: v1
 kind: Service
 metadata:
   name: homepage
   namespace: homepage
-  annotations:
-    lbipam.cilium.io/ips: 10.101.0.13
 spec:
-  type: LoadBalancer
-  externalTrafficPolicy: Local
   selector: { app: homepage }
   ports:
     - { name: http, port: 80, targetPort: http }

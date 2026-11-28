@@ -90,10 +90,12 @@ run "machine_config_patches" {
       local.controlplane_documents[0].kind == "KubeProxyConfig" && local.controlplane_documents[0].enabled == false &&
       local.controlplane_documents[1].cluster.etcd.advertisedSubnets == ["10.100.0.0/16"] &&
       contains(local.controlplane_documents[2].certExtraSANs, "k8s-api.lylat.space") &&
-      local.controlplane_documents[3].kind == "Layer2VIPConfig" &&
-      local.controlplane_documents[3].link == "eth0" && local.controlplane_documents[3].name == "10.20.100.10"
+      local.controlplane_documents[3].kind == "KubeExternalManifestConfig" &&
+      local.controlplane_documents[3].url == "https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.6.3/standard-install.yaml" &&
+      local.controlplane_documents[4].kind == "Layer2VIPConfig" &&
+      local.controlplane_documents[4].link == "eth0" && local.controlplane_documents[4].name == "10.20.100.10"
     )
-    error_message = "Control planes: kube-proxy off, etcd on the zone, API cert for k8s-api.lylat.space, VIP 10.20.100.10 on eth0."
+    error_message = "Control planes: kube-proxy off, etcd on the zone, API cert for k8s-api.lylat.space, Gateway API v1.6.3 CRDs, VIP 10.20.100.10 on eth0."
   }
   assert {
     condition     = local.lb_blackhole_documents == [{ apiVersion = "v1alpha1", kind = "BlackholeRouteConfig", name = "10.101.0.0/16" }]

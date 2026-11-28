@@ -1,6 +1,6 @@
 # Sample app behind a LoadBalancer Service: Cilium LB-IPAM gives it 10.101.0.10 (pinned by annotation), the
 # workers advertise that /32 to their leaves over BGP, EVPN spreads it as type-5 (ECMP across the workers'
-# leaves). From the LAN: curl http://10.101.0.10/ (hello.lylat.space once the DNS record is added).
+# leaves). From the LAN: curl http://10.101.0.10/ (https://hello.lylat.space goes through the Gateway, manifests/edge; the LB IP stays as the plain LB test).
 apiVersion: v1
 kind: Namespace
 metadata:
