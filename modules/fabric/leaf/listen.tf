@@ -23,13 +23,8 @@ locals {
       # The pool needn't be an L2VNI subnet (lylat-k8s: nodes 10.100/16, pool 10.101/16). The vpn export route-map
       # only lets the L2VNI subnets through (policy.tf rule 10/20), so rule 30 adds the accepted /32s: the VRFs that
       # import this one's RT on the SAME leaf (lylat-dns, lylat-external) get them locally, the others via EVPN.
-      # Rule 25: only the /32s THIS leaf learned from its own nodes (AS path = the nodes' AS). Copies of the
-      # /32s learned over EVPN (spine AS in the path) must not be leaked: FRR 10.7 installs such a VRF->VPN->VRF
-      # copy of an EVPN path with a bogus VXLAN id (seen as "label 51" / "encap ip6 id 51", a VNI no leaf has),
-      # which blackholed every other flow to the LB IPs from lylat-lan and lylat-dns (2026-11-28). Those VRFs
-      # import the same /32s straight from EVPN (RT 700:<vni>) with the right VNI anyway.
-      "set policy route-map RM-${upper(name)}-BGP-TO-LOCAL-VPN rule 25 action 'deny'",
-      "set policy route-map RM-${upper(name)}-BGP-TO-LOCAL-VPN rule 25 match as-path 'AS-FROM-SPINES'",
+      # Only the /32s this leaf learned from its own nodes reach rule 30: rule 1 of the same map (policy.tf) drops
+      # the ones learned over EVPN.
       "set policy route-map RM-${upper(name)}-BGP-TO-LOCAL-VPN rule 30 action 'permit'",
       "set policy route-map RM-${upper(name)}-BGP-TO-LOCAL-VPN rule 30 match ip address prefix-list 'PL-${upper(name)}-${upper(vrf.bgp_listen.peer_group)}-IN'",
       "set vrf name ${name} protocols bgp peer-group ${vrf.bgp_listen.peer_group} remote-as '${vrf.bgp_listen.remote_as}'",

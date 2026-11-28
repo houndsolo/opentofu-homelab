@@ -37,6 +37,18 @@ locals {
       ]
     ],
     [
+      # Rule 1 of every local VPN leak: never copy a path that was learned over EVPN (a spine AS in its AS path).
+      # Such paths have a remote VTEP next hop; FRR 10.7 installs the VRF->VPN->VRF copy with the copy's MPLS
+      # label read as the VNI (implicit-null 3 -> bytes 00 00 33 -> "VNI 51", which no leaf has), blackholing that
+      # ECMP share (2026-11-28, LB /32s via bgp_listen rule 30). Importing VRFs get remote prefixes from EVPN by RT
+      # with the right VNI; the local leak is only for what this leaf originated (connected subnets, its own BGP
+      # neighbors, the external VRF's fw-wan routes). Runs at export from the source VRF, inside the leaf.
+      for vrf in local.role_vrfs : [
+        "set policy route-map RM-${upper(vrf.vrf)}-BGP-TO-LOCAL-VPN rule 1 action 'deny'",
+        "set policy route-map RM-${upper(vrf.vrf)}-BGP-TO-LOCAL-VPN rule 1 match as-path 'AS-FROM-SPINES'",
+      ]
+    ],
+    [
       # A VRF without L2VNIs has an empty subnet prefix-list, so rule 10 below gets no match line. Only the
       # external VRF (ext_l3) may then permit everything (it leaks fw-wan's default into the local VRFs); any
       # other empty VRF denies, or it would re-export the default it imported (DT-090: lylat_infra and
