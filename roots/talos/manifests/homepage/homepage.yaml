@@ -1,0 +1,80 @@
+# The owner's start page as a site: http://homepage.lylat.space (10.101.0.13).
+# The repo is the source of truth: roots/talos/manifests/homepage/site/index.html. talos-addons puts it in the
+# ConfigMap homepage-site (read-only mount, nginx serves it as is) and stamps its sha256 on the pod template
+# (annotation lylat.space/site-sha256), so changing the file + apply rolls both pods onto the new page.
+# Edit: change site/index.html, commit, `tofu -chdir=roots/talos-addons apply`.
+# externalTrafficPolicy Local: nginx's access log shows real client IPs; only nodes running a pod announce
+# 10.101.0.13/32 (2 replicas on 2 nodes, so a rollout or a drain never empties it).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: homepage
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: homepage
+  namespace: homepage
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+  selector:
+    matchLabels: { app: homepage }
+  template:
+    metadata:
+      labels: { app: homepage }
+    spec:
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: { app: homepage }
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101 # nginx-unprivileged's nginx user
+        runAsGroup: 101
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: nginx
+          image: docker.io/nginxinc/nginx-unprivileged:1.31.7-alpine
+          ports:
+            - { name: http, containerPort: 8080 }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          readinessProbe:
+            httpGet: { path: /, port: http }
+          livenessProbe:
+            httpGet: { path: /, port: http }
+            periodSeconds: 20
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { memory: 64Mi }
+          volumeMounts:
+            - { name: site, mountPath: /usr/share/nginx/html, readOnly: true }
+            - { name: tmp, mountPath: /tmp } # nginx-unprivileged keeps its pid and caches here
+      volumes:
+        - name: site
+          configMap: { name: homepage-site }
+        - name: tmp
+          emptyDir: { sizeLimit: 64Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: homepage
+  namespace: homepage
+  annotations:
+    lbipam.cilium.io/ips: 10.101.0.13
+spec:
+  type: LoadBalancer
+  externalTrafficPolicy: Local
+  selector: { app: homepage }
+  ports:
+    - { name: http, port: 80, targetPort: http }

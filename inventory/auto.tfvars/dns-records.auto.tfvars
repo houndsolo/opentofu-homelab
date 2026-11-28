@@ -37,6 +37,8 @@ dns_hosts = {
   hello   = { A = "10.101.0.10" }
   whoami  = { A = "10.101.0.12" }
   hubble  = { A = "10.101.0.11" }
+  # homepage: the owner's start page as a site (manifests/homepage; the page is site/index.html in the repo).
+  homepage = { A = "10.101.0.13" }
 
   # Cisco C9800-CL WLCs (hand-managed, not in the VM inventory). <wlc> = Vlan5 (10.5.x),
   # <wlc>.mgmt = GigabitEthernet1 out-of-band management.

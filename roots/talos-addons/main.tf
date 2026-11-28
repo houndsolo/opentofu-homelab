@@ -34,6 +34,7 @@ locals {
       "hello/hello.yaml",
       "hello/whoami-local.yaml",
       "cilium/hubble-ui-lb.yaml",
+      "homepage/homepage.yaml",
       var.storage_example ? "ceph-csi/example-pvc.yaml" : "",
       local.s3_enabled ? "rgw-example/rgw-example.yaml" : "",
       ]) : f => {
@@ -41,8 +42,25 @@ locals {
       "${doc.kind}/${try(doc.metadata.namespace, "_")}/${doc.metadata.name}" => doc
     }
   }
-  namespaces = merge([for f, docs in local.docs : { for k, d in docs : k => d if d.kind == "Namespace" }]...)
-  objects    = merge([for f, docs in local.docs : { for k, d in docs : k => d if d.kind != "Namespace" }]...)
+  namespaces  = merge([for f, docs in local.docs : { for k, d in docs : k => d if d.kind == "Namespace" }]...)
+  objects_raw = merge([for f, docs in local.docs : { for k, d in docs : k => d if d.kind != "Namespace" }]...)
+
+  # homepage: the page's hash on the pod template, so a changed site/index.html rolls the pods (the ConfigMap
+  # alone would only reach the pods' mount after the kubelet's sync delay, and nothing would show in the plan).
+  homepage_html = file("${local.manifests}/homepage/site/index.html")
+  # merge() rather than a for-expression with a conditional: a conditional forces every manifest to one common
+  # type and breaks kubernetes_manifest ("Failed to transform Object element").
+  homepage_deploy = local.objects_raw["Deployment/homepage/homepage"]
+  objects = merge(local.objects_raw, {
+    "Deployment/homepage/homepage" = merge(local.homepage_deploy, {
+      spec = merge(local.homepage_deploy.spec, {
+        template = merge(local.homepage_deploy.spec.template, {
+          metadata = merge(local.homepage_deploy.spec.template.metadata, { annotations = { "lylat.space/site-sha256" = sha256(local.homepage_html) } })
+        })
+      })
+    })
+  })
+
 
   lb_pool = local.docs["cilium/lb-ipam.yaml"]["CiliumLoadBalancerIPPool/_/default"]
   bgp     = local.docs["cilium/bgp.yaml"]["CiliumBGPClusterConfig/_/lylat-leaves"].spec.bgpInstances[0]
@@ -70,7 +88,22 @@ resource "kubernetes_manifest" "object" {
   for_each = local.objects
   manifest = each.value
 
-  depends_on = [kubernetes_manifest.namespace, helm_release.ceph_csi_rbd, kubernetes_secret_v1.s3_credentials]
+  depends_on = [kubernetes_manifest.namespace, helm_release.ceph_csi_rbd, kubernetes_secret_v1.s3_credentials, kubernetes_config_map_v1.homepage_site]
+}
+
+# --- homepage ------------------------------------------------------------------------------------------------
+# The site itself (manifests/homepage mounts it read-only). A ConfigMap built here rather than YAML, so the HTML
+# stays a plain file you can diff and open in a browser.
+resource "kubernetes_config_map_v1" "homepage_site" {
+  metadata {
+    name      = "homepage-site"
+    namespace = "homepage"
+  }
+  data = {
+    "index.html" = local.homepage_html
+  }
+
+  depends_on = [kubernetes_manifest.namespace]
 }
 
 # --- ceph-csi (external Ceph) -------------------------------------------------------------------------------

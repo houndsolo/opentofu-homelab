@@ -20,7 +20,7 @@ run "objects" {
       contains(keys(local.objects), "PersistentVolumeClaim/storage-example/data") &&
       contains(keys(local.objects), "Service/hello/whoami-local") &&
       contains(keys(local.objects), "Service/kube-system/hubble-ui-lb") &&
-      keys(local.namespaces) == ["Namespace/_/hello", "Namespace/_/s3-example", "Namespace/_/storage-example"]
+      keys(local.namespaces) == ["Namespace/_/hello", "Namespace/_/homepage", "Namespace/_/s3-example", "Namespace/_/storage-example"]
     )
     error_message = "Every manifest file becomes kind/namespace/name objects; namespaces are applied first."
   }
@@ -35,6 +35,17 @@ run "objects" {
       local.objects["Service/kube-system/hubble-ui-lb"].metadata.annotations["lbipam.cilium.io/ips"] == "10.101.0.11"
     )
     error_message = "whoami-local pins 10.101.0.12 with externalTrafficPolicy Local; the Hubble UI pins 10.101.0.11."
+  }
+  assert {
+    condition = (
+      local.objects["Service/homepage/homepage"].metadata.annotations["lbipam.cilium.io/ips"] == "10.101.0.13" &&
+      local.objects["Service/homepage/homepage"].spec.externalTrafficPolicy == "Local" &&
+      local.namespaces["Namespace/_/homepage"].metadata.labels["pod-security.kubernetes.io/enforce"] == "restricted" &&
+      strcontains(kubernetes_config_map_v1.homepage_site.data["index.html"], "<title>") &&
+      local.objects["Deployment/homepage/homepage"].spec.template.metadata.annotations["lylat.space/site-sha256"] == sha256(file("../talos/manifests/homepage/site/index.html")) &&
+      local.objects["Deployment/homepage/homepage"].spec.template.metadata.labels.app == "homepage"
+    )
+    error_message = "homepage: LB 10.101.0.13 (ETP Local), restricted namespace, site ConfigMap = site/index.html, pods stamped with its sha256."
   }
   assert {
     condition     = local.objects["PersistentVolumeClaim/storage-example/data"].spec.resources.requests.storage == "2Gi"

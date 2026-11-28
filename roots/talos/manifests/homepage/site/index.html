@@ -1,0 +1,258 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>~ lylat.space</title>
+<style>
+  :root {
+    /* --hue drifts blue -> purple -> pink -> red and back; everything below follows it */
+    --bg: #030207; --panel: #07050d;
+    --g: hsl(var(--hue) 100% 72%); --g-dim: hsl(var(--hue) 60% 64%); --g-mute: hsl(var(--hue) 55% 30%);
+    --amber: #3dffa0; --pink: #ff3fae;
+    --glow: 0 0 2px hsl(var(--hue) 100% 70%), 0 0 8px hsl(var(--hue) 100% 65% / .55);
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  @property --hue { syntax: '<number>'; inherits: true; initial-value: 265; }
+  html { background: var(--bg); animation: hue 24s ease-in-out infinite alternate; }
+  @keyframes hue { from { --hue: 215; } to { --hue: 350; } }
+  html, body { min-height: 100%; color: var(--g);
+    font-family: "JetBrainsMono Nerd Font", "JetBrains Mono", monospace; }
+  body { display: grid; place-items: center; padding: 40px 16px; min-height: 100vh;
+    background: radial-gradient(ellipse at center, hsl(var(--hue) 70% 9%) 0%, #030207 75%); text-shadow: var(--glow); }
+  ::selection { background: var(--g); color: var(--bg); text-shadow: none; }
+
+  /* ── CRT overlay: scanlines + vignette + rolling refresh band ── */
+  body::after { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 100;
+    background:
+      repeating-linear-gradient(to bottom, #0000 0 2px, #0006 2px 3px),
+      radial-gradient(ellipse at center, #0000 60%, #000a 100%); }
+  body::before { content: ""; position: fixed; left: 0; right: 0; height: 18vh; top: -20vh; pointer-events: none;
+    z-index: 101; background: linear-gradient(to bottom, #0000, hsl(var(--hue) 100% 70% / .05) 50%, #0000);
+    animation: roll 9s linear infinite; }
+
+  main { width: min(860px, 94vw); animation: flicker 6s infinite; }
+
+  /* ── header ── */
+  .motd { font-size: 12px; color: var(--g-dim); margin-bottom: 6px; }
+  .motd b { color: var(--amber); font-weight: 400; text-shadow: 0 0 6px #3dffa088; }
+  .motd i { color: var(--pink); font-style: normal; text-shadow: 0 0 6px #ff3fae88; }
+  h1 { font-size: 34px; font-weight: 400; white-space: nowrap; }
+  h1 .typed { display: inline-block; overflow: hidden; vertical-align: bottom; width: 0;
+    animation: type 1.4s steps(11, end) .3s forwards; }
+  h1 .cur, .cur { display: inline-block; width: .6em; background: var(--g); box-shadow: var(--glow);
+    animation: blink 1s steps(1) infinite; color: transparent; }
+  .sys { font-size: 12px; color: var(--g-dim); margin-top: 4px; }
+  .sys span { color: var(--amber); text-shadow: 0 0 6px #3dffa088; }
+
+  /* ── search as a shell prompt ── */
+  form { margin: 22px 0 34px; display: flex; align-items: center; gap: 10px; font-size: 15px;
+    border: 1px solid var(--g-mute); padding: 10px 14px; background: var(--panel); }
+  form label { color: var(--amber); text-shadow: 0 0 6px #3dffa088; white-space: nowrap; }
+  form label .p { color: var(--pink); text-shadow: 0 0 6px #ff3fae88; }
+  input { flex: 1; background: transparent; color: var(--g); border: 0; outline: none; font: inherit;
+    text-shadow: var(--glow); caret-color: var(--g); }
+  input::placeholder { color: var(--g-mute); text-shadow: none; }
+  form:focus-within { border-color: var(--g); box-shadow: 0 0 14px hsl(var(--hue) 100% 65% / .2), inset 0 0 14px hsl(var(--hue) 100% 65% / .08); }
+
+  /* ── panes: TUI boxes with titles in the border ── */
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 26px 16px; }
+  section { position: relative; background: var(--panel); border: 1px solid var(--g-mute);
+    padding: 18px 14px 12px; transition: border-color .2s, box-shadow .2s; }
+  section:hover { border-color: var(--g); box-shadow: 0 0 16px hsl(var(--hue) 100% 65% / .17), inset 0 0 16px hsl(var(--hue) 100% 65% / .06); }
+  h2 { position: absolute; top: -.75em; left: 10px; padding: 0 6px; background: var(--bg);
+    font-size: 12px; font-weight: 400; letter-spacing: 1px; color: var(--amber); text-shadow: 0 0 6px #3dffa088; }
+  h2::before { content: "[ "; color: var(--g-dim); }
+  h2::after { content: " ]"; color: var(--g-dim); }
+  section a { display: block; color: var(--g-dim); text-decoration: none; font-size: 13px; padding: 1px 4px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: none; }
+  section a::before { content: "  "; white-space: pre; }
+  section a:hover, section a:focus { background: var(--g); color: var(--bg); outline: none; }
+  section a:hover::before, section a:focus::before { content: "> "; }
+  .full { grid-column: 1 / -1; }
+  .menus { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 2px 16px; }
+  span.parent { display: block; color: var(--g-dim); font-size: 13px; padding: 1px 4px; cursor: default;
+    white-space: nowrap; text-shadow: none; outline: none; }
+  span.parent i { font-style: normal; color: var(--g-mute); }
+  .drop:hover span.parent, .drop:focus-within span.parent { background: var(--g); color: var(--bg); }
+  .drop:hover span.parent i, .drop:focus-within span.parent i { color: var(--bg); }
+  .drop { position: relative; }
+  .drop .parent::after { content: " [+]"; color: var(--g-mute); }
+  .drop:hover .parent::after, .drop:focus-within .parent::after { content: " [-]"; color: inherit; }
+  .drop .menu { display: none; position: absolute; left: 12px; top: 100%; z-index: 10; min-width: 150px;
+    background: var(--bg); border: 1px solid var(--g); padding: 4px; box-shadow: 0 0 18px hsl(var(--hue) 100% 65% / .2); }
+  .drop:hover .menu, .drop:focus-within .menu { display: block; }
+
+  footer { margin-top: 26px; font-size: 12px; color: var(--g-mute); }
+
+  @keyframes type { to { width: 11.2ch; } }
+  @keyframes blink { 50% { opacity: 0; } }
+  @keyframes roll { to { top: 110vh; } }
+  @keyframes flicker { 0%, 100% { opacity: 1; } 92% { opacity: 1; } 93% { opacity: .86; } 94% { opacity: 1; }
+    97% { opacity: .93; } 98% { opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) {
+    html, main, body::before, .cur { animation: none; } h1 .typed { animation: none; width: auto; } }
+</style>
+<script>
+  // start the color cycle at a random point (one full blue->red->blue loop = 48s)
+  document.documentElement.style.animationDelay = -(Math.random() * 48).toFixed(2) + 's';
+</script>
+</head>
+<body>
+<main>
+  <div class="motd">houndsolo@<b>archlinux</b>:<i>~</i>$ cat /etc/motd</div>
+  <h1>&gt; <span class="typed">lylat.space</span><span class="cur">_</span></h1>
+  <div class="sys">tty1 :: <span id="clock">--:--:--</span> :: 7 nodes // cluster <span>lylat</span> // status <span>[ OK ]</span></div>
+  <form action="https://duckduckgo.com/" method="get">
+    <label for="q">houndsolo@lylat<span class="p">:~$</span> ddg</label>
+    <input id="q" name="q" placeholder="query_" autocomplete="off" autofocus>
+  </form>
+  <div class="grid">
+    <section>
+      <h2>homelab</h2>
+      <div class="drop">
+        <a class="parent" href="https://pve.lylat.space">pve</a>
+        <div class="menu">
+          <a href="https://10.20.7.11:8006">fichina</a>
+          <a href="https://10.20.7.12:8006">macbeth</a>
+          <a href="https://10.20.7.13:8006">titania</a>
+          <a href="https://10.20.7.14:8006">zoness</a>
+          <a href="https://10.20.7.15:8006">fortuna</a>
+          <a href="https://10.20.7.16:8006">eldarad</a>
+          <a href="https://10.20.7.17:8006">venom</a>
+          <a href="https://10.20.7.20:8006">greatfox</a>
+        </div>
+      </div>
+      <a href="https://10.20.1.1">wlc-1</a>
+      <a href="https://10.20.1.2">wlc-2</a>
+      <a href="https://grafana.lylat.space">grafana</a>
+      <a href="https://dark-triage.lylat.space">dark-triage</a>
+      <a href="https://netbox.lylat.space">netbox</a>
+      <a href="https://git.lylat.space">gitea</a>
+      <a href="https://nextcloud.lylat.space">nextcloud</a>
+      <a href="https://drawio.lylat.space">draw.io</a>
+      <a href="https://10.20.8.20:8007">pbs</a>
+      <a href="https://proxy.lylat.space">proxy</a>
+    </section>
+    <section>
+      <h2>media</h2>
+      <a href="https://jellyfin.lylat.space">jellyfin</a>
+      <a href="https://seerr.lylat.space">seerr</a>
+      <a href="https://sonarr.lylat.space">sonarr</a>
+      <a href="https://radarr.lylat.space">radarr</a>
+      <a href="https://prowlarr.lylat.space">prowlarr</a>
+      <a href="https://bazarr.lylat.space">bazarr</a>
+      <a href="http://10.8.7.7:8080">qbittorrent</a>
+    </section>
+    <section>
+      <h2>git</h2>
+      <a href="https://git.lylat.space/houndsolo/opentofu-homelab">opentofu-homelab</a>
+      <a href="https://github.com">github</a>
+      <a href="https://github.com/houndsolo/opentofu-homelab">opentofu-homelab (mirror)</a>
+      <a href="https://github.com/FRRouting/frr">frr</a>
+      <a href="https://github.com/vyos/vyos-1x">vyos</a>
+      <a href="https://github.com/proxmox">pve</a>
+    </section>
+    <section>
+      <h2>web</h2>
+      <a href="https://youtube.com">youtube</a>
+      <a href="https://claude.ai">claude</a>
+      <a href="https://chatgpt.com">chatgpt</a>
+    </section>
+    <section class="full">
+      <h2>docs</h2>
+      <div class="menus">
+        <div class="drop">
+          <span class="parent" tabindex="0">network <i>(5)</i></span>
+          <div class="menu">
+            <a href="https://docs.vyos.io/en/latest/">vyos</a>
+            <a href="https://docs.frrouting.org/en/latest/">frr</a>
+            <a href="https://help.mikrotik.com/docs/spaces/ROS/overview">routeros</a>
+            <a href="https://www.cisco.com/c/en/us/support/wireless/catalyst-9800-series-wireless-controllers/products-installation-and-configuration-guides-list.html">c9800</a>
+            <a href="https://www.wireguard.com/quickstart/">wireguard</a>
+          </div>
+        </div>
+        <div class="drop">
+          <span class="parent" tabindex="0">dns · dhcp · lb <i>(4)</i></span>
+          <div class="menu">
+            <a href="https://bind9.readthedocs.io/en/latest/">bind</a>
+            <a href="https://kea.readthedocs.io/en/latest/">kea</a>
+            <a href="https://docs.haproxy.org/">haproxy</a>
+            <a href="https://keepalived.readthedocs.io/en/latest/">keepalived</a>
+          </div>
+        </div>
+        <div class="drop">
+          <span class="parent" tabindex="0">os · virt <i>(7)</i></span>
+          <div class="menu">
+            <a href="https://pve.proxmox.com/pve-docs/">proxmox</a>
+            <a href="https://www.qemu.org/docs/master/">qemu</a>
+            <a href="https://manpages.debian.org/stable/corosync/corosync.conf.5.en.html">corosync</a>
+            <a href="https://cloudinit.readthedocs.io/en/latest/">cloud-init</a>
+            <a href="https://docs.podman.io/en/latest/">podman</a>
+            <a href="https://nixos.org/manual/nixos/stable/">nixos</a>
+            <a href="https://wiki.archlinux.org">archwiki</a>
+          </div>
+        </div>
+        <div class="drop">
+          <span class="parent" tabindex="0">iac <i>(3)</i></span>
+          <div class="menu">
+            <a href="https://opentofu.org/docs/">opentofu</a>
+            <a href="https://library.tf">library.tf</a>
+            <a href="https://docs.ansible.com/">ansible</a>
+          </div>
+        </div>
+        <div class="drop">
+          <span class="parent" tabindex="0">storage · db <i>(6)</i></span>
+          <div class="menu">
+            <a href="https://docs.ceph.com/en/latest/">ceph</a>
+            <a href="https://www.postgresql.org/docs/current/">postgres</a>
+            <a href="https://patroni.readthedocs.io/en/latest/">patroni</a>
+            <a href="https://etcd.io/docs/latest/">etcd</a>
+            <a href="https://valkey.io/docs/">valkey</a>
+            <a href="https://valkey.io/topics/sentinel/">sentinel</a>
+          </div>
+        </div>
+        <div class="drop">
+          <span class="parent" tabindex="0">observability <i>(7)</i></span>
+          <div class="menu">
+            <a href="https://grafana.com/docs/grafana/latest/">grafana</a>
+            <a href="https://prometheus.io/docs/">prometheus</a>
+            <a href="https://prometheus.io/docs/alerting/latest/alertmanager/">alertmanager</a>
+            <a href="https://grafana.com/docs/mimir/latest/">mimir</a>
+            <a href="https://grafana.com/docs/loki/latest/">loki</a>
+            <a href="https://grafana.com/docs/alloy/latest/">alloy</a>
+            <a href="https://docs.influxdata.com/telegraf/v1/">telegraf</a>
+          </div>
+        </div>
+        <div class="drop">
+          <span class="parent" tabindex="0">apps <i>(3)</i></span>
+          <div class="menu">
+            <a href="https://netboxlabs.com/docs/netbox/">netbox</a>
+            <a href="https://docs.nextcloud.com/server/latest/admin_manual/">nextcloud</a>
+            <a href="https://docs.gitea.com/">gitea</a>
+          </div>
+        </div>
+        <div class="drop">
+          <span class="parent" tabindex="0">media <i>(5)</i></span>
+          <div class="menu">
+            <a href="https://jellyfin.org/docs/">jellyfin</a>
+            <a href="https://wiki.servarr.com/">servarr wiki</a>
+            <a href="https://trash-guides.info/">trash guides</a>
+            <a href="https://docs.seerr.dev/">seerr</a>
+            <a href="https://wiki.bazarr.media/">bazarr</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+  <footer>-- EOF -- // press <span style="color:var(--g)">/</span> to search</footer>
+</main>
+<script>
+  const c = document.getElementById('clock');
+  const tick = () => c.textContent = new Date().toLocaleTimeString('en-GB');
+  tick(); setInterval(tick, 1000);
+  document.addEventListener('keydown', e => {
+    if (e.key === '/' && document.activeElement.id !== 'q') { e.preventDefault(); document.getElementById('q').focus(); }
+  });
+</script>
+</body>
+</html>
