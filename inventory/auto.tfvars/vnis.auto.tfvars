@@ -36,7 +36,7 @@ vnis = [
     roles           = ["proxmox", "external_l2"]
     vrf             = "lylat-lan"
     vrf_table       = 1337
-    ipv4_rt_imports = "700:6700 700:5100 700:5300"
+    ipv4_rt_imports = "700:6700 700:5100 700:5300 700:6500" # 6500: lylat-k8s (nodes 10.100/16 + LB /32s), direct
     ipv4_rt_exports = "700:6900"
     import_ipv4_vpn = true
     export_vpn_ipv4 = true
@@ -46,6 +46,7 @@ vnis = [
       "700:6666",
       "700:5100",
       "700:5300",
+      "700:6500", # lylat-k8s
     ]
     evpn_rt_exports = [
       "700:6900",
@@ -297,15 +298,18 @@ vnis = [
   # (native routing on VLAN 100, masqueraded when leaving; never advertised); 10.104-10.107 reserved. L3VNI/table/RT
   # 6500 / 6500 / 700:6500 (L3 VLAN 2500 = VNI - 4000, as in the other zones). The pool is not an L2 subnet: bgp_listen also adds it to the VRF's local leak
   # (RM-LYLAT-K8S-BGP-TO-LOCAL-VPN rule 30), so lylat-dns/lylat-external on the same leaf see the /32s too. Imports DNS directly and 6666 (egress, and the border-leaf hairpin every zone uses to reach the others);
-  # lylat-external and lylat-dns import 700:6500 back. Clients (lylat-lan, the proxy) reach the LB IPs through
-  # that hairpin, like every other zone today.
+  # lylat-external and lylat-dns import 700:6500 back. lylat-lan and lylat-k8s import each other (700:6900 <->
+  # 700:6500, 2026-11-28): LAN clients reach the nodes and LB IPs directly from their own leaf, not via the
+  # border-leaf hairpin. What crosses is limited by each VRF's export filter: from k8s only 10.100.0.0/16 and the
+  # 10.101 /32s (PL-LYLAT-K8S-L2VNI-SUBNETS, PL-LYLAT-K8S-K8S_NODES-IN); from lan 10.9/10.10/10.11 /16. Pods and
+  # Services (10.102/10.103) never leave the cluster. Other zones (the proxy in lylat-edge) still use the hairpin.
   {
     vlan_id         = 2500
     vni             = 6500
     roles           = ["proxmox"]
     vrf             = "lylat-k8s"
     vrf_table       = 6500
-    ipv4_rt_imports = "700:5300 700:6666"
+    ipv4_rt_imports = "700:5300 700:6666 700:6900" # 6900: lylat-lan, the return path for the LAN leak
     ipv4_rt_exports = "700:6500"
     import_ipv4_vpn = true
     export_vpn_ipv4 = true
@@ -313,6 +317,7 @@ vnis = [
       "700:6500",
       "700:5300",
       "700:6666",
+      "700:6900", # lylat-lan
     ]
     evpn_rt_exports = [
       "700:6500",
