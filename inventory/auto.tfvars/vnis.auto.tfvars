@@ -10,7 +10,7 @@ vnis = [
       remote_as   = 420 # fw-wan (VXLAN_Border_Spine in its lylat-external VRF)
       description = "lylat-external L3 external connectivity"
     }
-    ipv4_rt_imports = "700:6900 700:6700 700:5100 700:5200 700:5300 700:5400 700:5600 700:6400 700:5700"
+    ipv4_rt_imports = "700:6900 700:6700 700:5100 700:5200 700:5300 700:5400 700:5600 700:6400 700:6500"
     ipv4_rt_exports = "700:6666"
     import_ipv4_vpn = true
     export_vpn_ipv4 = true
@@ -24,7 +24,7 @@ vnis = [
       "700:5400",
       "700:5600",
       "700:6400",
-      "700:5700",
+      "700:6500",
     ]
     evpn_rt_exports = [
       "700:6666",
@@ -175,7 +175,7 @@ vnis = [
     roles           = ["proxmox"]
     vrf             = "lylat-dns"
     vrf_table       = 5300
-    ipv4_rt_imports = "700:5100 700:5200 700:5400 700:5600 700:6900 700:6700 700:6666 700:6400 700:5700"
+    ipv4_rt_imports = "700:5100 700:5200 700:5400 700:5600 700:6900 700:6700 700:6666 700:6400 700:6500"
     ipv4_rt_exports = "700:5300"
     import_ipv4_vpn = true
     export_vpn_ipv4 = true
@@ -185,7 +185,7 @@ vnis = [
       "700:5200",
       "700:5400",
       "700:5600",
-      "700:5700",
+      "700:6500",
       "700:6900",
       "700:6700",
       "700:6666",
@@ -294,28 +294,28 @@ vnis = [
   # lylat-k8s: the Talos Kubernetes cluster (roots/talos). Own address block 10.100.0.0/13: L2 segment 10.100/16
   # (VLAN 100, L2VNI 9000 + VLAN like hay-k8s, gw 10.100.0.1), nodes 10.100.100.<h>; LoadBalancer pool 10.101.0.0/16
   # advertised by Cilium over BGP (bgp_listen) as /32s; pods 10.102/16 and Services 10.103/16 stay inside the cluster
-  # (native routing on VLAN 100, masqueraded when leaving; never advertised); 10.104-10.107 reserved. L3VNI/RT
-  # stay 5700 / 700:5700. The pool is not an L2 subnet: bgp_listen also adds it to the VRF's local leak
+  # (native routing on VLAN 100, masqueraded when leaving; never advertised); 10.104-10.107 reserved. L3VNI/table/RT
+  # 6500 / 6500 / 700:6500 (L3 VLAN 2500 = VNI - 4000, as in the other zones). The pool is not an L2 subnet: bgp_listen also adds it to the VRF's local leak
   # (RM-LYLAT-K8S-BGP-TO-LOCAL-VPN rule 30), so lylat-dns/lylat-external on the same leaf see the /32s too. Imports DNS directly and 6666 (egress, and the border-leaf hairpin every zone uses to reach the others);
-  # lylat-external and lylat-dns import 700:5700 back. Clients (lylat-lan, the proxy) reach the LB IPs through
+  # lylat-external and lylat-dns import 700:6500 back. Clients (lylat-lan, the proxy) reach the LB IPs through
   # that hairpin, like every other zone today.
   {
-    vlan_id         = 1700
-    vni             = 5700
+    vlan_id         = 2500
+    vni             = 6500
     roles           = ["proxmox"]
     vrf             = "lylat-k8s"
-    vrf_table       = 5700
+    vrf_table       = 6500
     ipv4_rt_imports = "700:5300 700:6666"
-    ipv4_rt_exports = "700:5700"
+    ipv4_rt_exports = "700:6500"
     import_ipv4_vpn = true
     export_vpn_ipv4 = true
     evpn_rt_imports = [
-      "700:5700",
+      "700:6500",
       "700:5300",
       "700:6666",
     ]
     evpn_rt_exports = [
-      "700:5700",
+      "700:6500",
     ]
     bgp_listen = {
       peer_group      = "K8S_NODES"

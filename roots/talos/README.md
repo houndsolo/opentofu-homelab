@@ -9,7 +9,7 @@ needs a running API server is the next root, [talos-addons](../talos-addons/READ
 | --- | --- |
 | Nodes | `vms.auto.tfvars`, `owner = "talos"`: k8s-cp01-03 (VM 10011-10013 on fichina, titania, zoness), k8s-w01-03 (10021-10023 on macbeth, eldarad, fortuna) |
 | Cluster settings, versions | [`talos.auto.tfvars`](../../inventory/auto.tfvars/talos.auto.tfvars) (schema `inventory/schema/talos.tf`) |
-| Zone | `lylat-k8s` in `vnis.auto.tfvars`: VLAN 100 / VNI 9100 / 10.100.0.0/16, L3VNI 5700, `bgp_listen` for Cilium |
+| Zone | `lylat-k8s` in `vnis.auto.tfvars`: VLAN 100 / VNI 9100 / 10.100.0.0/16, L3VNI 6500, `bgp_listen` for Cilium |
 | Code | `image.tf`, `vms.tf`, `talos.tf`, `cilium.tf`; manifests and Helm values in `manifests/` |
 | State | encrypted (`state-encryption.tf`, passphrase `state.secret.auto.tfvars`): it holds the cluster's CAs |
 
@@ -40,7 +40,7 @@ needs a running API server is the next root, [talos-addons](../talos-addons/READ
 
 ## Before the first apply
 
-1. **Fabric** (fabric-leaves): the `lylat-k8s` VRF and its `bgp_listen`, and `700:5700` imported by lylat-external
+1. **Fabric** (fabric-leaves): the `lylat-k8s` VRF and its `bgp_listen`, and `700:6500` imported by lylat-external
    and lylat-dns. Without it the nodes have no gateway: no DNS, no image pulls.
 1. **fw-wan** (by hand, not in tofu): internet egress for the nodes, like hay-k8s's rule 330:
    `set nat source rule 1000 description 'lylat-k8s egress'`, `... rule 1000 outbound-interface name 'eth5'`,
