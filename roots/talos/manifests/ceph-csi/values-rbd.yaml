@@ -36,6 +36,10 @@ provisioner:
   # The provisioner talks to the mons/OSDs itself; on the host network it uses the workers' Ceph public NIC
   # (eth2, 10.27/16) directly instead of relying on pod masquerading toward 10.27.
   enableHostNetwork: true
+  # On the host network its metrics port would collide with the nodeplugin's (both 8080) on every worker,
+  # leaving the provisioner Pending ("didn't have free ports").
+  httpMetrics:
+    containerPort: 8081
 
 # Talos: /etc is read-only and there is no SELinux policy to mount.
 selinuxMount: false

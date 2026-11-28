@@ -1761,6 +1761,7 @@ vms = {
       },
     ]
     config = {
+      cpu_type     = "x86-64-v3" # same CPU model across the cluster (workers need v3 for cephcsi)
       tags         = ["opentofu", "talos", "k8s-cp"]
       cpu_cores    = 4    # etcd + apiserver + Cilium; Talos recommends 4 cores for a control plane
       memory_mb    = 4096 # small cluster: ~2-2.5 GiB used; Talos minimum 2 GiB, recommended 4 GiB
@@ -1791,6 +1792,7 @@ vms = {
       },
     ]
     config = {
+      cpu_type     = "x86-64-v3" # same CPU model across the cluster (workers need v3 for cephcsi)
       tags         = ["opentofu", "talos", "k8s-cp"]
       cpu_cores    = 4    # etcd + apiserver + Cilium; Talos recommends 4 cores for a control plane
       memory_mb    = 4096 # small cluster: ~2-2.5 GiB used; Talos minimum 2 GiB, recommended 4 GiB
@@ -1821,6 +1823,7 @@ vms = {
       },
     ]
     config = {
+      cpu_type     = "x86-64-v3" # same CPU model across the cluster (workers need v3 for cephcsi)
       tags         = ["opentofu", "talos", "k8s-cp"]
       cpu_cores    = 4    # etcd + apiserver + Cilium; Talos recommends 4 cores for a control plane
       memory_mb    = 4096 # small cluster: ~2-2.5 GiB used; Talos minimum 2 GiB, recommended 4 GiB
@@ -1856,6 +1859,7 @@ vms = {
       },
     ]
     config = {
+      cpu_type     = "x86-64-v3" # cephcsi v3.18 images need x86-64-v3 (glibc check); every PVE host is Zen 2+
       tags         = ["opentofu", "talos", "k8s-worker"]
       cpu_cores    = 4
       memory_mb    = 8192 # workloads; 3 x 8 GiB fits the free RAM on any 6 of the 7 hosts
@@ -1891,6 +1895,7 @@ vms = {
       },
     ]
     config = {
+      cpu_type     = "x86-64-v3" # cephcsi v3.18 images need x86-64-v3 (glibc check); every PVE host is Zen 2+
       tags         = ["opentofu", "talos", "k8s-worker"]
       cpu_cores    = 4
       memory_mb    = 8192 # workloads; 3 x 8 GiB fits the free RAM on any 6 of the 7 hosts
@@ -1926,6 +1931,7 @@ vms = {
       },
     ]
     config = {
+      cpu_type     = "x86-64-v3" # cephcsi v3.18 images need x86-64-v3 (glibc check); every PVE host is Zen 2+
       tags         = ["opentofu", "talos", "k8s-worker"]
       cpu_cores    = 4
       memory_mb    = 8192 # workloads; 3 x 8 GiB fits the free RAM on any 6 of the 7 hosts
