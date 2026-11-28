@@ -1,6 +1,6 @@
 # Talos Kubernetes cluster (roots/talos + roots/talos-addons). Schema: inventory/schema/talos.tf. Nodes: the
 # owner = "talos" entries in vms.auto.tfvars. Zone: lylat-k8s in vnis.auto.tfvars. Address block 10.100.0.0/13: nodes 10.100/16,
-# LoadBalancer pool 10.101/16, 10.102-10.107 reserved for more k8s segments.
+# LoadBalancer pool 10.101/16, pods 10.102/16, Services 10.103/16, 10.104-10.107 reserved.
 #
 # Versions checked 2026-11-27: Talos v1.14.7 (latest stable; v1.15 is beta), its default Kubernetes v1.37.1,
 # Cilium 1.20.5, provider siderolabs/talos 0.12.0 (Talos SDK v1.14.0).
@@ -19,6 +19,8 @@ talos = {
   endpoint_name = "k8s-api.lylat.space"
 
   node_subnet  = "10.100.0.0/16"
+  pod_cidr     = "10.102.0.0/16"  # per-node /24s; native routing on the node segment, masqueraded when leaving
+  service_cidr = "10.103.0.0/16"  # ClusterIPs (cluster DNS 10.103.0.10); never routed by the fabric
   nameservers  = ["10.8.53.53"]   # lab DNS VIP (lylat-dns; lylat-k8s imports 700:5300)
   time_servers = ["10.20.10.255"] # fw-wan, on-link on mgmt (what the leaves use)
 

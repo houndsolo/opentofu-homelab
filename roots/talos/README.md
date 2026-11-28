@@ -28,9 +28,11 @@ needs a running API server is the next root, [talos-addons](../talos-addons/READ
 
 - Address block `10.100.0.0/13`, and "100" wherever the cluster sits on a shared network: VM id `100<h>`,
   mgmt `10.20.100.<h>`, node segment `10.100.100.<h>` (lylat-k8s VLAN 100, `10.100.0.0/16`), Ceph `10.27.100.<h>`,
-  telemetry `10.55.100.<h>`, LoadBalancer pool `10.101.0.0/16`, `10.102-10.107` reserved. Host
-  `<h>` = 11-13 control planes, 21-23 workers. Pods `10.244.0.0/16`, Services `10.96.0.0/12` (Talos defaults,
-  unused in the lab).
+  telemetry `10.55.100.<h>`, LoadBalancer pool `10.101.0.0/16`, pods `10.102.0.0/16`, Services
+  `10.103.0.0/16` (cluster DNS `10.103.0.10`), `10.104-10.107` reserved. Host `<h>` = 11-13 control planes,
+  21-23 workers. Pods and Services never leave the cluster: pod-to-pod is native routing over VLAN 100 (direct
+  node routes, no tunnel), egress is masqueraded to the node IP, and the fabric never learns either range.
+  Not the Talos defaults: Services `10.96.0.0/12` would span 10.96-10.111, i.e. the nodes and the LB pool.
 - Sizing: control planes 4 vCPU / 4 GiB / 20 GB (etcd + API server + Cilium, Talos recommends 4 GiB), workers
   4 vCPU / 8 GiB / 50 GB (images and emptyDir; volumes are Ceph). 36 GiB RAM in total.
 - Placement: six different hosts, never greatfox; Proxmox HA with spread rules `spread-k8s-cp` and

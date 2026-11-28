@@ -60,7 +60,7 @@ run "pool_mismatch_is_caught" {
       time_servers       = ["10.20.10.255"]
       cilium = {
         version  = "1.20.5"
-        lb_pools = { default = "10.102.0.0/16" }
+        lb_pools = { default = "10.104.0.0/16" }
         bgp      = { local_asn = 65057, peer_asn = 65000, peer_address = "10.100.0.1" }
       }
     }

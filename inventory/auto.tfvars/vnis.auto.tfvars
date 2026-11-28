@@ -293,7 +293,8 @@ vnis = [
 
   # lylat-k8s: the Talos Kubernetes cluster (roots/talos). Own address block 10.100.0.0/13: L2 segment 10.100/16
   # (VLAN 100, L2VNI 9000 + VLAN like hay-k8s, gw 10.100.0.1), nodes 10.100.100.<h>; LoadBalancer pool 10.101.0.0/16
-  # advertised by Cilium over BGP (bgp_listen) as /32s; 10.102-10.107 reserved for more k8s segments. L3VNI/RT
+  # advertised by Cilium over BGP (bgp_listen) as /32s; pods 10.102/16 and Services 10.103/16 stay inside the cluster
+  # (native routing on VLAN 100, masqueraded when leaving; never advertised); 10.104-10.107 reserved. L3VNI/RT
   # stay 5700 / 700:5700. The pool is not an L2 subnet: bgp_listen also adds it to the VRF's local leak
   # (RM-LYLAT-K8S-BGP-TO-LOCAL-VPN rule 30), so lylat-dns/lylat-external on the same leaf see the /32s too. Imports DNS directly and 6666 (egress, and the border-leaf hairpin every zone uses to reach the others);
   # lylat-external and lylat-dns import 700:5700 back. Clients (lylat-lan, the proxy) reach the LB IPs through

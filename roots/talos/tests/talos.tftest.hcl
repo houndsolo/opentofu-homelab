@@ -80,7 +80,7 @@ run "machine_config_patches" {
       local.common_documents[3]["$patch"] == "delete" &&
       local.common_documents[0].provisioning.diskSelector.match == "disk.dev_path == \"/dev/vda\"" &&
       local.common_documents[1].nodeIP.validSubnets == ["10.100.0.0/16"] &&
-      local.common_documents[2].podSubnets == ["10.244.0.0/16"] &&
+      local.common_documents[2].podSubnets == ["10.102.0.0/16"] && local.common_documents[2].serviceSubnets == ["10.103.0.0/16"] &&
       local.common_documents[4].nameservers == [{ address = "10.8.53.53" }]
     )
     error_message = "Every node: unattended install on /dev/vda, kubelet node IP on the zone, pod CIDR, Flannel deleted, lab DNS."
@@ -159,4 +159,29 @@ run "vip_is_not_a_node" {
     }
   }
   expect_failures = [check.talos_inventory, check.cluster_health]
+}
+
+# The Talos default Services range 10.96.0.0/12 spans 10.96-10.111: it overlaps the node segment and the LB pool.
+run "service_cidr_overlap_is_rejected" {
+  command = plan
+  variables {
+    talos = {
+      cluster_name       = "lylat-k8s"
+      talos_version      = "v1.14.7"
+      config_contract    = "v1.14"
+      kubernetes_version = "v1.37.1"
+      extensions         = ["siderolabs/qemu-guest-agent"]
+      endpoint_vip       = "10.20.100.10"
+      node_subnet        = "10.100.0.0/16"
+      service_cidr       = "10.96.0.0/12"
+      nameservers        = ["10.8.53.53"]
+      time_servers       = ["10.20.10.255"]
+      cilium = {
+        version  = "1.20.5"
+        lb_pools = { default = "10.101.0.0/16" }
+        bgp      = { local_asn = 65057, peer_asn = 65000, peer_address = "10.100.0.1" }
+      }
+    }
+  }
+  expect_failures = [var.talos]
 }

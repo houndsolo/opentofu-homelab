@@ -34,9 +34,11 @@ variable "talos" {
     endpoint_name = optional(string) # "k8s-api.lylat.space"
 
     # Networks. node_subnet = the zone segment the kubelets/etcd advertise on (the NIC with the default route).
-    node_subnet  = string # "10.100.0.0/16"
-    pod_cidr     = optional(string, "10.244.0.0/16")
-    service_cidr = optional(string, "10.96.0.0/12")
+    node_subnet = string # "10.100.0.0/16"
+    # Pods and Services sit in the cluster's 10.100/13 block too. NOT the Talos defaults: 10.96.0.0/12 spans
+    # 10.96-10.111 and would swallow the node segment and the LB pool (validation below).
+    pod_cidr     = optional(string, "10.102.0.0/16")
+    service_cidr = optional(string, "10.103.0.0/16")
     nameservers  = list(string) # node resolvers (lab DNS VIP)
     time_servers = list(string) # NTP (fw-wan on mgmt)
     install_disk = optional(string, "/dev/vda")
@@ -76,6 +78,16 @@ variable "talos" {
       can(cidrhost("${var.talos.endpoint_vip}/32", 0)), can(cidrhost("${var.talos.cilium.bgp.peer_address}/32", 0)),
     ]) && alltrue([for cidr in values(var.talos.cilium.lb_pools) : can(cidrhost(cidr, 0))])
     error_message = "node_subnet, pod_cidr, service_cidr and lb_pools are IPv4 CIDRs; endpoint_vip and bgp.peer_address are IPv4 addresses."
+  }
+  validation {
+    # node_subnet, pod_cidr, service_cidr and every LB pool must not overlap: two CIDRs overlap when their network
+    # addresses agree at the shorter of the two prefix lengths.
+    condition = try(alltrue(flatten([
+      for i, a in concat([var.talos.node_subnet, var.talos.pod_cidr, var.talos.service_cidr], values(var.talos.cilium.lb_pools)) : [
+        for j, b in concat([var.talos.node_subnet, var.talos.pod_cidr, var.talos.service_cidr], values(var.talos.cilium.lb_pools)) : j <= i || cidrsubnet("${cidrhost(a, 0)}/${min(tonumber(split("/", a)[1]), tonumber(split("/", b)[1]))}", 0, 0) != cidrsubnet("${cidrhost(b, 0)}/${min(tonumber(split("/", a)[1]), tonumber(split("/", b)[1]))}", 0, 0)
+      ]
+    ])), true)
+    error_message = "node_subnet, pod_cidr, service_cidr and cilium.lb_pools must not overlap (e.g. the Talos default Services 10.96.0.0/12 covers 10.96-10.111)."
   }
   validation {
     condition     = contains(["workers", "all"], var.talos.cilium.bgp.speakers) && var.talos.cilium.bgp.local_asn != var.talos.cilium.bgp.peer_asn
