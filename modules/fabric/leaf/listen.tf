@@ -2,8 +2,9 @@ locals {
   # Dynamic eBGP neighbors in a VRF (vnis[].bgp_listen; the Talos nodes' Cilium BGP): a peer-group with listen
   # ranges, the leaf answering as local_as (no-prepend replace-as: the neighbors only ever see local_as, whichever
   # leaf they reach), import only /32s inside accept_prefixes, export nothing, leak the /32s to the local VRFs. The accepted routes join the VRF's
-  # BGP table, so RM-<VRF>-BGP-TO-EVPN sends them into EVPN as type-5 (RM-EVPN-SPINE-EXPORT only drops the exact
-  # L2VNI subnets) and the VRF's existing route-targets decide who imports them.
+  # BGP table, so RM-<VRF>-BGP-TO-EVPN sends them into EVPN as type-5 (it drops only routes with a fabric RT and the exact
+  # L2VNI subnets) and the VRF's existing route-targets decide who imports them. Their local copies in other VRFs
+  # (rule 30 below) carry this VRF's RT, so those VRFs don't advertise them again.
   bgp_listen_vrfs = { for name, vrf in local.role_vrfs : name => vrf if vrf.bgp_listen != null }
 
   bgp_listen_commands = flatten([

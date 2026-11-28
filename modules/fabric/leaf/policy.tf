@@ -15,6 +15,11 @@ locals {
     "set policy prefix-list PL-DEFAULT-ROUTE rule 10 prefix '0.0.0.0/0'",
     "set policy prefix-list6 PL6-DEFAULT-ROUTE rule 10 action 'permit'",
     "set policy prefix-list6 PL6-DEFAULT-ROUTE rule 10 prefix '::/0'",
+    # Any fabric route target (<route_target_as>:<vni>). A VRF's own routes carry no RT until they are exported;
+    # a route leaked in from another VRF (local VPN import, or EVPN) always carries the source VRF's RT. The
+    # character classes match both FRR spellings ("RT:700:6500" and "rt 700:6500").
+    "set policy extcommunity-list EC-FABRIC-RT rule 10 action 'permit'",
+    "set policy extcommunity-list EC-FABRIC-RT rule 10 regex '[Rr][Tt][: ]${var.fabric.settings.route_target_as}:[0-9]+'",
   ]
   policy_vrf_commands = flatten([
     #l2vni PLs
@@ -44,27 +49,27 @@ locals {
       ]
     ],
     [
-      # Only the external VRF originates 0.0.0.0/0 into EVPN. FRR re-advertises routes another VRF's RT
-      # brought in, so a default in a VRF that imports other VRFs' RTs loops between leaves and VRFs and
-      # sustains itself (DT-090, 2026-11-14: defaults with labels 6200/6600/6700/6900 on every leaf).
+      # A VRF advertises into EVPN only what it originated. FRR's "advertise ipv4/ipv6 unicast" turns every best
+      # route of the VRF into a type-5, including routes another VRF's RT brought in, which then go out again under
+      # this VRF's RD and RT (DT-090: imported defaults looping with labels 6200/6600/6700/6900; 2026-11-28: the
+      # lylat-k8s LB /32s re-advertised by lylat-dns and lylat-lan as RD :5300/:6900). Rule 7 drops anything that
+      # carries a fabric RT, the imported default included. The external VRF is exempt: it originates fw-wan's
+      # default, and fw-wan's routes are not ours to judge by community.
       for vrf in local.role_vrfs : [
-        "set policy route-map RM-${upper(vrf.vrf)}-BGP-TO-EVPN rule 5 action 'deny'",
-        "set policy route-map RM-${upper(vrf.vrf)}-BGP-TO-EVPN rule 5 match ip address prefix-list 'PL-DEFAULT-ROUTE'",
-        "set policy route-map RM-${upper(vrf.vrf)}-BGP-TO-EVPN rule 6 action 'deny'",
-        "set policy route-map RM-${upper(vrf.vrf)}-BGP-TO-EVPN rule 6 match ipv6 address prefix-list 'PL6-DEFAULT-ROUTE'",
+        "set policy route-map RM-${upper(vrf.vrf)}-BGP-TO-EVPN rule 7 action 'deny'",
+        "set policy route-map RM-${upper(vrf.vrf)}-BGP-TO-EVPN rule 7 match extcommunity 'EC-FABRIC-RT'",
       ] if !vrf.ext_l3
     ],
     [
       # IPv6 (step 8): rule 20 lets the VRF's IPv6 L2VNI subnets through the same route-maps (rule 10 matches
-      # IPv4 only, rule 100 denies the rest); the spines get no type-5 for them either (hosts come as type-2).
+      # IPv4 only, rule 100 denies the rest); BGP-TO-EVPN rule 9 keeps them out of type-5 (hosts come as type-2).
       for vrf in local.role_vrfs : [
         "set policy route-map RM-${upper(vrf.vrf)}-BGP-TO-LOCAL-VPN rule 20 action 'permit'",
         "set policy route-map RM-${upper(vrf.vrf)}-BGP-TO-LOCAL-VPN rule 20 match ipv6 address prefix-list 'PL6-${upper(vrf.vrf)}-L2VNI-SUBNETS'",
         "set policy route-map RM-${upper(vrf.vrf)}-CONNECTED-TO-BGP rule 20 action 'permit'",
         "set policy route-map RM-${upper(vrf.vrf)}-CONNECTED-TO-BGP rule 20 match ipv6 address prefix-list 'PL6-${upper(vrf.vrf)}-L2VNI-SUBNETS'",
-        "set policy route-map RM-EVPN-SPINE-EXPORT rule ${vrf.vni + 50} action 'deny'",
-        "set policy route-map RM-EVPN-SPINE-EXPORT rule ${vrf.vni + 50} match evpn route-type 'prefix'",
-        "set policy route-map RM-EVPN-SPINE-EXPORT rule ${vrf.vni + 50} match ipv6 address prefix-list 'PL6-${upper(vrf.vrf)}-L2VNI-SUBNETS'",
+        "set policy route-map RM-${upper(vrf.vrf)}-BGP-TO-EVPN rule 9 action 'deny'",
+        "set policy route-map RM-${upper(vrf.vrf)}-BGP-TO-EVPN rule 9 match ipv6 address prefix-list 'PL6-${upper(vrf.vrf)}-L2VNI-SUBNETS'",
       ] if contains(local.ipv6_vrfs, vrf.vrf)
     ],
     [
@@ -74,10 +79,12 @@ locals {
       ] if length(vrf.l2) > 0
     ],
     [
+      # No type-5 for the VRF's own L2VNI subnets: their hosts come as type-2 (symmetric IRB host routes), and every
+      # leaf of the VRF has the subnet locally anyway. (Was per-VRF rules <vni>/<vni>+50 in RM-EVPN-SPINE-EXPORT,
+      # which also caught leaked copies of other VRFs' subnets; rule 7 covers those now.)
       for vrf in local.role_vrfs : [
-        "set policy route-map RM-EVPN-SPINE-EXPORT rule ${vrf.vni} action 'deny'",
-        "set policy route-map RM-EVPN-SPINE-EXPORT rule ${vrf.vni} match evpn route-type 'prefix'",
-        "set policy route-map RM-EVPN-SPINE-EXPORT rule ${vrf.vni} match ip address prefix-list 'PL-${upper(vrf.vrf)}-L2VNI-SUBNETS'",
+        "set policy route-map RM-${upper(vrf.vrf)}-BGP-TO-EVPN rule 8 action 'deny'",
+        "set policy route-map RM-${upper(vrf.vrf)}-BGP-TO-EVPN rule 8 match ip address prefix-list 'PL-${upper(vrf.vrf)}-L2VNI-SUBNETS'",
       ] if length(vrf.l2) > 0
     ],
     [
