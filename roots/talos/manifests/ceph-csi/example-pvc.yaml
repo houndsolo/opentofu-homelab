@@ -1,4 +1,4 @@
-# Example: a 1 GiB RBD volume (default StorageClass ceph-rbd) mounted by a one-replica Deployment.
+# Example: a 2 GiB RBD volume (default StorageClass ceph-rbd) mounted by a one-replica Deployment.
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -14,7 +14,7 @@ spec:
   storageClassName: ceph-rbd
   resources:
     requests:
-      storage: 1Gi
+      storage: 2Gi # was 1Gi: the batch-1 expansion test (StorageClass allowVolumeExpansion; shrinking is impossible)
 ---
 apiVersion: apps/v1
 kind: Deployment

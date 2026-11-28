@@ -32,6 +32,8 @@ locals {
       "cilium/lb-ipam.yaml",
       "cilium/bgp.yaml",
       "hello/hello.yaml",
+      "hello/whoami-local.yaml",
+      "cilium/hubble-ui-lb.yaml",
       var.storage_example ? "ceph-csi/example-pvc.yaml" : "",
       local.s3_enabled ? "rgw-example/rgw-example.yaml" : "",
       ]) : f => {
@@ -109,6 +111,21 @@ resource "helm_release" "ceph_csi_cephfs" {
     name  = "secret.userKey"
     value = var.k8s_cephfs_key
   }]
+}
+
+# --- Volume snapshots ------------------------------------------------------------------------------------------
+# snapshot-controller + CRDs + the ceph-rbd VolumeSnapshotClass (all from the chart, so no kubernetes_manifest
+# needs the snapshot CRDs at plan time). Test: roots/talos-addons/smoke/batch1.sh.
+resource "helm_release" "snapshot_controller" {
+  count      = local.rbd_enabled ? 1 : 0
+  name       = "snapshot-controller"
+  namespace  = "kube-system"
+  repository = "https://piraeus.io/helm-charts/"
+  chart      = "snapshot-controller"
+  version    = var.versions.snapshot_controller
+  values     = [file("${local.manifests}/snapshot-controller/values.yaml")]
+
+  depends_on = [helm_release.ceph_csi_rbd]
 }
 
 # --- RGW / S3 example -----------------------------------------------------------------------------------------

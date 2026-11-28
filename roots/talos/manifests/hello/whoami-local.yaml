@@ -1,0 +1,57 @@
+# Second sample app for the LoadBalancer test: the same whoami image as hello, but its Service uses
+# externalTrafficPolicy: Local. http://whoami-k8s.lylat.space (10.101.0.12) shows your real client IP as
+# RemoteAddr (hello shows a node IP: SNAT under Cluster policy), and only the workers that run a whoami-local
+# pod announce 10.101.0.12/32 to their leaf. Scale it (kubectl -n hello scale deploy/whoami-local --replicas=1)
+# and watch the other leaves withdraw the route.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: whoami-local
+  namespace: hello
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: whoami-local }
+  template:
+    metadata:
+      labels: { app: whoami-local }
+    spec:
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule # two different nodes, so the test shows two announcing leaves
+          labelSelector:
+            matchLabels: { app: whoami-local }
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: whoami
+          image: docker.io/traefik/whoami:v1.11.0
+          args: ["--port", "8080"]
+          ports:
+            - { name: http, containerPort: 8080 }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { memory: 32Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: whoami-local
+  namespace: hello
+  annotations:
+    lbipam.cilium.io/ips: 10.101.0.12
+spec:
+  type: LoadBalancer
+  externalTrafficPolicy: Local # only nodes with a ready pod announce the /32 and answer; client IP is preserved
+  selector: { app: whoami-local }
+  ports:
+    - { name: http, port: 80, targetPort: http }

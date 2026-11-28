@@ -44,7 +44,9 @@ hubble:
       # manifest (and every control plane's machine config) would change on every plan. The certgen job
       # creates the certs in the cluster instead.
       method: cronJob
+  # Relay aggregates every node's flows; the UI (service map, flow table) sits behind it. The UI has no login:
+  # it's exposed on the LAN only through manifests/cilium/hubble-ui-lb.yaml (10.101.0.11).
   relay:
-    enabled: false
+    enabled: true
   ui:
-    enabled: false
+    enabled: true

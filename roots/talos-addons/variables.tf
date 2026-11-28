@@ -5,10 +5,12 @@ variable "kubeconfig_path" {
 }
 
 variable "versions" {
-  description = "Helm chart versions (checked 2026-11-27)."
+  description = "Helm chart versions (checked 2026-11-27; snapshot_controller 2026-11-28)."
   type = object({
     ceph_csi       = optional(string, "3.18.2")
     metrics_server = optional(string, "3.14.0") # app v0.9.0
+    # piraeus.io/helm-charts, app v8.7.1 (external-snapshotter); matches ceph-csi's csi-snapshotter v8.6.0 (v1 API)
+    snapshot_controller = optional(string, "5.4.1")
   })
   default = {}
 }

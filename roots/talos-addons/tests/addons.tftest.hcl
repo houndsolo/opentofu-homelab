@@ -18,6 +18,8 @@ run "objects" {
       contains(keys(local.objects), "Service/hello/hello") &&
       contains(keys(local.objects), "EndpointSlice/s3-example/rgw-1") &&
       contains(keys(local.objects), "PersistentVolumeClaim/storage-example/data") &&
+      contains(keys(local.objects), "Service/hello/whoami-local") &&
+      contains(keys(local.objects), "Service/kube-system/hubble-ui-lb") &&
       keys(local.namespaces) == ["Namespace/_/hello", "Namespace/_/s3-example", "Namespace/_/storage-example"]
     )
     error_message = "Every manifest file becomes kind/namespace/name objects; namespaces are applied first."
@@ -27,7 +29,19 @@ run "objects" {
     error_message = "The sample app pins 10.101.0.10 from the LB pool."
   }
   assert {
-    condition     = length(helm_release.ceph_csi_rbd) == 1 && length(helm_release.ceph_csi_cephfs) == 0 && length(kubernetes_secret_v1.s3_credentials) == 1
+    condition = (
+      local.objects["Service/hello/whoami-local"].metadata.annotations["lbipam.cilium.io/ips"] == "10.101.0.12" &&
+      local.objects["Service/hello/whoami-local"].spec.externalTrafficPolicy == "Local" &&
+      local.objects["Service/kube-system/hubble-ui-lb"].metadata.annotations["lbipam.cilium.io/ips"] == "10.101.0.11"
+    )
+    error_message = "whoami-local pins 10.101.0.12 with externalTrafficPolicy Local; the Hubble UI pins 10.101.0.11."
+  }
+  assert {
+    condition     = local.objects["PersistentVolumeClaim/storage-example/data"].spec.resources.requests.storage == "2Gi"
+    error_message = "The example PVC was grown to 2Gi (expansion test); it can never shrink back."
+  }
+  assert {
+    condition     = length(helm_release.ceph_csi_rbd) == 1 && length(helm_release.ceph_csi_cephfs) == 0 && length(kubernetes_secret_v1.s3_credentials) == 1 && length(helm_release.snapshot_controller) == 1
     error_message = "RBD and the S3 example follow their secrets; CephFS is off without its key."
   }
 }
@@ -40,8 +54,8 @@ run "no_secrets_no_storage" {
     storage_example = false
   }
   assert {
-    condition     = length(helm_release.ceph_csi_rbd) == 0 && !contains(keys(local.objects), "EndpointSlice/s3-example/rgw-1")
-    error_message = "Without the Ceph key and S3 user, ceph-csi and the S3 example are skipped."
+    condition     = length(helm_release.ceph_csi_rbd) == 0 && length(helm_release.snapshot_controller) == 0 && !contains(keys(local.objects), "EndpointSlice/s3-example/rgw-1")
+    error_message = "Without the Ceph key and S3 user, ceph-csi, snapshots and the S3 example are skipped."
   }
 }
 

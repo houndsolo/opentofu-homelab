@@ -1,0 +1,18 @@
+# Hubble UI on the LAN: http://hubble-k8s.lylat.space (10.101.0.11, pinned from the LB pool). The chart's own
+# hubble-ui Service only does ClusterIP/NodePort, so this is a second Service on the same pods (k8s-app: hubble-ui,
+# container port 8081). No authentication: anyone who can reach 10.101.0.11 sees every flow in the cluster.
+# Label lylat.space/no-bgp on this Service to take it off the LAN again.
+apiVersion: v1
+kind: Service
+metadata:
+  name: hubble-ui-lb
+  namespace: kube-system
+  annotations:
+    lbipam.cilium.io/ips: 10.101.0.11
+spec:
+  type: LoadBalancer
+  externalTrafficPolicy: Cluster
+  selector:
+    k8s-app: hubble-ui
+  ports:
+    - { name: http, port: 80, targetPort: 8081 }
