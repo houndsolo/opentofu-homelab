@@ -1864,8 +1864,8 @@ vms = {
       cpu_type     = "x86-64-v3" # cephcsi v3.18 images need x86-64-v3 (glibc check); every PVE host is Zen 2+
       tags         = ["opentofu", "talos", "k8s-worker"]
       cpu_cores    = 4
-      memory_mb    = 8192 # workloads; 3 x 8 GiB fits the free RAM on any 6 of the 7 hosts
-      disk_size_gb = 50   # container images + emptyDir; PVCs live in Ceph (ceph-csi), not here
+      memory_mb    = 16384 # workloads (web apps + CNPG moved in 2026-11-29); 3 x 16 GiB fits the free RAM on any 6 of the 7 hosts
+      disk_size_gb = 50    # container images + emptyDir; PVCs live in Ceph (ceph-csi), not here
     }
   }
   k8s-w02 = {
@@ -1900,8 +1900,8 @@ vms = {
       cpu_type     = "x86-64-v3" # cephcsi v3.18 images need x86-64-v3 (glibc check); every PVE host is Zen 2+
       tags         = ["opentofu", "talos", "k8s-worker"]
       cpu_cores    = 4
-      memory_mb    = 8192 # workloads; 3 x 8 GiB fits the free RAM on any 6 of the 7 hosts
-      disk_size_gb = 50   # container images + emptyDir; PVCs live in Ceph (ceph-csi), not here
+      memory_mb    = 16384 # workloads (web apps + CNPG moved in 2026-11-29); 3 x 16 GiB fits the free RAM on any 6 of the 7 hosts
+      disk_size_gb = 50    # container images + emptyDir; PVCs live in Ceph (ceph-csi), not here
     }
   }
   k8s-w03 = {
@@ -1936,8 +1936,8 @@ vms = {
       cpu_type     = "x86-64-v3" # cephcsi v3.18 images need x86-64-v3 (glibc check); every PVE host is Zen 2+
       tags         = ["opentofu", "talos", "k8s-worker"]
       cpu_cores    = 4
-      memory_mb    = 8192 # workloads; 3 x 8 GiB fits the free RAM on any 6 of the 7 hosts
-      disk_size_gb = 50   # container images + emptyDir; PVCs live in Ceph (ceph-csi), not here
+      memory_mb    = 16384 # workloads (web apps + CNPG moved in 2026-11-29); 3 x 16 GiB fits the free RAM on any 6 of the 7 hosts
+      disk_size_gb = 50    # container images + emptyDir; PVCs live in Ceph (ceph-csi), not here
     }
   }
 }
