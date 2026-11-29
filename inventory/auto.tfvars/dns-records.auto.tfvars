@@ -57,6 +57,11 @@ dns_hosts = {
   wlc02        = { A = "10.5.1.2" }
   "wlc02.mgmt" = { A = "10.20.1.2" }
 
+  # Proxmox Backup Server pbs (bare metal, hand-managed). pbs = VLAN 5 (eth0.5, default gw),
+  # pbs.mgmt = eth0 untagged VLAN 20.
+  pbs        = { A = "10.5.8.1" }
+  "pbs.mgmt" = { A = "10.20.8.1" }
+
   # Backend UIs on the monitoring network (vmbr100): Prometheus :9090,
   # Alertmanager :9093. The unsuffixed names stay on mon01.
   prometheus         = { A = "10.5.11.30" }
