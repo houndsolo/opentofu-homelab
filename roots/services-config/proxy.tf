@@ -49,9 +49,7 @@ variable "proxy" {
       # Nextcloud (nextcloud.tf): nc01-03, sessions shared through Valkey, so plain round robin. With
       # nextcloud.sessions = "local" set balance = "hash $remote_addr consistent" (vault nextcloud-ha-plan).
       nextcloud = { role = "nextcloud", port = 80, max_body = "16g", stream = true }
-      # Forgejo (forgejo.tf): git01 active, git02 hot standby (Forgejo isn't active/active-ready). Pushes and
-      # LFS uploads over HTTPS stream through without a size limit.
-      git = { role = "forgejo", port = 3000, max_body = "0", stream = true, active_passive = true }
+      # git moved to lylat-k8s 2026-11-29 (roots/talos/manifests, HTTPRoute on the Gateway).
       # arr stack (arr.tf): one VM, one host per app. Sonarr/Radarr/Prowlarr/Bazarr/Seerr use websockets for
       # live UI updates; Jellyfin streams video (no buffering, long timeouts).
       sonarr   = { role = "arr", port = 8989, websockets = true }
@@ -77,8 +75,7 @@ variable "proxy" {
       target_port    = number
       active_passive = optional(bool, false) # as for hosts: the first VM by name, the others as backups
       })), {
-      # git over SSH to Forgejo's built-in SSH server: ssh://git@git.lylat.space:2222/<owner>/<repo>.git
-      git-ssh = { port = 2222, role = "forgejo", target_port = 2222, active_passive = true }
+      # git-ssh moved to lylat-k8s 2026-11-29: Service forgejo/forgejo-ssh shares the Gateway IP (git.lylat.space:2222).
     })
     clients = optional(list(string), ["10.0.0.0/8"]) # may reach 80/443
     # Landing page https://<name>.<domain>: links to every published host. null = none.

@@ -43,6 +43,7 @@ dns_hosts = {
   # Moved off the VMs 2026-11-29: HTTPRoutes on the Gateway (manifests/edge values routes).
   dark-triage = { CNAME = "gateway.lylat.space." }
   triage      = { CNAME = "gateway.lylat.space." }
+  git         = { CNAME = "gateway.lylat.space." }
   netbox      = { CNAME = "gateway.lylat.space." }
 
   # Cisco C9800-CL WLCs (hand-managed, not in the VM inventory). <wlc> = Vlan5 (10.5.x),
