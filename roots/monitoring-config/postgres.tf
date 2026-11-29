@@ -22,7 +22,8 @@ locals {
   postgres_enabled = length(local.postgres_vms) > 0 && nonsensitive(var.postgres_s3 != null)
 
   # Backend-VLAN addresses of the VMs of each app database (see module "monitoring" postgres_apps).
-  postgres_app_roles = { triage = "ticketing", netbox = "netbox", nextcloud = "nextcloud", radius = "radius", forgejo = "forgejo" } # app database => role of its client VMs
+  # dark-triage, NetBox, Nextcloud and Forgejo moved to lylat-k8s (CNPG) 2026-11-29: only FreeRADIUS is left here.
+  postgres_app_roles = { radius = "radius" } # app database => role of its client VMs
   postgres_app_clients = {
     for app, role in local.postgres_app_roles : app => sort(flatten([
       for vm in values(var.vms) : [
@@ -32,15 +33,9 @@ locals {
     ]))
   }
 
-  # What Grafana's read-only role may read (the dark-triage dashboard): tickets and comments, and
-  # only the non-secret user columns. Never password hashes, sessions or API token hashes.
-  postgres_app_grafana_grants = {
-    triage = [
-      "SELECT ON tickets",
-      "SELECT ON comments",
-      "SELECT (id, username, display_name, role, disabled, is_bot, color, created, last_login) ON users",
-    ]
-  }
+  # app => grants for Grafana's read-only <app>_grafana role on Patroni (none now: the dark-triage dashboard reads
+  # CNPG, grafana_pg_apps + external_postgres in variables.tf). Never password hashes, sessions or token hashes.
+  postgres_app_grafana_grants = {}
 
   # Address and interface name on the backend VLAN (VIP) and the Postgres HA VLAN; the
   # management NIC is eth0 and network_devices[i] is eth<i+1>.

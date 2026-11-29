@@ -23,7 +23,7 @@ locals {
         expr        = "sum(nginx_up{job=\"nginx\"}) == 0 or absent(nginx_up{job=\"nginx\"})"
         for         = "1m"
         labels      = { severity = "critical" }
-        annotations = { summary = "No nginx reverse proxy is up: https://grafana/netbox/dark-triage.lylat.space are unreachable" }
+        annotations = { summary = "No nginx reverse proxy is up: the sites behind it (https://grafana, bao, the arr apps .lylat.space) are unreachable" }
       },
     ]
     }], length(lookup(var.targets.blackbox, "https", [])) == 0 ? [] : [{

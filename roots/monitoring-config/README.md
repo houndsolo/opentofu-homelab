@@ -49,7 +49,7 @@ in `vips.tf`). All instances are VRRPv3 over IPv6 on their HA segment, no auth, 
 | `10.5.11.102` | wlc-telemetry-vip | 102 | mon01/02 | Alertmanager `/-/ready`, WLC Telegraf `:9273` | C9800 telemetry receiver |
 | `10.54.16.102` | monitoring-vip | 102 | mon01/02 | same instance | Grafana's Alertmanager datasource, `wlc` scrape |
 | `10.54.17.103` | mimir-vip | 103 | mim01-03 | Mimir `/ready`, eth1 | remote_write, Grafana's `prometheus` datasource |
-| `10.56.14.104` | postgres-vip | 104 | Patroni leader | Patroni `/primary` | Grafana, NetBox, dark-triage |
+| `10.56.14.104` | postgres-vip | 104 | Patroni leader | Patroni `/primary` | FreeRADIUS (Grafana is on CNPG, `external_postgres`) |
 
 Who holds a VIP: `node_network_address_info{address="<vip>"}` in Prometheus, or `ip -br a | grep vrrp` on the VM.
 Each group has a `*VIPNotHeldOnce` alert.
@@ -123,7 +123,7 @@ jobs get `instance = <host>:<port>` (module `instance-labels.tf`), so address mo
 | --- | --- |
 | `prometheus`, `alertmanager`, `snmp-exporter`, `blackbox-exporter` | every backend on its backend address (label `host`): each replica scrapes both |
 | `node` | every service VM's lylat-telemetry address (label `role`), PVE nodes on `cidrhost(vmbr100 prefix, id)` (role `proxmox`), `node_extra_targets` |
-| `alloy` | every VM here plus services-config's dns, netbox, proxy, valkey and triage VMs |
+| `alloy` | every VM here plus services-config's VMs (dns, proxy, radius, bao, drawio, hermes, arr) |
 | `vyos-node` (:9100), `vyos-frr` (:9342) | leaves and DHCP VMs (mgmt), `vyos_extra_targets` (fw-wan) |
 | `vyos-telegraf` (:9273) | `vyos_telegraf_targets` (fw-wan); `syslog_*` series dropped |
 | `snmp-<name>` | `snmp_targets` on their 10.5/16 addresses: `fs-switches`, `mikrotik-access` (CRS317), `spines`, `mikrotik-hr` (HOST-RESOURCES-MIB, own job because it's fast), `wlc` (SNMPv3, `snmp_v3_auths`). fs-switches, mikrotik-access and spines: 30 s interval, 20 s timeout |
@@ -134,11 +134,11 @@ jobs get `instance = <host>:<port>` (module `instance-labels.tf`), so address mo
 | `grafana` | each Grafana's backend address |
 | `telegraf`, `wlc` | WLC Telegraf's own metrics (each backend); the `wlc_*` series via the backend VIP :9275 |
 | `loki`, `haproxy`, `mimir`, `haproxy-mimir`, `patroni`, `etcd`, `postgres`, `haproxy-postgres` | the log, Mimir and Patroni VMs |
-| `valkey`, `valkey-sentinel`, `nginx`, `bind`, `netbox` | services-config's VMs (exporters there) |
+| `nginx`, `bind` | services-config's VMs (exporters there) |
 
 **Alert groups** (Prometheus, all in `rules/basic.yml`): `basic`, `storage-health`, `fabric`/`vpn`/`hosts`/
 `hardware` (`infra-alerts.tf`), `logging`, `metrics`, `monitoring-ha`, `wlc-telemetry`, `pvestatd`, `postgres`,
-`ceph-rgw-buckets`, `valkey`, `nginx`, `tls`, `bind`; plus the ceph-mixin groups in `rules/ceph.yml`. Loki's ruler
+`ceph-rgw-buckets`, `nginx`, `tls`, `bind`; plus the ceph-mixin groups in `rules/ceph.yml`. Loki's ruler
 has group `logging` (see [Loki](#loki)).
 
 ### The `mikrotik_lite` SNMP module
@@ -471,7 +471,7 @@ Grafana --> 10.54.18.101:3100 ; Loki ruler --> both Alertmanagers (10.54.16.30/.
   doesn't check stability, `alloy run` refuses). Labels: `source="syslog"`, `host`, `app`, `level`, `facility`.
   `host` is fixed from the sender address for every `snmp_targets` address and
   `logging_settings.syslog_host_overrides` (names raw lines, fixes generic hostnames like "Switch").
-- **Every VM** here and services-config's dns/netbox/proxy/valkey/triage VMs (services-config `alloy.tf`): the
+- **Every VM** here and services-config's VMs (services-config `alloy.tf`): the
   journal, `source="journal"`, `host` = VM, `unit`, `container`, `app`, `level`; pushed to the telemetry VIP
   `http://10.55.18.101:3100`.
 - **PVE nodes:** Alloy .deb installed by hand: [log-senders](log-senders/README.md).
@@ -587,12 +587,12 @@ and Grafana's `prometheus` datasource points at the primary's Prometheus. RGW us
 
 ## Postgres HA: Patroni
 
-Grafana's, NetBox's and dark-triage's database: a **Patroni cluster** on pg01-03 (titania/fortuna/venom;
+FreeRADIUS' database (Grafana's moved to CNPG on lylat-k8s, `external_postgres`): a **Patroni cluster** on pg01-03 (titania/fortuna/venom;
 [`postgres.tf`](postgres.tf), module [`postgres.tf`](../../modules/services/monitoring/postgres.tf)). Live steps:
 `~/network_automation/mon-ha/runbook-postgres.md`.
 
 ```
-graf01/02, netbox, triage --sslmode=require--> VIP 10.56.14.104:5432 (keepalived on the leader; check = Patroni /primary)
+rad01/02 --sslmode=require--> VIP 10.56.14.104:5432 (keepalived on the leader; check = Patroni /primary)
   leader: Postgres <-- streaming replication (VLAN 1014) -- 2 replicas (pg_rewind, slots)
   Patroni x3 <--> etcd x3 (DCS, VLAN 1014)   archive_command + daily full backup --> pgBackRest
   --> https://127.0.0.1:7443 haproxy --> RGWs (bucket postgres, path /lylat-pg18, PITR 14 days)

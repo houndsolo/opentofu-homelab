@@ -100,8 +100,6 @@ variable "targets" {
     grafana  = list(object({ host = string, address = string }))                                     # Grafana /metrics, :3000
     ceph     = optional(list(object({ host = string, address = string })), [])                       # Ceph mgr prometheus module, :9283 (every mgr host)
     telegraf = optional(list(object({ host = string, address = string })), [])                       # Telegraf prometheus-client output on VyOS routers, :9273
-    valkey   = optional(list(object({ host = string, address = string })), [])                       # Valkey (:9121) and Sentinel (:9355) redis_exporters
-    netbox   = optional(list(object({ host = string, address = string })), [])                       # NetBox /metrics on each node's service address, :80
     nginx    = optional(list(object({ host = string, address = string })), [])                       # nginx-prometheus-exporter on the proxy VMs' telemetry address, :9113
     bind     = optional(list(object({ host = string, address = string })), [])                       # bind_exporter on the DNS VMs' telemetry address, :9119
     alloy    = optional(list(object({ host = string, address = string })), [])                       # Alloy on VMs deployed elsewhere (services-config alloy.tf), telemetry address :12345

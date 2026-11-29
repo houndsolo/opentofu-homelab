@@ -17,7 +17,7 @@ over SSH and documents the behaviour.
 | `telemetry.tf` | WLC Telegraf (`wlc_telemetry`; null leaves it out): C9800 gRPC dial-out reshaped into `wlc_*` (`telegraf/wlc.star`, :9275, job `wlc`), `telegraf` job, `wlc-telemetry` alerts; listens on the monitoring VIP with two backends + keepalived |
 | `pvestatd.tf` | Second Telegraf per backend (`pvestatd`; null leaves it out): PVE metric-server pushes (InfluxDB line protocol) -> `pvestatd_*` for Prometheus (job `pvestatd`) |
 | `rgw.tf` | `ceph-rgw-buckets` alerts (`rgw_bucket_alerts`; only with `targets.ceph`) on the metrics from `roots/monitoring-config/pve-collectors` |
-| `bind.tf`, `nginx.tf`, `valkey.tf` | Scrape jobs and alerts for services-config's bind_exporter, nginx exporter, Valkey/Sentinel exporters (`nginx.tf` also the `tls` cert-expiry group) |
+| `bind.tf`, `nginx.tf` | Scrape jobs and alerts for services-config's bind_exporter and nginx exporter (`nginx.tf` also the `tls` cert-expiry group) |
 | `infra-alerts.tf` | `fabric`, `vpn`, `hosts`, `hardware` alert groups (BGP/BFD, IPsec, reboots, systemd, SMART, MikroTik PSUs) |
 | `instance-labels.tf` | `instance = <host>:<port>` for the VM-hosted jobs, so address changes don't start new series |
 | `rules/ceph-mixin/` | Vendored ceph-mixin alerts (`fetch.sh`; same commit as `dashboards/update.py`), rendered to `rules/ceph.yml` with some groups skipped and node selectors narrowed |

@@ -1113,14 +1113,14 @@ run "service_vm_alloy" {
   assert {
     # services-config's Alloy (alloy.tf) on the telemetry address (lylat-telemetry), next to this root's own Alloys.
     condition = (
-      alltrue([for a in ["10.55.53.51", "10.55.53.52", "10.55.13.43", "10.55.13.44", "10.55.12.45", "10.55.12.46", "10.55.15.47", "10.55.15.48", "10.55.15.49", "10.55.10.50", "10.55.10.51"] :
+      alltrue([for a in ["10.55.53.51", "10.55.53.52", "10.55.20.55", "10.55.20.56", "10.55.21.60", "10.55.10.50", "10.55.10.51"] :
       strcontains(module.monitoring.prometheus_config, "${a}:12345")]) &&
       strcontains(module.monitoring.prometheus_config, "10.55.16.30:12345") &&
-      # triage01/02 in the node job with their role (overview hosts and VIP tables).
-      strcontains(module.monitoring.prometheus_config, "10.55.13.43:9100") &&
-      strcontains(module.monitoring.prometheus_config, "\"role\": \"ticketing\"")
+      # rad01/02 in the node job with their role (overview hosts and VIP tables).
+      strcontains(module.monitoring.prometheus_config, "10.55.20.55:9100") &&
+      strcontains(module.monitoring.prometheus_config, "\"role\": \"radius\"")
     )
-    error_message = "Scrape Alloy on every services-config VM's telemetry address :12345 and node_exporter on triage01/02 (role ticketing)."
+    error_message = "Scrape Alloy on every services-config VM's telemetry address :12345 and node_exporter on rad01/02 (role radius)."
   }
 
   assert {

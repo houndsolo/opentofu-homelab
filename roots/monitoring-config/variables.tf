@@ -181,7 +181,6 @@ variable "blackbox_icmp_targets" {
   type        = map(string)
   default = {
     "fw-wan" = "10.20.10.255"
-    netbox   = "10.52.12.106" # NetBox VIP
     v100     = "10.12.0.10"
   }
 }

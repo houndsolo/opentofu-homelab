@@ -11,13 +11,12 @@ locals {
   dns_vms        = { for name, vm in local.service_vms : name => vm if vm.role == "dns" }
   dhcp_vms       = { for name, vm in local.service_vms : name => vm if vm.role == "dhcp" }
   logging_vms    = { for name, vm in local.service_vms : name => vm if vm.role == "logging" }
-  valkey_vms     = { for name, vm in local.service_vms : name => vm if vm.role == "valkey" }
-  netbox_vms     = { for name, vm in local.service_vms : name => vm if vm.role == "netbox" }
   proxy_vms      = { for name, vm in local.service_vms : name => vm if vm.role == "proxy" }
   # The roles services-config configures (node_exporter and Grafana Alloy from there), in the order of the
   # node job's targets. Alloy: HTTP on the telemetry address (alloy job); it pushes to Loki's telemetry VIP
-  # (logging-guard allows 10.55.0.0/16 on 3100).
-  service_config_roles = ["dns", "valkey", "netbox", "nextcloud", "radius", "forgejo", "arr", "bao", "drawio", "matrix", "hermes", "proxy", "ticketing"]
+  # (logging-guard allows 10.55.0.0/16 on 3100). NetBox, dark-triage, Valkey, Nextcloud, Forgejo and Matrix
+  # moved to lylat-k8s 2026-11-29 (no VMs left).
+  service_config_roles = ["dns", "radius", "arr", "bao", "drawio", "hermes", "proxy"]
   alloy_service_vms    = { for name, vm in local.service_vms : name => vm if contains(local.service_config_roles, coalesce(vm.role, "-")) }
   deploy_vms           = merge(local.monitoring_vms, local.grafana_vms, local.logging_vms)
 
@@ -141,21 +140,12 @@ locals {
     grafana  = [for name in keys(local.grafana_vms) : { host = name, address = coalesce(local.backend_address[name], "0.0.0.0") }]
     telegraf = [for host, address in var.vyos_telegraf_targets : { host = host, address = address }]
     ceph     = [for name in var.ceph_mgr_nodes : { host = name, address = local.pve_nodes[name] } if contains(keys(local.pve_nodes), name)]
-    # Exporters from services-config (valkey-monitoring.tf, proxy-monitoring.tf, alloy.tf, dns-bind-exporter.tf)
+    # Exporters from services-config (proxy-monitoring.tf, alloy.tf, dns-bind-exporter.tf)
     # listen on the VM's telemetry address (services-config local.scrape_ip; mgmt while a VM has no telemetry NIC).
-    valkey = [for name in sort(keys(local.valkey_vms)) : { host = name, address = coalesce(local.telemetry_address[name], local.mgmt[name]) }]
-    nginx  = [for name in sort(keys(local.proxy_vms)) : { host = name, address = coalesce(local.telemetry_address[name], local.mgmt[name]) }]
-    alloy  = [for name in sort(keys(local.alloy_service_vms)) : { host = name, address = coalesce(local.telemetry_address[name], local.mgmt[name]) }]
-    bind   = [for name in sort(keys(local.dns_vms)) : { host = name, address = coalesce(local.telemetry_address[name], local.mgmt[name]) }]
-    # NetBox's /metrics (django-prometheus) on each node's own service address (the NIC with the
-    # default gateway; port 80 is published there), not the VIP, so each node is scraped.
-    netbox = [for name in sort(keys(local.netbox_vms)) : {
-      host = name
-      address = split("/", one([
-        for nic in local.nics[name] : nic.ipv4_address if nic.ipv4_address != null && nic.ipv4_gateway != null
-      ]))[0]
-    }]
-    snmp = var.snmp_targets
+    nginx = [for name in sort(keys(local.proxy_vms)) : { host = name, address = coalesce(local.telemetry_address[name], local.mgmt[name]) }]
+    alloy = [for name in sort(keys(local.alloy_service_vms)) : { host = name, address = coalesce(local.telemetry_address[name], local.mgmt[name]) }]
+    bind  = [for name in sort(keys(local.dns_vms)) : { host = name, address = coalesce(local.telemetry_address[name], local.mgmt[name]) }]
+    snmp  = var.snmp_targets
     blackbox = {
       icmp     = [for host, address in var.blackbox_icmp_targets : { host = host, target = address }]
       http_2xx = [for host, url in var.blackbox_http_targets : { host = host, target = url }]
@@ -294,9 +284,9 @@ module "monitoring" {
   }
   # pg_major and the package pins come from packages in software-versions.auto.tfvars (postgres.tf).
   postgres_settings = merge(var.postgres_settings, { pg_major = local.pg_major, package_versions = local.pg_package_versions })
-  # Application databases (role = database = key): dark-triage (role "ticketing" VMs), NetBox
-  # (role "netbox" VMs), Nextcloud (role "nextcloud" VMs), FreeRADIUS (role "radius" VMs) and Forgejo (role "forgejo" VMs) connect from their backend VLAN addresses with the shared passwords from
-  # app-db.secret.auto.tfvars.
+  # Application databases on Patroni (postgres.tf postgres_app_roles): FreeRADIUS (role "radius" VMs) connects
+  # from its backend VLAN addresses with the shared password from app-db.secret.auto.tfvars. dark-triage, NetBox,
+  # Nextcloud and Forgejo moved to lylat-k8s (CNPG) 2026-11-29.
   postgres_apps = {
     for app, clients in local.postgres_app_clients : app => {
       clients        = clients
