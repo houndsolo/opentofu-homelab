@@ -539,7 +539,7 @@
     {
       "type": "stat",
       "title": "App",
-      "description": "Blackbox probes of /api/health on the VIP (dark-triage, 10.2.11.105) and each node: 200 only when the app reaches its database (Patroni VIP 10.56.14.104).",
+      "description": "Blackbox probe of https://dark-triage.lylat.space/api/health through the lylat-k8s Gateway: 200 only when the app reaches its database (CNPG).",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -551,7 +551,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "probe_success{job=\"blackbox-http_2xx\", host=~\"dark-triage|triage0[0-9]\"}",
+          "expr": "probe_success{job=\"blackbox-https\", host=\"dark-triage\"}",
           "legendFormat": "{{host}}",
           "range": false,
           "instant": true,

@@ -3,7 +3,7 @@
 Ticket data comes straight from the app's Postgres database on the Patroni cluster through the
 read-only datasource uid "triage" (role triage_grafana: tickets, comments and the non-secret user
 columns; see roots/monitoring-config/postgres.tf postgres_app_grafana_grants). App health comes
-from the blackbox HTTP probe of /api/health (host "dark-triage", Prometheus).
+from the blackbox-https probe of /api/health (host "dark-triage", Prometheus).
 
 The app stores timestamps as ISO-8601 text, hence the ::timestamptz casts. It records no
 "resolved at" time, so "resolved" uses the last update of a ticket that is Resolved now.
@@ -91,12 +91,12 @@ def triage():
                thresholds=steps((OK, None)), desc="Resolved tickets last updated in the past 7 days."), 3, 4)
     b.add(stat("Oldest open", [one(f"SELECT extract(epoch FROM now() - min(created::timestamptz)) FROM tickets WHERE {OPEN}")],
                unit="dtdurations", decimals=0, thresholds=AGE, color_mode="value", no_value="none open"), 3, 4)
-    b.add(stat("App", [q('probe_success{job="blackbox-http_2xx", host=~"dark-triage|triage0[0-9]"}', "{{host}}",
+    b.add(stat("App", [q('probe_success{job="blackbox-https", host="dark-triage"}', "{{host}}",
                          instant=True)],
                mappings=UP_MAP, thresholds=UP_STEPS,
                text_mode="value_and_name", no_value="no probe",
-               desc="Blackbox probes of /api/health on the VIP (dark-triage, 10.2.11.105) and each node: 200 only "
-                    "when the app reaches its database (Patroni VIP 10.56.14.104)."), 3, 4)
+               desc="Blackbox probe of https://dark-triage.lylat.space/api/health through the lylat-k8s Gateway: 200 "
+                    "only when the app reaches its database (CNPG)."), 3, 4)
 
     b.row("Open queue")
     b.add(bargauge("By priority", [counts(PRIO_COLORS, "priority")], overrides=fixed_colors(PRIO_COLORS),

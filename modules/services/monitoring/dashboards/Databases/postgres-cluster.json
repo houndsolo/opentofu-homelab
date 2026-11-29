@@ -2,7 +2,7 @@
   "id": null,
   "uid": "postgres-cluster",
   "title": "Postgres cluster (Patroni)",
-  "description": "The Patroni cluster behind Grafana, NetBox and dark-triage: leader and VIP, health checks, members, failovers, replication, the apps' load, WAL archive and backups, etcd and the VMs.",
+  "description": "The Patroni cluster behind FreeRADIUS: leader and VIP, health checks, members, failovers, replication, the apps' load, WAL archive and backups, etcd and the VMs.",
   "tags": [
     "databases",
     "lylat",
@@ -188,7 +188,7 @@
     {
       "type": "stat",
       "title": "VIP on",
-      "description": "The member that holds the keepalived VIP (10.56.14.104, what Grafana, NetBox and dark-triage connect to). keepalived checks Patroni's /primary, so it must be the leader.",
+      "description": "The member that holds the keepalived VIP (10.56.14.104, what FreeRADIUS connects to). keepalived checks Patroni's /primary, so it must be the leader.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -2294,7 +2294,7 @@
     {
       "type": "stat",
       "title": "Apps",
-      "description": "The apps that use the cluster: NetBox and dark-triage through their HTTP probes on the VIP, Grafana through its own /metrics (any Grafana up).",
+      "description": "The app that uses the cluster: FreeRADIUS (rad01/02, their node_exporter). Grafana, NetBox and dark-triage moved to CNPG on lylat-k8s.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -2306,23 +2306,11 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "max by (host) (probe_success{job=\"blackbox-http_2xx\", host=~\"netbox|dark-triage\"})",
-          "legendFormat": "{{host}} (VIP)",
+          "expr": "max by (host) (up{job=\"node\", role=\"radius\"})",
+          "legendFormat": "{{host}}",
           "range": false,
           "instant": true,
           "refId": "A"
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "editorMode": "code",
-          "expr": "max by (job) (up{job=\"grafana\"})",
-          "legendFormat": "grafana",
-          "range": false,
-          "instant": true,
-          "refId": "B"
         }
       ],
       "fieldConfig": {
@@ -2390,7 +2378,7 @@
     {
       "type": "timeseries",
       "title": "Connections per database (all members)",
-      "description": "Backends per database across the members. grafana = Grafana (graf01/02), netbox = NetBox (netbox01/02 web + worker), triage = dark-triage (triage01/02). postgres: Patroni, postgres_exporter and replication.",
+      "description": "Backends per database across the members. radius = FreeRADIUS (rad01/02). grafana, netbox and triage are the databases of apps that moved to CNPG on lylat-k8s (2026-11-29): left here unused. postgres: Patroni, postgres_exporter and replication.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -2625,7 +2613,7 @@
     {
       "type": "timeseries",
       "title": "Commits per second (leader)",
-      "description": "Transactions committed per app database on the leader (only it takes writes; replicas serve no reads here). grafana = Grafana (graf01/02), netbox = NetBox (netbox01/02 web + worker), triage = dark-triage (triage01/02).",
+      "description": "Transactions committed per app database on the leader (only it takes writes; replicas serve no reads here). radius = FreeRADIUS (rad01/02). grafana, netbox and triage are the databases of apps that moved to CNPG on lylat-k8s (2026-11-29): left here unused.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -2890,7 +2878,7 @@
     {
       "type": "bargauge",
       "title": "Database size (leader)",
-      "description": "grafana = Grafana (graf01/02), netbox = NetBox (netbox01/02 web + worker), triage = dark-triage (triage01/02).",
+      "description": "radius = FreeRADIUS (rad01/02). grafana, netbox and triage are the databases of apps that moved to CNPG on lylat-k8s (2026-11-29): left here unused.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"

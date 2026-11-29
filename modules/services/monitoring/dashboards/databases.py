@@ -27,7 +27,8 @@ from logs import logs, lq, per_bucket
 CLUSTER_DASH = "/d/postgres-cluster/postgres-cluster"
 INSTANCE_DASH = "/d/postgres-instance/postgres-instance"
 TIME = "${__url_time_range}"
-APPS_DESC = "grafana = Grafana (graf01/02), netbox = NetBox (netbox01/02 web + worker), triage = dark-triage (triage01/02)."
+APPS_DESC = ("radius = FreeRADIUS (rad01/02). grafana, netbox and triage are the databases of apps that moved to "
+             "CNPG on lylat-k8s (2026-11-29): left here unused.")
 
 # --- Postgres -----------------------------------------------------------------------------
 
@@ -85,8 +86,8 @@ def cluster():
                 links=[("Instance dashboard", INSTANCE_DASH + "?var-host=${__field.labels.host}&" + TIME)]), 4),
           (stat("VIP on", [q(f"max by (host, address) (node_network_address_info{{{VIP}}})", "{{host}}", instant=True)],
                 text_mode="name", color_mode="value", thresholds=BLUE, no_value="NOBODY", text_size=(12, 30),
-                desc="The member that holds the keepalived VIP (10.56.14.104, what Grafana, NetBox and dark-triage "
-                     "connect to). keepalived checks Patroni's /primary, so it must be the leader."), 4))
+                desc="The member that holds the keepalived VIP (10.56.14.104, what FreeRADIUS "
+                     "connects to). keepalived checks Patroni's /primary, so it must be the leader."), 4))
     checks = [
         ("one leader", f"sum(patroni_primary{{{PAT}}}) == bool 1"),
         ("VIP on leader", f"(count(node_network_address_info{{{VIP}}} and {LEADER}) or vector(0)) == bool 1"),
@@ -228,11 +229,10 @@ def cluster():
 
     b.row("Apps and connections")
     b.add(stat("Apps", [
-        q('max by (host) (probe_success{job="blackbox-http_2xx", host=~"netbox|dark-triage"})', "{{host}} (VIP)", instant=True),
-        q('max by (job) (up{job="grafana"})', "grafana", instant=True),
+        q('max by (host) (up{job="node", role="radius"})', "{{host}}", instant=True),
     ], text_mode="value_and_name", mappings=UP_MAP, thresholds=UP_STEPS, orientation="horizontal",
-        desc="The apps that use the cluster: NetBox and dark-triage through their HTTP probes on the VIP, Grafana "
-             "through its own /metrics (any Grafana up)."), 4, 8)
+        desc="The app that uses the cluster: FreeRADIUS (rad01/02, their node_exporter). Grafana, NetBox and "
+             "dark-triage moved to CNPG on lylat-k8s."), 4, 8)
     b.add(timeseries("Connections per database (all members)", [
         q(f"sum by (datname) (pg_stat_activity_count{{{PG}}})", "{{datname}}")], stack=True, fill=30, decimals=0,
         desc="Backends per database across the members. " + APPS_DESC + " postgres: Patroni, postgres_exporter and "
@@ -391,7 +391,7 @@ def cluster():
                       multi=False, include_all=False)
     scope["regex"] = '/scope="([^"]+)"/'
     return dashboard("postgres-cluster", "Postgres cluster (Patroni)",
-                     "The Patroni cluster behind Grafana, NetBox and dark-triage: leader and VIP, health checks, members, "
+                     "The Patroni cluster behind FreeRADIUS: leader and VIP, health checks, members, "
                      "failovers, replication, the apps' load, WAL archive and backups, etcd and the VMs.",
                      b, tags=["databases", "postgres"], variables=[scope], extra_links=[DB_LINK])
 
