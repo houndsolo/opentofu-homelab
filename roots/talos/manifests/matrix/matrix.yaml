@@ -32,6 +32,9 @@ spec:
       labels: { app: continuwuity }
     spec:
       terminationGracePeriodSeconds: 60 # RocksDB flushes on SIGTERM (the Quadlet's TimeoutStopSec)
+      # No CONTINUWUITY_PORT=tcp://... service links: continuwuity reads every CONTINUWUITY_* env var as config and
+      # refuses to start on that one (the Service is named continuwuity).
+      enableServiceLinks: false
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000 # FROM scratch image, no passwd: any uid works if it owns the database
