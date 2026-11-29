@@ -556,7 +556,7 @@ vms = {
     # CephFS /forgejo. Podman Quadlet deployed by services-config (forgejo.tf).
     owner              = "services-vms"
     role               = "forgejo"
-    ha                 = { group = "forgejo" } # Proxmox HA; never on a node with the other forgejo VM
+    ha                 = { group = "forgejo", state = "stopped" } # stopped 2026-11-29: moved to lylat-k8s, deleted after verification
     node               = "fichina"
     vm_id              = 1157
     image              = "debian13"
@@ -593,7 +593,7 @@ vms = {
     # Forgejo hot standby for git01 (the proxy's backup server, cron tasks off). See git01.
     owner              = "services-vms"
     role               = "forgejo"
-    ha                 = { group = "forgejo" } # Proxmox HA; never on a node with the other forgejo VM
+    ha                 = { group = "forgejo", state = "stopped" } # stopped 2026-11-29: moved to lylat-k8s, deleted after verification
     node               = "fortuna"
     vm_id              = 1158
     image              = "debian13"
