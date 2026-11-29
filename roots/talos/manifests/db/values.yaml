@@ -1,0 +1,40 @@
+# Postgres for the lab apps, moved off the Patroni VMs pg01-03 (2026-11-29). One cluster, 3 instances (one per
+# worker), PG 18 like Patroni. Apps in the cluster use pg-rw.db.svc; VMs (Grafana) use pg-lb on a pinned LB IP.
+cluster:
+  name: pg
+  instances: 3
+  image: ghcr.io/cloudnative-pg/postgresql:18.6-standard-trixie # Patroni runs 18.6; "standard" includes contrib (ltree)
+  storageSize: 10Gi # RBD per instance; can grow (ceph-rbd allows expansion), never shrink
+  parameters:
+    max_connections: "200" # NetBox x2 + worker, Nextcloud php-fpm x2, Forgejo, triage x2, Grafana x2
+    shared_buffers: 256MB
+  resources:
+    requests: { cpu: 100m, memory: 512Mi }
+    limits: { memory: 1536Mi }
+  lbIP: 10.101.0.40 # DNS postgres.lylat.space; for the Grafana VMs (sslmode=require, as with Patroni)
+
+# Login roles = today's Patroni app roles (radius is not migrated: RADIUS is being removed). Each password comes from a
+# Secret pg-role-<name> (kubernetes.io/basic-auth) that talos-addons builds from app_db_passwords. grafana's password
+# lives in monitoring-config's state (random_password.grafana_db): managed: false leaves it to the Phase 4 handover.
+roles:
+  - { name: forgejo }
+  - { name: grafana, managed: false }
+  - { name: netbox }
+  - { name: nextcloud }
+  - { name: triage }
+  - { name: triage_grafana }
+
+# Databases, each owned by its app role. Data arrives by pg_dump/pg_restore at each app's cutover.
+databases:
+  - { name: forgejo, owner: forgejo }
+  - { name: grafana, owner: grafana }
+  - { name: netbox, owner: netbox, extensions: [ltree] }
+  - { name: nextcloud, owner: nextcloud }
+  - { name: triage, owner: triage }
+
+backup:
+  bucket: cnpg-backups # RGW user cnpg-backup (Secret cnpg-s3 from talos-addons)
+  retention: 30d
+  schedule: "0 30 1 * * *" # daily 01:30 (CNPG cron has a seconds field), the time pgBackRest ran on Patroni
+  # RGWs on the Ceph public network (same as manifests/rgw-example); a selectorless Service + EndpointSlice.
+  rgw: ["10.27.0.12", "10.27.0.13", "10.27.0.17"]

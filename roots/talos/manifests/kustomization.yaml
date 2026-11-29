@@ -11,3 +11,4 @@ resources:
   - hello/whoami-local.yaml
   - homepage/homepage.yaml
   - drawio/drawio.yaml
+  - valkey/valkey.yaml

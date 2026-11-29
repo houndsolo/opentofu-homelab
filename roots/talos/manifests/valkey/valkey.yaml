@@ -1,0 +1,87 @@
+# Valkey for NetBox (cache + task queue) and Nextcloud (file locking, memcache, PHP sessions), replacing the
+# valkey01-03 Sentinel trio. One pod: Kubernetes restarts it in seconds on any worker (the RBD volume follows),
+# which is the failover Sentinel did, without the Sentinel-aware client config. Data is cache/queue/sessions;
+# AOF on the volume keeps queued jobs and sessions across restarts (same settings as the VMs' valkey.conf).
+# Password: Secret valkey-auth (talos-addons random_password.valkey, a NEW one; copies in the app namespaces).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: valkey
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: valkey
+  namespace: valkey
+spec:
+  replicas: 1
+  serviceName: valkey
+  selector:
+    matchLabels: { app: valkey }
+  template:
+    metadata:
+      labels: { app: valkey }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999 # the image's valkey user
+        runAsGroup: 999
+        fsGroup: 999 # makes the RBD volume writable for it
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: valkey
+          image: docker.io/valkey/valkey:8.1.9-alpine # the VMs run 8.1.1 (Debian package)
+          env:
+            - name: VALKEY_PASSWORD
+              valueFrom: { secretKeyRef: { name: valkey-auth, key: password } }
+          # $(VALKEY_PASSWORD) is expanded by the kubelet: the password never sits in a file or the image.
+          args:
+            - --requirepass
+            - $(VALKEY_PASSWORD)
+            - --appendonly
+            - "yes"
+            - --save
+            - 3600 1 300 100 60 10000
+            - --maxmemory
+            - 1gb
+            - --maxmemory-policy
+            - noeviction # a queue must not lose jobs to eviction (VM setting)
+            - --dir
+            - /data
+          ports:
+            - { name: valkey, containerPort: 6379 }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          readinessProbe:
+            exec: { command: [sh, -c, 'valkey-cli --no-auth-warning -a "$VALKEY_PASSWORD" ping | grep -q PONG'] }
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket: { port: valkey }
+            periodSeconds: 20
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { memory: 1280Mi } # maxmemory 1gb + overhead
+          volumeMounts:
+            - { name: data, mountPath: /data }
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        storageClassName: ceph-rbd
+        resources:
+          requests: { storage: 2Gi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: valkey
+  namespace: valkey
+spec:
+  selector: { app: valkey }
+  ports:
+    - { name: valkey, port: 6379, targetPort: valkey }

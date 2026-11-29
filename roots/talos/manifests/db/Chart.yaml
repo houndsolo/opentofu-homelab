@@ -1,0 +1,7 @@
+# Local chart (helm_release.db in roots/talos-addons): the CloudNativePG cluster and its objects. A chart, not
+# kubernetes_manifest, because every kind here comes from the CNPG / Barman Cloud CRDs (plan-time schema problem).
+apiVersion: v2
+name: lylat-db
+description: CloudNativePG cluster pg (all lab app databases), backups to Ceph RGW
+type: application
+version: 0.1.0

@@ -8,6 +8,13 @@ variables {
   k8s_ceph_key     = "mock"
   k8s_s3           = { access_key = "mock", secret_key = "mock" }
   cloudflare       = { "lylat.space" = { account_id = "mock", api_token = "mock" } }
+  # CNPG + the apps moved off the VMs (2026-11-29)
+  app_db_passwords     = { forgejo = "mock", netbox = "mock", nextcloud = "mock", triage = "mock", triage_grafana = "mock", radius = "mock" }
+  cnpg_s3              = { access_key = "mock", secret_key = "mock" }
+  k8s_cephfs_key       = null
+  netbox_cephfs_key    = "mock"
+  forgejo_cephfs_key   = null
+  nextcloud_cephfs_key = null
 }
 
 run "objects" {
@@ -21,7 +28,7 @@ run "objects" {
       contains(keys(local.objects), "PersistentVolumeClaim/storage-example/data") &&
       contains(keys(local.objects), "Service/hello/whoami-local") &&
       !contains(keys(local.objects), "Service/kube-system/hubble-ui-lb") &&
-      keys(local.namespaces) == ["Namespace/_/drawio", "Namespace/_/hello", "Namespace/_/homepage", "Namespace/_/s3-example", "Namespace/_/storage-example"]
+      keys(local.namespaces) == ["Namespace/_/drawio", "Namespace/_/hello", "Namespace/_/homepage", "Namespace/_/s3-example", "Namespace/_/storage-example", "Namespace/_/valkey"]
     )
     error_message = "Every manifest file becomes kind/namespace/name objects; namespaces are applied first."
   }
@@ -51,8 +58,26 @@ run "objects" {
     error_message = "The example PVC was grown to 2Gi (expansion test); it can never shrink back."
   }
   assert {
-    condition     = length(helm_release.ceph_csi_rbd) == 1 && length(helm_release.ceph_csi_cephfs) == 0 && length(kubernetes_secret_v1.s3_credentials) == 1 && length(helm_release.snapshot_controller) == 1
-    error_message = "RBD and the S3 example follow their secrets; CephFS is off without its key."
+    condition     = length(helm_release.ceph_csi_rbd) == 1 && length(kubernetes_secret_v1.s3_credentials) == 1 && length(helm_release.snapshot_controller) == 1
+    error_message = "RBD and the S3 example follow their secrets."
+  }
+  assert {
+    condition = (
+      length(helm_release.ceph_csi_cephfs) == 1 && local.cephfs_static == toset(["netbox"]) &&
+      yamldecode(helm_release.ceph_csi_cephfs[0].values[1]).storageClass.create == false &&
+      length(helm_release.ceph_csi_cephfs[0].set_sensitive) == 0
+    )
+    error_message = "One app CephFS key installs ceph-csi-cephfs for static volumes only: no StorageClass, no client.k8s-cephfs."
+  }
+  assert {
+    condition = (
+      length(helm_release.cnpg) == 1 && length(helm_release.barman_cloud) == 1 && length(helm_release.db) == 1 &&
+      length(kubernetes_secret_v1.pg_role) == 5 && alltrue([for r in ["forgejo", "netbox", "nextcloud", "triage", "triage_grafana"] : contains(keys(kubernetes_secret_v1.pg_role), r)]) &&
+      !contains(keys(kubernetes_secret_v1.pg_role), "grafana") &&
+      kubernetes_secret_v1.pg_role["triage_grafana"].metadata[0].name == "pg-role-triage-grafana" &&
+      kubernetes_namespace_v1.db[0].metadata[0].labels["pod-security.kubernetes.io/enforce"] == "restricted"
+    )
+    error_message = "With app passwords + the S3 user: CNPG operator, Barman plugin, the db chart, one role Secret per managed role (grafana excluded), restricted namespace."
   }
   assert {
     condition = (
@@ -66,14 +91,21 @@ run "objects" {
 run "no_secrets_no_storage" {
   command = plan
   variables {
-    k8s_ceph_key    = null
-    k8s_s3          = null
-    storage_example = false
-    cloudflare      = null
+    k8s_ceph_key      = null
+    k8s_s3            = null
+    storage_example   = false
+    cloudflare        = null
+    app_db_passwords  = null
+    cnpg_s3           = null
+    netbox_cephfs_key = null
   }
   assert {
     condition     = length(helm_release.ceph_csi_rbd) == 0 && length(helm_release.snapshot_controller) == 0 && length(helm_release.edge) == 0 && length(helm_release.cert_manager) == 0 && !contains(keys(local.objects), "EndpointSlice/s3-example/rgw-1")
     error_message = "Without the Ceph key and S3 user, ceph-csi, snapshots and the S3 example are skipped."
+  }
+  assert {
+    condition     = length(helm_release.ceph_csi_cephfs) == 0 && length(helm_release.cnpg) == 0 && length(helm_release.db) == 0 && length(kubernetes_secret_v1.pg_role) == 0
+    error_message = "Without the CephFS keys and the DB secrets, ceph-csi-cephfs and CNPG are skipped."
   }
 }
 

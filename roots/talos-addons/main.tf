@@ -23,9 +23,13 @@ locals {
 
   # Whether each optional part is on. Only whether a secret is set, never its value, so not sensitive.
   rbd_enabled    = nonsensitive(var.k8s_ceph_key != null)
-  cephfs_enabled = nonsensitive(var.k8s_cephfs_key != null)
-  s3_enabled     = nonsensitive(var.k8s_s3 != null)
-  edge_enabled   = nonsensitive(var.cloudflare != null) # cert-manager + Gateway (HTTPS) need the DNS-01 token
+  cephfs_enabled = nonsensitive(var.k8s_cephfs_key != null) # dynamic RWX volumes (StorageClass cephfs)
+  # Static volumes: existing CephFS paths of the apps moved off the VMs, each with the app's own Ceph client.
+  cephfs_static = nonsensitive(toset([for app, key in { netbox = var.netbox_cephfs_key, forgejo = var.forgejo_cephfs_key, nextcloud = var.nextcloud_cephfs_key } : app if key != null]))
+  cephfs_csi    = local.cephfs_enabled || length(local.cephfs_static) > 0
+  db_enabled    = nonsensitive(var.app_db_passwords != null && var.cnpg_s3 != null) # CNPG cluster pg (manifests/db)
+  s3_enabled    = nonsensitive(var.k8s_s3 != null)
+  edge_enabled  = nonsensitive(var.cloudflare != null) # cert-manager + Gateway (HTTPS) need the DNS-01 token
 
   # Multi-document YAML file -> { "<kind>/<namespace>/<name>" = object }.
   docs = {
@@ -36,6 +40,7 @@ locals {
       "hello/whoami-local.yaml",
       "homepage/homepage.yaml",
       "drawio/drawio.yaml",
+      "valkey/valkey.yaml",
       var.storage_example ? "ceph-csi/example-pvc.yaml" : "",
       local.s3_enabled ? "rgw-example/rgw-example.yaml" : "",
       ]) : f => {
@@ -89,7 +94,7 @@ resource "kubernetes_manifest" "object" {
   for_each = local.objects
   manifest = each.value
 
-  depends_on = [kubernetes_manifest.namespace, helm_release.ceph_csi_rbd, kubernetes_secret_v1.s3_credentials, kubernetes_config_map_v1.homepage_site]
+  depends_on = [kubernetes_manifest.namespace, helm_release.ceph_csi_rbd, kubernetes_secret_v1.s3_credentials, kubernetes_config_map_v1.homepage_site, kubernetes_secret_v1.valkey_auth]
 }
 
 # --- homepage ------------------------------------------------------------------------------------------------
@@ -110,7 +115,7 @@ resource "kubernetes_config_map_v1" "homepage_site" {
 # --- ceph-csi (external Ceph) -------------------------------------------------------------------------------
 # Pod Security: Talos enforces "baseline" by default; the node plugins are privileged (they map RBD devices).
 resource "kubernetes_namespace_v1" "ceph_csi" {
-  for_each = toset(concat(local.rbd_enabled ? ["ceph-csi-rbd"] : [], local.cephfs_enabled ? ["ceph-csi-cephfs"] : []))
+  for_each = toset(concat(local.rbd_enabled ? ["ceph-csi-rbd"] : [], local.cephfs_csi ? ["ceph-csi-cephfs"] : []))
   metadata {
     name = each.key
     labels = {
@@ -136,17 +141,21 @@ resource "helm_release" "ceph_csi_rbd" {
 }
 
 resource "helm_release" "ceph_csi_cephfs" {
-  count      = local.cephfs_enabled ? 1 : 0
+  count      = local.cephfs_csi ? 1 : 0
   name       = "ceph-csi-cephfs"
   namespace  = kubernetes_namespace_v1.ceph_csi["ceph-csi-cephfs"].metadata[0].name
   repository = "https://ceph.github.io/csi-charts"
   chart      = "ceph-csi-cephfs"
   version    = var.versions.ceph_csi
-  values     = [file("${local.manifests}/ceph-csi/values-cephfs.yaml")]
-  set_sensitive = [{
+  # Without client.k8s-cephfs only the static volumes work: no StorageClass and no provisioner secret then.
+  values = [file("${local.manifests}/ceph-csi/values-cephfs.yaml"), yamlencode({
+    storageClass = { create = local.cephfs_enabled }
+    secret       = { create = local.cephfs_enabled }
+  })]
+  set_sensitive = local.cephfs_enabled ? [{
     name  = "secret.userKey"
     value = var.k8s_cephfs_key
-  }]
+  }] : []
 }
 
 # --- Volume snapshots ------------------------------------------------------------------------------------------
@@ -232,4 +241,111 @@ resource "helm_release" "metrics_server" {
   chart      = "metrics-server"
   version    = var.versions.metrics_server
   values     = [file("${local.manifests}/metrics-server/values.yaml")]
+}
+
+# --- Valkey (manifests/valkey) ---------------------------------------------------------------------------------------
+# A NEW password (the VMs' one dies with valkey01-03). One Secret per namespace that talks to Valkey.
+resource "random_password" "valkey" {
+  length  = 40
+  special = false # used in a redis:// URL by some clients
+}
+
+resource "kubernetes_secret_v1" "valkey_auth" {
+  for_each = toset(["valkey"])
+  metadata {
+    name      = "valkey-auth"
+    namespace = each.key
+  }
+  data = {
+    password = random_password.valkey.result
+  }
+
+  depends_on = [kubernetes_manifest.namespace]
+}
+
+# --- CloudNativePG: operator, Barman Cloud plugin, cluster pg (manifests/db) ---------------------------------------
+resource "helm_release" "cnpg" {
+  count            = local.db_enabled ? 1 : 0
+  name             = "cnpg"
+  namespace        = "cnpg-system"
+  create_namespace = true
+  repository       = "https://cloudnative-pg.github.io/charts"
+  chart            = "cloudnative-pg"
+  version          = var.versions.cnpg
+}
+
+# Backups through the CNPG-I plugin (the in-tree barmanObjectStore is deprecated since 1.26, removed in 1.32). Its
+# webhook/TLS uses cert-manager.
+resource "helm_release" "barman_cloud" {
+  count      = local.db_enabled ? 1 : 0
+  name       = "barman-cloud"
+  namespace  = "cnpg-system"
+  repository = "https://cloudnative-pg.github.io/charts"
+  chart      = "plugin-barman-cloud"
+  version    = var.versions.barman_cloud
+
+  depends_on = [helm_release.cnpg, helm_release.cert_manager]
+}
+
+resource "kubernetes_namespace_v1" "db" {
+  count = local.db_enabled ? 1 : 0
+  metadata {
+    name = "db"
+    labels = {
+      "pod-security.kubernetes.io/enforce" = "restricted"
+    }
+  }
+}
+
+locals {
+  db_values = yamldecode(file("${local.manifests}/db/values.yaml"))
+  # Roles whose password CNPG manages from a Secret (all but grafana, see manifests/db/values.yaml).
+  pg_secret_roles = [for r in local.db_values.roles : r.name if try(r.managed, true)]
+  db_chart_sha256 = sha256(join("", [for f in sort(fileset("${local.manifests}/db", "**")) : filesha256("${local.manifests}/db/${f}")]))
+}
+
+check "pg_roles_have_passwords" {
+  assert {
+    condition     = !local.db_enabled || alltrue([for r in local.pg_secret_roles : contains(keys(nonsensitive(var.app_db_passwords)), r)])
+    error_message = "Every role in manifests/db/values.yaml (managed) needs a password in app_db_passwords."
+  }
+}
+
+resource "kubernetes_secret_v1" "pg_role" {
+  for_each = local.db_enabled ? toset(local.pg_secret_roles) : toset([])
+  metadata {
+    name      = "pg-role-${replace(each.key, "_", "-")}"
+    namespace = kubernetes_namespace_v1.db[0].metadata[0].name
+    labels = {
+      "cnpg.io/reload" = "true" # CNPG re-applies the password when the Secret changes
+    }
+  }
+  type = "kubernetes.io/basic-auth"
+  data = {
+    username = each.key
+    password = var.app_db_passwords[each.key]
+  }
+}
+
+resource "kubernetes_secret_v1" "cnpg_s3" {
+  count = local.db_enabled ? 1 : 0
+  metadata {
+    name      = "cnpg-s3"
+    namespace = kubernetes_namespace_v1.db[0].metadata[0].name
+  }
+  data = {
+    ACCESS_KEY_ID     = var.cnpg_s3.access_key
+    ACCESS_SECRET_KEY = var.cnpg_s3.secret_key
+  }
+}
+
+resource "helm_release" "db" {
+  count     = local.db_enabled ? 1 : 0
+  name      = "db"
+  namespace = kubernetes_namespace_v1.db[0].metadata[0].name
+  chart     = "${local.manifests}/db"
+  # chartFiles: see helm_release.edge (local charts only upgrade on a version change otherwise).
+  values = [yamlencode({ chartFiles = local.db_chart_sha256 })]
+
+  depends_on = [helm_release.barman_cloud, kubernetes_secret_v1.pg_role, kubernetes_secret_v1.cnpg_s3]
 }

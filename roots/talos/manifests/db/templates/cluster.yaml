@@ -1,0 +1,46 @@
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: {{ .Values.cluster.name }}
+spec:
+  instances: {{ .Values.cluster.instances }}
+  imageName: {{ .Values.cluster.image }}
+  primaryUpdateStrategy: unsupervised # minor image bumps: replicas first, then a switchover
+  storage:
+    storageClass: ceph-rbd
+    size: {{ .Values.cluster.storageSize }}
+  affinity:
+    enablePodAntiAffinity: true
+    topologyKey: kubernetes.io/hostname
+    podAntiAffinityType: required # never two instances on one worker
+  postgresql:
+    parameters:
+      {{- toYaml .Values.cluster.parameters | nindent 6 }}
+  resources:
+    {{- toYaml .Values.cluster.resources | nindent 4 }}
+  managed:
+    roles:
+      {{- range .Values.roles }}
+      - name: {{ .name }}
+        ensure: present
+        login: true
+        {{- if ne .managed false }}
+        passwordSecret: { name: pg-role-{{ .name | replace "_" "-" }} }
+        {{- end }}
+      {{- end }}
+    services:
+      additional:
+        # Primary on a LAN-reachable LB IP for the VMs (Grafana). In-cluster apps use pg-rw.
+        - selectorType: rw
+          serviceTemplate:
+            metadata:
+              name: pg-lb
+              annotations:
+                lbipam.cilium.io/ips: {{ .Values.cluster.lbIP }}
+            spec:
+              type: LoadBalancer
+  plugins:
+    - name: barman-cloud.cloudnative-pg.io
+      isWALArchiver: true # continuous WAL archiving to RGW: point-in-time restore between the daily base backups
+      parameters:
+        barmanObjectName: rgw

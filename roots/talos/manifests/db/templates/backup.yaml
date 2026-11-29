@@ -1,0 +1,49 @@
+apiVersion: barmancloud.cnpg.io/v1
+kind: ObjectStore
+metadata:
+  name: rgw
+spec:
+  retentionPolicy: {{ .Values.backup.retention }}
+  configuration:
+    destinationPath: s3://{{ .Values.backup.bucket }}/
+    endpointURL: http://rgw.{{ .Release.Namespace }}.svc:7480
+    s3Credentials:
+      accessKeyId: { name: cnpg-s3, key: ACCESS_KEY_ID }
+      secretAccessKey: { name: cnpg-s3, key: ACCESS_SECRET_KEY }
+    wal: { compression: gzip }
+    data: { compression: gzip }
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata:
+  name: {{ .Values.cluster.name }}-daily
+spec:
+  schedule: {{ .Values.backup.schedule | quote }}
+  backupOwnerReference: self
+  cluster: { name: {{ .Values.cluster.name }} }
+  method: plugin
+  pluginConfiguration:
+    name: barman-cloud.cloudnative-pg.io
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: rgw
+spec:
+  ports:
+    - { name: http, port: 7480, targetPort: 7480, protocol: TCP }
+---
+apiVersion: discovery.k8s.io/v1
+kind: EndpointSlice
+metadata:
+  name: rgw-1
+  labels:
+    kubernetes.io/service-name: rgw
+    endpointslice.kubernetes.io/managed-by: talos-addons.lylat.space
+addressType: IPv4
+ports:
+  - { name: http, port: 7480, protocol: TCP }
+endpoints:
+  {{- range .Values.backup.rgw }}
+  - addresses: [{{ . | quote }}]
+  {{- end }}

@@ -1,0 +1,18 @@
+{{- range .Values.databases }}
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: {{ $.Values.cluster.name }}-{{ .name }}
+spec:
+  cluster: { name: {{ $.Values.cluster.name }} }
+  name: {{ .name }}
+  owner: {{ .owner }}
+  databaseReclaimPolicy: retain # deleting this object never drops the database
+  {{- with .extensions }}
+  extensions:
+    {{- range . }}
+    - { name: {{ . }}, ensure: present }
+    {{- end }}
+  {{- end }}
+{{- end }}
