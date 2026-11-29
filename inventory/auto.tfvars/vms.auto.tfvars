@@ -371,7 +371,7 @@ vms = {
     # Data in Postgres (Patroni, database "nextcloud"), files/config/apps on CephFS /nextcloud.
     owner              = "services-vms"
     role               = "nextcloud"
-    ha                 = { group = "nextcloud" } # Proxmox HA; never on a node with another nextcloud VM
+    ha                 = { group = "nextcloud", state = "stopped" } # stopped 2026-11-29: moved to lylat-k8s, deleted after verification
     node               = "titania"
     vm_id              = 1152
     image              = "debian13"
@@ -410,7 +410,7 @@ vms = {
     # Data in Postgres (Patroni, database "nextcloud"), files/config/apps on CephFS /nextcloud.
     owner              = "services-vms"
     role               = "nextcloud"
-    ha                 = { group = "nextcloud" } # Proxmox HA; never on a node with another nextcloud VM
+    ha                 = { group = "nextcloud", state = "stopped" } # stopped 2026-11-29: moved to lylat-k8s, deleted after verification
     node               = "fichina"
     vm_id              = 1153
     image              = "debian13"
@@ -449,7 +449,7 @@ vms = {
     # Data in Postgres (Patroni, database "nextcloud"), files/config/apps on CephFS /nextcloud.
     owner              = "services-vms"
     role               = "nextcloud"
-    ha                 = { group = "nextcloud" } # Proxmox HA; never on a node with another nextcloud VM
+    ha                 = { group = "nextcloud", state = "stopped" } # stopped 2026-11-29: moved to lylat-k8s, deleted after verification
     node               = "macbeth"
     vm_id              = 1154
     image              = "debian13"
