@@ -889,7 +889,7 @@ vms = {
     # dies. Deployed by services-config (valkey.tf). No VIP: NetBox asks the Sentinels for the primary.
     owner              = "services-vms"
     role               = "valkey"
-    ha                 = { group = "valkey" } # Proxmox HA; never on a node with another valkey VM
+    ha                 = { group = "valkey", state = "stopped" } # stopped 2026-11-29: moved to lylat-k8s, deleted after verification
     node               = "fichina"
     vm_id              = 1147
     image              = "debian13"
@@ -928,7 +928,7 @@ vms = {
     # dies. Deployed by services-config (valkey.tf). No VIP: NetBox asks the Sentinels for the primary.
     owner              = "services-vms"
     role               = "valkey"
-    ha                 = { group = "valkey" } # Proxmox HA; never on a node with another valkey VM
+    ha                 = { group = "valkey", state = "stopped" } # stopped 2026-11-29: moved to lylat-k8s, deleted after verification
     node               = "titania"
     vm_id              = 1148
     image              = "debian13"
@@ -967,7 +967,7 @@ vms = {
     # dies. Deployed by services-config (valkey.tf). No VIP: NetBox asks the Sentinels for the primary.
     owner              = "services-vms"
     role               = "valkey"
-    ha                 = { group = "valkey" } # Proxmox HA; never on a node with another valkey VM
+    ha                 = { group = "valkey", state = "stopped" } # stopped 2026-11-29: moved to lylat-k8s, deleted after verification
     node               = "fortuna"
     vm_id              = 1149
     image              = "debian13"
