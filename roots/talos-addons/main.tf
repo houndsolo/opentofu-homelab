@@ -203,6 +203,10 @@ resource "kubernetes_secret_v1" "cloudflare" {
   depends_on = [helm_release.cert_manager]
 }
 
+locals {
+  edge_chart_sha256 = sha256(join("", [for f in sort(fileset("${local.manifests}/edge", "**")) : filesha256("${local.manifests}/edge/${f}")]))
+}
+
 # Issuers, wildcard certificate, Gateway (10.101.0.20) and one HTTPRoute per site. A local chart: its objects
 # are cert-manager / Gateway API CRDs, which kubernetes_manifest would need at plan time.
 resource "helm_release" "edge" {
@@ -211,7 +215,10 @@ resource "helm_release" "edge" {
   namespace        = "gateway"
   create_namespace = true
   chart            = "${local.manifests}/edge"
-  values           = [yamlencode({ issuer = var.acme_issuer })]
+  # chartFiles: a hash of every file in the local chart. The helm provider only notices a local chart change when
+  # its version changes, so an edit to edge/values.yaml (a new site in routes) or a template would plan nothing.
+  # The chart ignores this value; changing it makes the release upgrade.
+  values = [yamlencode({ issuer = var.acme_issuer, chartFiles = local.edge_chart_sha256 })]
 
   depends_on = [helm_release.cert_manager, kubernetes_secret_v1.cloudflare, kubernetes_manifest.object]
 }
