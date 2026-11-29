@@ -11,16 +11,6 @@ variable "leaf" {
   })
 }
 
-variable "radius" {
-  description = "RADIUS login for this leaf: servers + this leaf's shared secret (from roots/radius). null = not managed."
-  type = object({
-    servers = list(string)
-    secret  = string
-  })
-  sensitive = true
-  default   = null
-}
-
 variable "router_advert_routes" {
   description = "IPv6 routes (RFC 4191 route information) announced in the router advertisements of segments with router_advert = true: hosts reach them via the anycast gateway. The fabric's ULA space by default."
   type        = list(string)
