@@ -2,9 +2,10 @@
 
 Software on the VMs from [services-vms](../services-vms/README.md): BIND 9 + keepalived on
 dns01/02, the `lylat.space` and `10.in-addr.arpa` records, the Kea DHCP HA pair (dhcp01/02, VyOS),
-NetBox (two nodes) with its Valkey/Sentinel trio, the nginx reverse proxy pair, the dark-triage
-helpdesk, and node_exporter, role exporters and Alloy on all of them. DNS and DHCP are documented
-here; NetBox, Valkey, the proxy and dark-triage in the header comment of their `.tf` file.
+the nginx reverse proxy pair, FreeRADIUS, OpenBao, Hermes, the arr stack, and node_exporter, role
+exporters and Alloy on all of them. DNS and DHCP are documented here; the others in the header
+comment of their `.tf` file. NetBox, dark-triage, Valkey, Nextcloud, Forgejo and Matrix moved to
+lylat-k8s on 2026-11-29 (`roots/talos/manifests`, `roots/talos-addons`); their code and VMs are gone.
 State and plans are encrypted (`state_passphrase`).
 
 | File | What |
@@ -14,22 +15,18 @@ State and plans are encrypted (`state_passphrase`).
 | `dns-keepalived.tf` | keepalived on the DNS pair ([The DNS VIP](#the-dns-vip)) |
 | `dns-node-exporter.tf`, `dns-bind-exporter.tf` | node_exporter (:9100) and bind_exporter (:9119) on the DNS VMs |
 | `dhcp.tf` | the DHCP HA pair, [modules/services/dhcp](../../modules/README.md#servicesdhcp) per VM (VyOS API) |
-| `netbox.tf`, `valkey.tf`, `proxy.tf`, `ticketing.tf`, `nextcloud.tf`, `forgejo.tf`, `radius.tf`, `arr.tf` (git-ignored: local to the main checkout, not in the repo), `openbao.tf` | the services (table below; the newer ones are documented in their file headers) |
-| `*-monitoring.tf` (netbox, nextcloud, radius, forgejo, arr, openbao, valkey, proxy, ticketing) | node_exporter, the role's exporters and Alloy, one deployment per VM separate from the service deploy |
+| `proxy.tf`, `radius.tf`, `arr.tf` (git-ignored: local to the main checkout, not in the repo), `openbao.tf`, `hermes.tf`, `drawio.tf` | the services (table below; the newer ones are documented in their file headers) |
+| `*-monitoring.tf` (radius, arr, openbao, proxy, hermes, drawio) | node_exporter, the role's exporters and Alloy, one deployment per VM separate from the service deploy |
 | `alloy.tf` | the Alloy install every Linux service VM gets ([Logs to Loki](#logs-to-loki)) |
 | `telemetry.tf` | each VM's lylat-telemetry address (`scrape_ip`), where every exporter and Alloy listens |
-| `templates/` | `named.conf`, seed zones, TSIG key, Quadlet units, keepalived/nginx/Valkey configs, the few helper scripts the deploys call |
+| `templates/` | `named.conf`, seed zones, TSIG key, Quadlet units, keepalived/nginx configs, the few helper scripts the deploys call |
 | `tests/dns.tftest.hcl` | `tofu test` with mocked providers: records, DHCP commands (fixture `tests/fixtures/dhcp-pools.set`), VRRP, Alloy, exporters |
 
 | Service | VMs | Address | Notes |
 | --- | --- | --- | --- |
-| NetBox | netbox01/02 | `netbox-vip` 10.52.12.106 (lylat-app) | netbox + netbox-worker Quadlets, DB on Patroni, cache/queue in Valkey via Sentinel, media on CephFS `/netbox`; canary-first |
-| Valkey + Sentinel | valkey01-03 | none: clients ask the Sentinels (:26379) | Debian packages; Sentinels own the topology after the first deploy; nftables limits 6379/26379 |
 | nginx proxy | proxy01/02 | `proxy-vip` 10.2.11.107 (VLAN 2) | TLS with the [certs](../certs/README.md) wildcard, forwards to each service's `<name>-vip`; every published name is a generated CNAME to `proxy-vip` |
-| dark-triage | triage01/02 | `dark-triage-vip` 10.52.13.105 (lylat-app) | built from a pinned commit, DB on Patroni; canary-first |
-| Forgejo | git01/02 | none: the proxy forwards https://git.lylat.space/ and TCP :2222 (git over SSH) to git01, git02 is the nginx backup (`active_passive`) | active/passive (Forgejo has no global lock): DB on Patroni, sessions/cache/queues in Valkey via Sentinel, repositories and data on CephFS `/forgejo`, issue indexer `db`, code search off; git02 runs with every cron task off; canary (git01) first |
 
-Container images and versions (BIND by digest, exporters, Alloy, nginx, NetBox) come from
+Container images and versions (BIND by digest, exporters, Alloy, nginx) come from
 [`software-versions.auto.tfvars`](../../inventory/auto.tfvars/software-versions.auto.tfvars) (`containers`),
 shared with monitoring-config. A bump redeploys every VM running that container: apply pairs with
 `-parallelism=1`.
@@ -43,14 +40,14 @@ shared with monitoring-config. A bump redeploys every VM running that container:
   (`10.20.53.1/.2`, `10.20.11.x`), TCP 53 to the primary's service address `10.8.53.1` (record
   updates over TCP), TCP 443 to `10.20.67.1/.2` (VyOS API).
 - **Between the DNS VMs:** TCP/UDP 53 (notify, zone transfers).
-- Linked secrets: `vyos`, `app-db` (the apps' Postgres passwords), `netbox`, `forgejo`, `nextcloud`,
-  `arr` (CephFS keys), `state`; see [Secrets](../../inventory/README.md#secrets).
+- Linked secrets: `vyos`, `app-db` (the apps' Postgres passwords; this root reads `radius`), `arr`
+  (CephFS key), `state`; see [Secrets](../../inventory/README.md#secrets).
 
 ## Inputs
 
 | Variable | Default | What |
 | --- | --- | --- |
-| `ssh_private_key_path` | `~/.ssh/id_rsa` | key for every SSH deploy (DNS, NetBox, Valkey, proxy, ticketing) |
+| `ssh_private_key_path` | `~/.ssh/id_rsa` | key for every SSH deploy (DNS, proxy, RADIUS, OpenBao, ...) |
 | `containers` | `software-versions.auto.tfvars` | images and versions (see above) |
 | `vyos_api_key` | `null` → `VYOS_API_KEY` | DHCP VMs' API key |
 | `dns_primary` | `dns01` | the writable primary; the others are secondaries |
@@ -62,11 +59,9 @@ shared with monitoring-config. A bump redeploys every VM running that container:
 | `dhcp_prometheus_exporters` | `{ vrf = "mgmt" }` | VyOS node-exporter (:9100) and frr-exporter (:9342) on the DHCP VMs' mgmt address |
 | `dhcp_syslog` | `{ hosts = ["10.20.11.34", "10.20.11.35", "10.20.11.36"], vrf = "mgmt" }` | VyOS remote syslog (TCP 514, RFC 5424) to loki01-03's own mgmt addresses (no VIP on mgmt); also `port`, `protocol`, `facility`, `level` |
 | `alloy` | `{}`: port 12345, `loki_url = "http://10.55.18.101:3100"`, `max_age = "12h"` | [Logs to Loki](#logs-to-loki); `null` skips |
-| `netbox_monitoring`, `valkey_monitoring`, `proxy_monitoring`, `ticketing_monitoring` | `{}` | node_exporter + role exporters + Alloy on those VMs; `null` skips |
-| `netbox`, `valkey`, `proxy`, `ticketing` | see the `.tf` file | the services; `null` = don't deploy |
-| `netbox_cephfs_key` | from `netbox.secret.auto.tfvars` | `null` keeps NetBox media local per VM |
-| `forgejo`, `forgejo_cephfs_key` | see `forgejo.tf`; key from `forgejo.secret.auto.tfvars` | Forgejo; no key = not deployed (admin password: `tofu output -raw forgejo_admin_password`) |
-| `app_db_passwords` | from `app-db.secret.auto.tfvars` | app DB passwords on Patroni, shared with monitoring-config |
+| `<role>_monitoring` (`proxy_monitoring`, `radius_monitoring`, ...) | `{}` | node_exporter + role exporters + Alloy on those VMs; `null` skips |
+| `proxy`, `radius`, `openbao`, ... | see the `.tf` file | the services; `null` = don't deploy |
+| `app_db_passwords` | from `app-db.secret.auto.tfvars` | app DB passwords on Patroni (radius.tf reads `radius`), shared with monitoring-config |
 | `telemetry_vlan_id` | `1501` | lylat-telemetry VLAN |
 | `dns_hosts`, `dns_records` | from `dns-records.auto.tfvars` | your records |
 
@@ -98,23 +93,17 @@ unit whose unit file changed, reload it (`ExecReload`) when only its config chan
 that need more than the container itself. The unit files are literal `templates/<service>.container.tftpl`.
 
 Health: units whose image has a tool for it carry `HealthCmd=` + `Notify=healthy` (node_exporter,
-bind_exporter, BIND, nginx, NetBox, the Nextcloud app and web containers), so `systemctl restart` returns
-only once the container is healthy. Checks that need a database, Valkey, another container or a peer
-(dark-triage `/api/health`, `bind_up 1`, `nginx_up 1`, `redis_up 1`, Alloy `/-/ready`, Nextcloud
-`status.php` and sessions, the RADIUS probes, Valkey replication) are `verify` commands in the deploy.
+bind_exporter, BIND, nginx), so `systemctl restart` returns
+only once the container is healthy. Checks that need a database, another container or a peer
+(`bind_up 1`, `nginx_up 1`, Alloy `/-/ready`, the RADIUS probes) are `verify` commands in the deploy.
 Each deployment's unit-file list is kept in `/var/lib/tofu-deploy/<name>.units` (a unit dropped from the
 list is stopped and its file removed on the next deploy).
 
 | Deployment (`name`) | Special steps |
 | --- | --- |
 | `bind9` | named.conf/key checked (`named-checkconf`), seed zones checked and installed once on the primary only; a config change runs `ExecReload` = `/usr/local/sbin/bind9-reload` (SIGHUP, fails unless named logs `reloading configuration succeeded`) |
-| `dns-keepalived`, keepalived in `ticketing`/`netbox`/`proxy` | `keepalived -t` on the staged config; a change reloads keepalived (keeps the VRRP state), so a keepalived-only change never restarts the app |
-| `ticketing` | builds the pinned commit once (`localhost/dark-triage:<commit>`) |
-| `netbox`, `nextcloud` | CephFS mount up and the data directories made (`post_install`) before the containers restart |
-| `nextcloud` | the shared `lylat.config.php` is published atomically to CephFS; first install on the canary; the session check retries (HAProxy's first health checks) |
+| `dns-keepalived`, keepalived in `proxy` | `keepalived -t` on the staged config; a change reloads keepalived (keeps the VRRP state), so a keepalived-only change never restarts the app |
 | `proxy` | certificate present, `nginx -t` on the staged config; before an nginx restart the VIP holder hands the VIP to a healthy peer (`pre_install`, `templates/proxy-vip-handoff.sh.tftpl`); afterwards `/healthz` serves this config's id and every name answers over TLS |
-| `valkey` | the managed settings go to `/etc/valkey/tofu/`; `templates/valkey-apply.sh.tftpl` writes the live configs for the primary the Sentinels report (Sentinel owns them after the first start) and restarts only what changed |
-| `forgejo` | CephFS mount up (`post_install`); `/api/healthz` (database, Valkey, storage) and the SSH banner checked from the host; the admin user created on the primary (canary) when none exists |
 | `radius` | `freeradius -C` on the staged config; schema on the canary; Status-Server and a rejected-and-logged probe afterwards (`templates/radius-db.sh.tftpl`, unpacked with a pgpass for the deploy only) |
 
 ## How BIND is deployed
@@ -154,9 +143,9 @@ Redeploys on a change of any rendered file or the image, the VM's management add
 
 | Name | Points to | Example |
 | --- | --- | --- |
-| `<vm>`, every service and workload VM | the NIC with the default gateway (the zone segment for most); no such NIC: the management address | `netbox01` → `10.52.12.45`, `dhcp01` → `10.20.67.1` |
-| `<vm>.mgmt` | `management_address` | `netbox01.mgmt` → `10.20.11.45` |
-| `<vip>`, every entry in [`vips.auto.tfvars`](../../inventory/auto.tfvars/vips.auto.tfvars) | the VIP | `netbox-vip` → `10.52.12.106`, `postgres-vip` → `10.56.14.104` |
+| `<vm>`, every service and workload VM | the NIC with the default gateway (the zone segment for most); no such NIC: the management address | `rad01` → `10.52.20.55`, `dhcp01` → `10.20.67.1` |
+| `<vm>.mgmt` | `management_address` | `rad01.mgmt` → `10.20.11.55` |
+| `<vip>`, every entry in [`vips.auto.tfvars`](../../inventory/auto.tfvars/vips.auto.tfvars) | the VIP | `grafana-vip` → `10.52.11.100`, `postgres-vip` → `10.56.14.104` |
 | each Proxmox host and `<host>.mgmt` | `cidrhost(nodes.management_prefix, ID)` | `venom` → `10.20.7.17` |
 | `leaf-<ID>`(`.mgmt`), physical leaves and every Proxmox host | `cidrhost(fabric.settings.management_prefix, ID)` | `leaf-20` → `10.20.10.20` |
 | `spine-<ID>`(`.mgmt`) | the spine's `management_ip` | `spine-1` → `10.20.0.5` |
@@ -164,10 +153,10 @@ Redeploys on a change of any rendered file or the image, the VM's management add
 | `dns01`, `dns02`, SOA, apex NS | service address | from the seed zone, not the provider (`dns01.mgmt` is generated) |
 
 - Every management address has a name under `mgmt.lylat.space`, so `search mgmt.lylat.space` on an
-  admin box makes `ssh netbox01` reach the management network. Fabric VMs have no `<vm>` name (they
+  admin box makes `ssh rad01` reach the management network. Fabric VMs have no `<vm>` name (they
   are `leaf-<ID>`).
 - PTRs (`dns_ptr_record.reverse` in `10.in-addr.arpa`) for every `10.x` address in an A record;
-  several names on one address: the shortest wins (`venom.lylat.space`, `netbox01.mgmt.lylat.space`).
+  several names on one address: the shortest wins (`venom.lylat.space`, `rad01.mgmt.lylat.space`).
   A `PTR` you write yourself lands in `lylat.space`, not the reverse zone.
 - Checks fail the plan when a proxy name clashes with a generated name (`proxy_names_unique`) or a
   service VIP in this root differs from `vips.auto.tfvars` (`vips_match_services_config`).
@@ -270,7 +259,7 @@ set service dhcp-server shared-network-name l2vni9008 subnet 10.8.0.0/16 subnet-
 
 ## Logs to Loki
 
-- **Linux service VMs** (DNS, NetBox, proxy, Valkey, ticketing): Grafana Alloy ships the journal
+- **Linux service VMs** (DNS, proxy, RADIUS, OpenBao, ...): Grafana Alloy ships the journal
   (every Quadlet container included) to Loki with labels `source="journal"`, `host`, `unit`,
   `container`, `app` (syslog identifier: `bind9`, `nginx`, `Keepalived_vrrp`, ...) and `level`, like
   monitoring-config's VMs. [`alloy.tf`](alloy.tf) renders `templates/alloy.*.tftpl`; the DNS VMs get

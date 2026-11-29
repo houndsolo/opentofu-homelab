@@ -1,4 +1,4 @@
-# Monitoring for the reverse proxy pair (proxy.tf), the same way as the Valkey VMs: node_exporter
+# Monitoring for the reverse proxy pair (proxy.tf), the same way as the other service VMs: node_exporter
 # (dns-node-exporter.tf's Quadlet) and nginx-prometheus-exporter (reads nginx's stub_status on
 # http://127.0.0.1/nginx_status, which only answers localhost), both on the telemetry address where
 # monitoring-config scrapes them (jobs node and nginx; keep the ports in step with

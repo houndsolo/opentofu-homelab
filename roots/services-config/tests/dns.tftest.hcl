@@ -71,9 +71,9 @@ run "inventory_records" {
   command = plan
   assert {
     condition = (
-      dns_a_record_set.records["netbox01|A"].addresses == toset(["10.52.12.45"]) &&
-      dns_a_record_set.records["netbox01.mgmt|A"].addresses == toset(["10.20.11.45"]) &&
-      dns_a_record_set.records["netbox-vip|A"].addresses == toset(["10.52.12.106"]) &&
+      dns_a_record_set.records["rad01|A"].addresses == toset(["10.52.20.55"]) &&
+      dns_a_record_set.records["rad01.mgmt|A"].addresses == toset(["10.20.11.55"]) &&
+      dns_a_record_set.records["grafana-vip|A"].addresses == toset(["10.52.11.100"]) &&
       dns_a_record_set.records["fichina.mgmt|A"].addresses == toset(["10.20.7.11"]) &&
       dns_a_record_set.records["leaf-11.mgmt|A"].addresses == toset(["10.20.10.11"])
     )
@@ -89,9 +89,9 @@ run "inventory_records" {
   }
   assert {
     condition = (
-      dns_ptr_record.reverse["10.20.11.45"].ptr == "netbox01.mgmt.lylat.space." &&
-      dns_ptr_record.reverse["10.52.12.45"].ptr == "netbox01.lylat.space." &&
-      dns_ptr_record.reverse["10.52.12.106"].ptr == "netbox-vip.lylat.space." &&
+      dns_ptr_record.reverse["10.20.11.55"].ptr == "rad01.mgmt.lylat.space." &&
+      dns_ptr_record.reverse["10.52.20.55"].ptr == "rad01.lylat.space." &&
+      dns_ptr_record.reverse["10.52.11.100"].ptr == "grafana-vip.lylat.space." &&
       dns_ptr_record.reverse["10.20.7.11"].ptr == "fichina.lylat.space."
     )
     error_message = "PTRs: management addresses -> <vm>.mgmt (hosts keep the short name), service NICs -> <vm>, VIPs -> <vip>."
@@ -100,13 +100,13 @@ run "inventory_records" {
 
 run "reject_generated_override" {
   command = plan
-  variables { dns_hosts = { netbox01 = { A = "10.20.11.45" } } }
+  variables { dns_hosts = { rad01 = { A = "10.20.11.55" } } }
   expect_failures = [check.dns_hosts_not_generated]
 }
 
 run "reject_vip_drift" {
   command = plan
-  variables { netbox = { vip = "10.2.11.107/16" } }
+  variables { proxy = { vip = "10.2.11.108/16" } }
   expect_failures = [check.vips_match_services_config]
 }
 
@@ -114,8 +114,8 @@ run "reject_shared_vrid_between_roles" {
   command = plan
   variables {
     vips = {
-      a = { address = "10.2.11.200/16", vrid = 200, role = "netbox" }
-      b = { address = "10.2.11.201/16", vrid = 200, role = "ticketing" }
+      a = { address = "10.2.11.200/16", vrid = 200, role = "proxy" }
+      b = { address = "10.2.11.201/16", vrid = 200, role = "dns" }
     }
   }
   expect_failures = [var.vips]
@@ -257,7 +257,7 @@ run "alloy_journal_to_loki" {
   assert {
     condition = (
       length(terraform_data.dns_alloy) == 2 &&
-      sort(keys(local.alloy_parts)) == sort(["arr01", "bao01", "bao02", "bao03", "dns01", "dns02", "drawio01", "git01", "git02", "hermes01", "matrix01", "nc01", "nc02", "nc03", "netbox01", "netbox02", "proxy01", "proxy02", "rad01", "rad02", "triage01", "triage02", "valkey01", "valkey02", "valkey03"]) &&
+      sort(keys(local.alloy_parts)) == sort(["arr01", "bao01", "bao02", "bao03", "dns01", "dns02", "drawio01", "hermes01", "proxy01", "proxy02", "rad01", "rad02"]) &&
       # Every Alloy VM pushes to Loki's telemetry VIP from its lylat-telemetry NIC (VLAN 1501, since 2026-11-14).
       local.alloy_parts.dns01.files[1].path == "/etc/alloy/config.alloy" &&
       local.alloy_parts.dns01.files[1].content == templatefile("${path.module}/templates/alloy.config.alloy.tftpl", {
@@ -266,17 +266,14 @@ run "alloy_journal_to_loki" {
       local.alloy_parts.proxy02.files[1].content == templatefile("${path.module}/templates/alloy.config.alloy.tftpl", {
         host = "proxy02", max_age = "12h", loki_urls = ["http://10.55.18.101:3100"]
       }) &&
-      local.alloy_parts.netbox01.files[1].content == templatefile("${path.module}/templates/alloy.config.alloy.tftpl", {
-        host = "netbox01", max_age = "12h", loki_urls = ["http://10.55.18.101:3100"]
-      }) &&
-      local.alloy_parts.triage02.files[1].content == templatefile("${path.module}/templates/alloy.config.alloy.tftpl", {
-        host = "triage02", max_age = "12h", loki_urls = ["http://10.55.18.101:3100"]
+      local.alloy_parts.rad02.files[1].content == templatefile("${path.module}/templates/alloy.config.alloy.tftpl", {
+        host = "rad02", max_age = "12h", loki_urls = ["http://10.55.18.101:3100"]
       }) &&
       # The HTTP listener (scraped by monitoring-config's alloy job) on the telemetry address.
       local.alloy_parts.dns01.files[0].content == templatefile("${path.module}/templates/alloy.container.tftpl", {
         image = local.container_images.alloy, listen = "10.55.53.51:12345"
       }) &&
-      strcontains(local.alloy_parts.valkey03.verify[0], "http://10.55.15.49:12345/-/ready") &&
+      strcontains(local.alloy_parts.rad02.verify[0], "http://10.55.20.56:12345/-/ready") &&
       # The staged config is validated before anything is installed; a config change reloads Alloy.
       strcontains(nonsensitive(module.dns_alloy["dns01"].script), "validate /etc/alloy/config.alloy\n") &&
       strcontains(nonsensitive(module.dns_alloy["dns01"].script), "put '/etc/alloy/config.alloy' '0644' '0:0' reload alloy\n")
@@ -295,8 +292,8 @@ run "alloy_journal_to_loki" {
     # Level fixes (DT-011), in step with monitoring-config's journal stage: dark-triage's Werkzeug access lines by
     # HTTP status, its own "INFO/WARNING ..." lines, and BIND's "<category>: <severity>:" prefix.
     condition = (
-      strcontains(templatefile("${path.module}/templates/alloy.config.alloy.tftpl", { host = "triage01", max_age = "12h", loki_urls = ["http://a:1"] }), "selector = \"{source=\\\"journal\\\", unit=\\\"dark-triage.service\\\"} |~ \\\"HTTP/[0-9.]+\\\\\\\" [1-5][0-9][0-9] \\\"\"") &&
-      strcontains(templatefile("${path.module}/templates/alloy.config.alloy.tftpl", { host = "triage01", max_age = "12h", loki_urls = ["http://a:1"] }), "expression = `^(?P<line_level>DEBUG|INFO|WARNING|ERROR|CRITICAL) `") &&
+      strcontains(templatefile("${path.module}/templates/alloy.config.alloy.tftpl", { host = "dns01", max_age = "12h", loki_urls = ["http://a:1"] }), "selector = \"{source=\\\"journal\\\", unit=\\\"dark-triage.service\\\"} |~ \\\"HTTP/[0-9.]+\\\\\\\" [1-5][0-9][0-9] \\\"\"") &&
+      strcontains(templatefile("${path.module}/templates/alloy.config.alloy.tftpl", { host = "dns01", max_age = "12h", loki_urls = ["http://a:1"] }), "expression = `^(?P<line_level>DEBUG|INFO|WARNING|ERROR|CRITICAL) `") &&
       strcontains(templatefile("${path.module}/templates/alloy.config.alloy.tftpl", { host = "dns01", max_age = "12h", loki_urls = ["http://a:1"] }), "selector = \"{source=\\\"journal\\\", container=\\\"bind9\\\"} |~ \\\"^[a-z0-9-]+: (critical|error|warning|notice|info|debug)( [0-9]+)?: \\\"\"")
     )
     error_message = "The journal stage sets dark-triage's level from the HTTP status / its level word and BIND's from its severity prefix."
@@ -356,7 +353,7 @@ run "dns_node_exporter" {
       strcontains(local.dns_node_exporter_parts.dns02.files[0].content, "\nHealthCmd=wget -q -O /dev/null http://10.55.53.52:9100/\n") &&
       strcontains(local.dns_node_exporter_parts.dns02.files[0].content, "\nNotify=healthy\n") &&
       # Every service VM's monitoring deployment gets the same exporter on :9100.
-      strcontains(local.node_exporter_parts.valkey01.files[0].content, "--web.listen-address=10.55.15.47:9100 ") &&
+      strcontains(local.node_exporter_parts.rad01.files[0].content, "--web.listen-address=10.55.20.55:9100 ") &&
       # The collectors of monitoring-config's VMs, and the D-Bus socket the systemd one needs.
       strcontains(templatefile("${path.module}/templates/node-exporter.container.tftpl", { image = "i", listen = "10.55.53.51:9100" }), "\nExec=--path.rootfs=/host --web.listen-address=10.55.53.51:9100 --collector.netdev.address-info --collector.processes --collector.tcpstat --collector.interrupts --collector.systemd --collector.systemd.unit-include=.+[.](service|socket|timer)\n") &&
       strcontains(templatefile("${path.module}/templates/node-exporter.container.tftpl", { image = "i", listen = "10.55.53.51:9100" }), "\nVolume=/run/dbus/system_bus_socket:/var/run/dbus/system_bus_socket:ro\n")

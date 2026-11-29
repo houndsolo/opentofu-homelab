@@ -1,4 +1,4 @@
-# Host monitoring for the Hermes VMs (hermes.tf), like the Matrix VMs: node_exporter (dns-node-exporter.tf's
+# Host monitoring for the Hermes VMs (hermes.tf), like the other service VMs: node_exporter (dns-node-exporter.tf's
 # Quadlet) on the telemetry address :9100, where monitoring-config's node job scrapes it, and Grafana Alloy
 # (alloy.tf: the journal, the gateway's and the egress guard's lines included, to Loki's telemetry VIP). Hermes
 # serves no HTTP, so there is no blackbox probe. Separate from terraform_data.hermes, so changing it never

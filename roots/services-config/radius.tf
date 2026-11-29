@@ -30,6 +30,13 @@ variable "radius" {
   default = {}
 }
 
+variable "app_db_passwords" {
+  description = "Postgres passwords of app databases on the Patroni cluster (git-ignored app-db.secret.auto.tfvars, shared with monitoring-config); this root reads \"radius\"."
+  sensitive   = true
+  type        = map(string)
+  default     = {}
+}
+
 locals {
   radius_vms   = { for name, vm in var.vms : name => vm if vm.owner == "services-vms" && vm.role == "radius" }
   radius_names = sort(keys(local.radius_vms))

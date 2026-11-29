@@ -1,5 +1,5 @@
 # lylat-telemetry (VLAN telemetry_vlan_id, VNI 5501, flat 10.55.0.0/16; zone design in the Obsidian vault): every
-# service VM's scrape and log-push NIC. The exporters here (node_exporter, bind/nginx/valkey exporters, Alloy) listen
+# service VM's scrape and log-push NIC. The exporters here (node_exporter, bind/nginx exporters, Alloy) listen
 # on scrape_ip: the VM's telemetry address, or its mgmt address while it has no telemetry NIC. monitoring-config
 # scrapes the same address (its local.telemetry_address, same rule): change both together.
 variable "telemetry_vlan_id" {

@@ -2,10 +2,10 @@
 # network; config in /etc/nginx-proxy) on every role "proxy" VM terminates
 # TLS for https://<name>.lylat.space with the Let's Encrypt wildcard *.lylat.space that roots/certs
 # installs in var.proxy.cert_dir, and forwards over plain HTTP either to the service's own VIP (its address
-# from vips.auto.tfvars, e.g. grafana-vip) or, for active/active apps without a VIP (Nextcloud), to every
+# from vips.auto.tfvars, e.g. grafana-vip) or, for apps without a VIP (OpenBao, the arr stack), to every
 # VM of a role (an nginx upstream over their service addresses; nginx skips a node that stops answering).
-# Plain TCP services (var.proxy.tcp, nginx stream: git over SSH to the Forgejo VMs) are forwarded the same way.
-# Active/passive apps (active_passive = true: Forgejo) get the role's first VM by name as the only active
+# Plain TCP services (var.proxy.tcp, nginx stream; none since git-ssh moved to lylat-k8s) are forwarded the same
+# way. Active/passive apps (active_passive = true) get the role's first VM by name as the only active
 # server and the others as nginx "backup" servers, used only while the first one is down.
 # DNS: every host name and alias is generated as a CNAME to proxy-vip.lylat.space (dns-records.tf).
 #
@@ -90,7 +90,7 @@ variable "proxy" {
     }), {})
     # keepalived VIP on VLAN 2 (proxy-vip.lylat.space). null = no keepalived.
     vip       = optional(string, "10.2.11.107/16")
-    router_id = optional(number, 107) # = the VIP's last octet, like Grafana 100 ... NetBox 106
+    router_id = optional(number, 107) # = the VIP's last octet, like Grafana 100
     ha_l2vni  = optional(string, "ha_proxy")
   })
   default = {}
@@ -221,11 +221,6 @@ locals {
       backend = local.proxy_hosts[name].backend
     }]
   })
-
-  # NetBox's CSRF_TRUSTED_ORIGINS (netbox.tf): the proxied names that forward to NetBox's VIP.
-  netbox_proxy_origins = var.netbox == null ? [] : sort(flatten([
-    for h in values(local.proxy_hosts) : [for n in h.names : "https://${n}"] if h.vip != null && try(var.vips[h.vip].address, null) == var.netbox.vip
-  ]))
 
   proxy_conf_dir = "/etc/nginx-proxy" # mounted read-only into the container at the same path
 

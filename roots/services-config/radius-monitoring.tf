@@ -1,4 +1,4 @@
-# Host monitoring for the FreeRADIUS VMs (radius.tf), like the NetBox VMs: node_exporter
+# Host monitoring for the FreeRADIUS VMs (radius.tf), like the other service VMs: node_exporter
 # (dns-node-exporter.tf's Quadlet) on the telemetry address :9100, where monitoring-config's node job
 # scrapes it, and Grafana Alloy (alloy.tf: the journal, FreeRADIUS' own log included, to Loki's telemetry
 # VIP). Separate from terraform_data.radius, so changing it never restarts FreeRADIUS.
