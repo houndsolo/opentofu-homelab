@@ -8,7 +8,7 @@ DNS records, software versions); independent **roots** read it and build one lay
 - **EVPN/VXLAN fabric**: one VyOS leaf VM (`vtep-<host>`) per Proxmox host, three physical VyOS
   leaves, and two MikroTik RouterOS spines (eBGP: underlay and EVPN on one session per link).
 - **Service VMs**: DNS (BIND in Podman), DHCP (VyOS, HA pair), monitoring (Prometheus,
-  Alertmanager, Grafana, Loki, Mimir), Patroni Postgres, NetBox, Valkey, dark-triage, nginx
+  Alertmanager, Grafana, Loki, Mimir), Patroni Postgres, FreeRADIUS, OpenBao, nginx
   reverse proxy pair. Configured by `services-config` and `monitoring-config`.
 - **Workload VMs**: ordinary VMs from the same VM module.
 
@@ -85,11 +85,11 @@ Source of truth: [`vnis.auto.tfvars`](inventory/auto.tfvars/vnis.auto.tfvars).
 | VRF | L3VNI | Leaf roles | L2VNIs (VLAN: subnet) |
 | --- | --- | --- | --- |
 | `lylat-edge` | 5100 | proxmox | 2: 10.2.0.0/16 (proxy VIP 10.2.11.107) |
-| `lylat-app` | 5200 | proxmox | 1201: 10.52.0.0/16 (Grafana, NetBox, dark-triage) |
+| `lylat-app` | 5200 | proxmox | 1201: 10.52.0.0/16 (Grafana, RADIUS, OpenBao, ...) |
 | `lylat-dns` | 5300 | proxmox | 1301: 10.53.0.0/16; 8: 10.8.0.0/16 (DNS VIP 10.8.53.53, VMs .1/.2) |
 | `lylat-obs` | 5400 | proxmox | 1401: 10.54.0.0/16 (Prometheus, Loki, Mimir) |
 | `lylat-telemetry` | 5500 | proxmox | 1501: 10.55.0.0/16 (scrapes and log pushes; isolated) |
-| `lylat-data` | 5600 | proxmox | 1601: 10.56.0.0/16 (Postgres, Valkey) |
+| `lylat-data` | 5600 | proxmox | 1601: 10.56.0.0/16 (Postgres) |
 | `lylat-lan` | 6900 | proxmox, external_l2 | 9, 10, 11: 10.9/10.10/10.11.0.0/16 |
 | `lylat-ai` | 6700 | proxmox, external_l2 | 12: 10.12.0.0/16 |
 | `lylat-external` | 6666 | external_l3 | none (routed only; the only VRF that sends 0.0.0.0/0 into EVPN; fw-wan's VRF has the same name) |
@@ -183,7 +183,7 @@ Roots don't read each other's state; the order is real-world readiness. It's the
 6. [fabric-leaves](roots/fabric-leaves/README.md): EVPN/VXLAN config on every leaf
 7. [services-vms](roots/services-vms/README.md): every service VM
 8. [certs](roots/certs/README.md): Let's Encrypt wildcard for the proxy VMs
-9. [services-config](roots/services-config/README.md): BIND + DNS records, DHCP, NetBox, Valkey, dark-triage, nginx
+9. [services-config](roots/services-config/README.md): BIND + DNS records, DHCP, nginx, FreeRADIUS, OpenBao, ...
 10. [monitoring-config](roots/monitoring-config/README.md): Prometheus, Alertmanager, Grafana, Loki, Mimir, Patroni Postgres
 11. [workloads](roots/workloads/README.md): ordinary VMs
 

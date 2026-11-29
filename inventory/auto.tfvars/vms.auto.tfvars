@@ -478,7 +478,7 @@ vms = {
         ipv4_gateway = "10.2.0.1"
       },
       {
-        # lylat-app (VNI 5201): upstream leg to the Grafana/NetBox/dark-triage VIPs in 10.52.0.0/16, on-link.
+        # lylat-app (VNI 5201): upstream leg to the Grafana VIP and the app VMs in 10.52.0.0/16, on-link.
         bridge       = "vmbr4000"
         vlan_id      = 1201
         ipv4_address = "10.52.10.50/16"
@@ -527,7 +527,7 @@ vms = {
         ipv4_gateway = "10.2.0.1"
       },
       {
-        # lylat-app (VNI 5201): upstream leg to the Grafana/NetBox/dark-triage VIPs in 10.52.0.0/16, on-link.
+        # lylat-app (VNI 5201): upstream leg to the Grafana VIP and the app VMs in 10.52.0.0/16, on-link.
         bridge       = "vmbr4000"
         vlan_id      = 1201
         ipv4_address = "10.52.10.51/16"
@@ -617,7 +617,7 @@ vms = {
     # No OOB default gateway is configured here.
     network_devices = [
       {
-        # lylat-app (VNI 5201): Grafana/NetBox/dark-triage and its VIP; reaches Postgres/Valkey (lylat-data) and obs over the zone imports.
+        # lylat-app (VNI 5201): Grafana and its VIP; reaches Postgres (lylat-data) and obs over the zone imports.
         # Flat 10.52.0.0/16, default route via the anycast gateway 10.52.0.1 (zone design, Obsidian zone-design.md).
         bridge       = "vmbr4000"
         vlan_id      = 1201
@@ -660,7 +660,7 @@ vms = {
     # No OOB default gateway is configured here.
     network_devices = [
       {
-        # lylat-app (VNI 5201): Grafana/NetBox/dark-triage and its VIP; reaches Postgres/Valkey (lylat-data) and obs over the zone imports.
+        # lylat-app (VNI 5201): Grafana and its VIP; reaches Postgres (lylat-data) and obs over the zone imports.
         # Flat 10.52.0.0/16, default route via the anycast gateway 10.52.0.1 (zone design, Obsidian zone-design.md).
         bridge       = "vmbr4000"
         vlan_id      = 1201
@@ -998,7 +998,7 @@ vms = {
   }
 
   pg01 = {
-    # Patroni member (Postgres 18 + etcd + pgBackRest): the HA database of Grafana, NetBox and dark-triage.
+    # Patroni member (Postgres 18 + etcd + pgBackRest): the HA database of FreeRADIUS (Grafana is on CNPG).
     owner              = "services-vms"
     role               = "postgres"
     ha                 = { group = "postgres" } # Proxmox HA; never on a node with another postgres VM
@@ -1008,7 +1008,7 @@ vms = {
     management_address = "10.20.11.40/16"
     network_devices = [
       {
-        # lylat-data (VNI 5601): Postgres (VIP 10.56.14.104) / Valkey + Sentinel for the apps in lylat-app.
+        # lylat-data (VNI 5601): Postgres (VIP 10.56.14.104) for the apps in lylat-app.
         # Flat 10.56.0.0/16, default route via the anycast gateway 10.56.0.1 (zone design, Obsidian zone-design.md).
         bridge       = "vmbr4000"
         vlan_id      = 1601
@@ -1047,7 +1047,7 @@ vms = {
     }
   }
   pg02 = {
-    # Patroni member (Postgres 18 + etcd + pgBackRest): the HA database of Grafana, NetBox and dark-triage.
+    # Patroni member (Postgres 18 + etcd + pgBackRest): the HA database of FreeRADIUS (Grafana is on CNPG).
     owner              = "services-vms"
     role               = "postgres"
     ha                 = { group = "postgres" } # Proxmox HA; never on a node with another postgres VM
@@ -1057,7 +1057,7 @@ vms = {
     management_address = "10.20.11.41/16"
     network_devices = [
       {
-        # lylat-data (VNI 5601): Postgres (VIP 10.56.14.104) / Valkey + Sentinel for the apps in lylat-app.
+        # lylat-data (VNI 5601): Postgres (VIP 10.56.14.104) for the apps in lylat-app.
         # Flat 10.56.0.0/16, default route via the anycast gateway 10.56.0.1 (zone design, Obsidian zone-design.md).
         bridge       = "vmbr4000"
         vlan_id      = 1601
@@ -1096,7 +1096,7 @@ vms = {
     }
   }
   pg03 = {
-    # Patroni member (Postgres 18 + etcd + pgBackRest): the HA database of Grafana, NetBox and dark-triage.
+    # Patroni member (Postgres 18 + etcd + pgBackRest): the HA database of FreeRADIUS (Grafana is on CNPG).
     owner              = "services-vms"
     role               = "postgres"
     ha                 = { group = "postgres" } # Proxmox HA; never on a node with another postgres VM
@@ -1106,7 +1106,7 @@ vms = {
     management_address = "10.20.11.42/16"
     network_devices = [
       {
-        # lylat-data (VNI 5601): Postgres (VIP 10.56.14.104) / Valkey + Sentinel for the apps in lylat-app.
+        # lylat-data (VNI 5601): Postgres (VIP 10.56.14.104) for the apps in lylat-app.
         # Flat 10.56.0.0/16, default route via the anycast gateway 10.56.0.1 (zone design, Obsidian zone-design.md).
         bridge       = "vmbr4000"
         vlan_id      = 1601

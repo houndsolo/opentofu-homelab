@@ -223,14 +223,9 @@ One `vms` map. `owner` decides which root creates the VM; service VMs also take 
 | `services-vms` | `grafana` | monitoring-config | `graf01`, `graf02` |
 | `services-vms` | `logging` | monitoring-config (Loki, Alloy) | `loki01`-`loki03` |
 | `services-vms` | `metrics` | monitoring-config (Mimir) | `mim01`-`mim03` |
-| `services-vms` | `postgres` | monitoring-config (Patroni + etcd + pgBackRest) | `pg01`-`pg03`; odd count >= 3; DB for Grafana, NetBox, dark-triage |
-| `services-vms` | `ticketing` | services-config (dark-triage) | `triage01`, `triage02` |
-| `services-vms` | `netbox` | services-config | `netbox01`, `netbox02` |
-| `services-vms` | `valkey` | services-config (Valkey + Sentinel) | `valkey01`-`valkey03` |
+| `services-vms` | `postgres` | monitoring-config (Patroni + etcd + pgBackRest) | `pg01`-`pg03`; odd count >= 3; DB for FreeRADIUS |
 | `services-vms` | `proxy` | certs, services-config (nginx) | `proxy01`, `proxy02` |
-| `services-vms` | `nextcloud` | services-config | `nc01`-`nc03` |
 | `services-vms` | `radius` | services-config (FreeRADIUS), [radius](../roots/radius/README.md) (users, groups, clients) | `rad01`, `rad02` |
-| `services-vms` | `forgejo` | services-config | `git01`, `git02` |
 | `services-vms` | `arr` | services-config | `arr01` |
 | `services-vms` | `bao` | certs, services-config (OpenBao) | `bao01`-`bao03` |
 | `services-vms` | none | nothing | any other service VM |
@@ -402,12 +397,12 @@ other types to a generated name; redefining a generated type fails the plan. For
 
 ```hcl
 vips = {
-  netbox-vip = { address = "10.52.12.106/16", vrid = 106, role = "netbox" } # key = DNS name
+  proxy-vip = { address = "10.2.11.107/16", vrid = 107, role = "proxy" } # key = DNS name
 }
 ```
 
 services-config publishes A/PTR records; services-config and monitoring-config check each service's
-own VIP setting (`netbox.vip`, `grafana_vrrp`, `postgres_settings.vip`, ...) against it. Addresses
+own VIP setting (`proxy.vip`, `grafana_vrrp`, `postgres_settings.vip`, ...) against it. Addresses
 are unique; a VRID belongs to one role (it is the VMAC's last byte, `00:00:5e:00:01:<vrid>`), so
 one role may reuse its VRID across networks (e.g. `logs-vip`, `loki-vip`, `loki-telemetry-vip` = 101).
 
@@ -426,7 +421,7 @@ packages = {
 Bump one entry, plan the root(s) named in the file's section comments, apply. `version` is a tag
 (or `sha256:` digest); `digest` pins a moving tag. Package versions are the upstream version
 (any Debian revision) or a full Debian version; a Postgres **major** change builds a new cluster
-(see the file comments). Not covered: dark-triage (git commit, `var.ticketing.commit`), the PVE
+(see the file comments). Not covered: the lylat-k8s manifests (their image tags are copied by hand), the PVE
 nodes' Alloy `.deb` (pinned in `roots/monitoring-config/log-senders/pve-alloy-install.sh`; keep it
 in step with `containers.alloy`), the OpenTofu providers (`versions/`).
 
@@ -484,10 +479,10 @@ machine that runs OpenTofu. Git ignores the directory and any `*.secret.auto.tfv
 | `logging.secret.auto.tfvars` | `loki_s3` (RGW user) | monitoring-config |
 | `metrics.secret.auto.tfvars` | `mimir_s3` (RGW user) | monitoring-config |
 | `postgres.secret.auto.tfvars` | `postgres_s3` (RGW user for pgBackRest) | monitoring-config |
-| `app-db.secret.auto.tfvars` | `app_db_passwords` (app database passwords) | services-config, monitoring-config |
-| `netbox.secret.auto.tfvars` | `netbox_cephfs_key` (CephFS key for the media mount) | services-config |
-| `forgejo.secret.auto.tfvars` | `forgejo_cephfs_key` (CephFS key of client.forgejo, `/forgejo`) | services-config |
-| `nextcloud.secret.auto.tfvars` | `nextcloud_cephfs_key` | services-config |
+| `app-db.secret.auto.tfvars` | `app_db_passwords` (app database passwords) | services-config, monitoring-config, talos-addons |
+| `netbox.secret.auto.tfvars` | `netbox_cephfs_key` (CephFS key for the media mount) | talos-addons |
+| `forgejo.secret.auto.tfvars` | `forgejo_cephfs_key` (CephFS key of client.forgejo, `/forgejo`) | talos-addons |
+| `nextcloud.secret.auto.tfvars` | `nextcloud_cephfs_key` | talos-addons |
 | `arr.secret.auto.tfvars` | `arr_cephfs_key` | services-config |
 | `radius.secret.auto.tfvars` | `password_hashes` (crypt hashes of chosen RADIUS passwords) | radius |
 | `radius-clients.secret.auto.tfvars` | `radius_servers`, `radius_client_secrets`; **written by roots/radius**, don't edit | fabric-leaves |
@@ -520,7 +515,7 @@ ln -s ../../inventory/auto.tfvars.secret/routeros.secret.auto.tfvars roots/fabri
 for f in monitoring logging metrics postgres app-db; do
   ln -s ../../inventory/auto.tfvars.secret/$f.secret.auto.tfvars roots/monitoring-config/
 done
-for f in netbox app-db state; do
+for f in app-db arr state; do
   ln -s ../../inventory/auto.tfvars.secret/$f.secret.auto.tfvars roots/services-config/
 done
 for f in cloudflare state; do

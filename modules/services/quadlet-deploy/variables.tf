@@ -1,5 +1,5 @@
 variable "name" {
-  description = "Deployment name (e.g. \"monitoring\", \"netbox\"): names the list of unit files this deployment manages on the VM, so several deployments can share a VM."
+  description = "Deployment name (e.g. \"monitoring\", \"bind9\"): names the list of unit files this deployment manages on the VM, so several deployments can share a VM."
   type        = string
 }
 

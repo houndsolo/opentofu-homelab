@@ -1,7 +1,7 @@
 # keepalived VIPs, keyed by DNS name (see inventory/schema/vips.tf). services-config publishes the
 # A/PTR records; the services' keepalived settings are checked against this list.
 # Every VIP is named <service>-vip. Web UIs behind the reverse proxy use the plain name for the proxy
-# (grafana, netbox, dark-triage: CNAMEs to proxy-vip.lylat.space, generated from services-config
+# (grafana: a CNAME to proxy-vip.lylat.space, generated from services-config
 # var.proxy.hosts); nginx forwards to their <name>-vip.
 vips = {
   grafana-vip = {
