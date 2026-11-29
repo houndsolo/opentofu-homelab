@@ -23,8 +23,16 @@ secret:
   userID: k8s-cephfs
   # userKey: set by roots/talos-addons from var.k8s_cephfs_key
 
+nodeplugin:
+  # Both ceph-csi charts run their metrics sidecar on the host network: rbd uses 8080 (nodeplugin) / 8081 (provisioner),
+  # so cephfs takes 8091 / 8092. A shared port leaves pods Pending ("didn't have free ports") or failing to bind.
+  httpMetrics:
+    containerPort: 8091
+
 provisioner:
   replicaCount: 2
   enableHostNetwork: true
+  httpMetrics:
+    containerPort: 8092
 
 selinuxMount: false
