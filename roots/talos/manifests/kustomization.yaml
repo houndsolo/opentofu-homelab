@@ -10,3 +10,4 @@ resources:
   - hello/hello.yaml
   - hello/whoami-local.yaml
   - homepage/homepage.yaml
+  - drawio/drawio.yaml

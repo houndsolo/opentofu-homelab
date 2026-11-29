@@ -1,0 +1,75 @@
+# draw.io (diagrams.net) web editor, moved from drawio01 (services-config drawio.tf). Stateless: diagrams are saved
+# in the browser or the user's own files, never on the server, so no PVC and nothing to back up.
+# Based on jgraph's deploy/kubernetes manifests (github.com/jgraph/docker-drawio, unchanged since 2019), with the
+# lab's rules added: pinned tag, Pod Security "restricted", probes, two replicas on different workers.
+# https://drawio.lylat.space = an HTTPRoute on the cluster Gateway (manifests/edge values.yaml routes) + a CNAME.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: drawio
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: drawio
+  namespace: drawio
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: drawio }
+  strategy:
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 } # an image bump never drops below 2 ready pods
+  template:
+    metadata:
+      labels: { app: drawio }
+    spec:
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: { app: drawio }
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001 # the image's tomcat user
+        runAsGroup: 999 # its group: owns CATALINA_HOME, so the entrypoint can write PreConfig.js
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: drawio
+          image: docker.io/jgraph/drawio:32.7.4 # same tag as software-versions containers.drawio
+          env:
+            # The entrypoint writes DRAWIO_* settings into the webapp at start, so the root FS stays writable
+            # (readOnlyRootFilesystem would make it skip them silently; restricted doesn't require it).
+            - { name: DRAWIO_SERVER_URL, value: "https://drawio.lylat.space/" }
+          ports:
+            - { name: http, containerPort: 8080 }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+          startupProbe: # Tomcat + JVM start: allow up to 2 min, like the Quadlet's HealthStartPeriod
+            httpGet: { path: /, port: http }
+            periodSeconds: 5
+            failureThreshold: 24
+          readinessProbe:
+            httpGet: { path: /, port: http }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /, port: http }
+            periodSeconds: 30
+            timeoutSeconds: 10
+          resources:
+            requests: { cpu: 50m, memory: 256Mi } # measured ~150 MiB on drawio01, ~200 MiB in a local test
+            limits: { memory: 768Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: drawio
+  namespace: drawio
+spec:
+  type: ClusterIP # reached through the Gateway only
+  selector: { app: drawio }
+  ports:
+    - { name: http, port: 80, targetPort: http }

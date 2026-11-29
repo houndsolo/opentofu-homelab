@@ -62,8 +62,7 @@ variable "proxy" {
       seerr    = { role = "arr", port = 5055, websockets = true }
       # OpenBao (openbao.tf): bao01-03, TLS end to end (verified), any node answers (standbys forward).
       bao = { role = "bao", port = 8200, tls_name = "bao.lylat.space" }
-      # draw.io web editor (drawio.tf): drawio01, stateless.
-      drawio = { role = "drawio", port = 8080 }
+      # draw.io moved to lylat-k8s (roots/talos/manifests/drawio, https://drawio.lylat.space via the Gateway).
       # Matrix homeserver (matrix.tf): matrix01. Uploads up to matrix.max_upload_mb; sync long-polls stay under
       # nginx's default 60 s read timeout (clients ask for 30 s).
       matrix = { role = "matrix", port = 8008, max_body = "100m" }

@@ -31,7 +31,7 @@ dns_hosts = {
   # Talos Kubernetes cluster lylat-k8s (roots/talos). The nodes' own k8s-cp0N / k8s-w0N(.mgmt) records are generated.
   # k8s-api: the Talos layer-2 VIP on the control planes' mgmt NIC (talos.endpoint_vip, not a keepalived VIP).
   # gateway: the cluster's HTTPS entry (Cilium Gateway + cert-manager wildcard, manifests/edge). hello, hubble and
-  # homepage are HTTPRoutes on it (https, http redirects). whoami stays on its own LB IP (plain http, shows the
+  # homepage, drawio are HTTPRoutes on it (https, http redirects). whoami stays on its own LB IP (plain http, shows the
   # client IP; behind the Gateway it would see Envoy).
   k8s-api  = { A = "10.20.100.10" }
   gateway  = { A = "10.101.0.20" }
@@ -39,6 +39,7 @@ dns_hosts = {
   hubble   = { CNAME = "gateway.lylat.space." }
   homepage = { CNAME = "gateway.lylat.space." } # the page is roots/talos/manifests/homepage/site/index.html
   whoami   = { A = "10.101.0.12" }
+  drawio   = { CNAME = "gateway.lylat.space." } # roots/talos/manifests/drawio (drawio01 stopped)
 
   # Cisco C9800-CL WLCs (hand-managed, not in the VM inventory). <wlc> = Vlan5 (10.5.x),
   # <wlc>.mgmt = GigabitEthernet1 out-of-band management.

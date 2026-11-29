@@ -18,3 +18,4 @@ routes:
   homepage: { namespace: homepage, service: homepage, port: 80 }
   hello: { namespace: hello, service: hello, port: 80 }
   hubble: { namespace: kube-system, service: hubble-ui, port: 80 }
+  drawio: { namespace: drawio, service: drawio, port: 80 } # manifests/drawio (moved from drawio01)

@@ -35,6 +35,7 @@ locals {
       "hello/hello.yaml",
       "hello/whoami-local.yaml",
       "homepage/homepage.yaml",
+      "drawio/drawio.yaml",
       var.storage_example ? "ceph-csi/example-pvc.yaml" : "",
       local.s3_enabled ? "rgw-example/rgw-example.yaml" : "",
       ]) : f => {

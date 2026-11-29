@@ -779,9 +779,11 @@ vms = {
   drawio01 = {
     # draw.io web editor (services-config drawio.tf): the jgraph/drawio image as a Podman Quadlet container,
     # stateless (diagrams live in the browser or the user's files). https://drawio.lylat.space via the proxy pair.
+    # Stopped 2026-11-29: draw.io runs on lylat-k8s now (roots/talos/manifests/drawio). Kept as the rollback until
+    # it is retired; start it again with state = "started" (and put the proxy.tf host + DNS back).
     owner              = "services-vms"
     role               = "drawio"
-    ha                 = { group = "drawio" } # Proxmox HA restarts it elsewhere if fichina dies (single VM, no spread rule)
+    ha                 = { group = "drawio", state = "stopped" }
     node               = "fichina"
     vm_id              = 1163
     image              = "debian13"

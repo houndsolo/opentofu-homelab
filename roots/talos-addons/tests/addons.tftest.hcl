@@ -21,7 +21,7 @@ run "objects" {
       contains(keys(local.objects), "PersistentVolumeClaim/storage-example/data") &&
       contains(keys(local.objects), "Service/hello/whoami-local") &&
       !contains(keys(local.objects), "Service/kube-system/hubble-ui-lb") &&
-      keys(local.namespaces) == ["Namespace/_/hello", "Namespace/_/homepage", "Namespace/_/s3-example", "Namespace/_/storage-example"]
+      keys(local.namespaces) == ["Namespace/_/drawio", "Namespace/_/hello", "Namespace/_/homepage", "Namespace/_/s3-example", "Namespace/_/storage-example"]
     )
     error_message = "Every manifest file becomes kind/namespace/name objects; namespaces are applied first."
   }
