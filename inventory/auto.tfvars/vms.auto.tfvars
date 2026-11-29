@@ -175,7 +175,7 @@ vms = {
     # data in Postgres (Patroni). Same last octet everywhere (.43), like the monitoring VMs.
     owner              = "services-vms"
     role               = "ticketing"
-    ha                 = { group = "ticketing" } # Proxmox HA; never on a node with another ticketing VM
+    ha                 = { group = "ticketing", state = "stopped" } # stopped 2026-11-29: moved to lylat-k8s, deleted after verification
     node               = "fichina"
     vm_id              = 1143
     image              = "debian13"
@@ -221,7 +221,7 @@ vms = {
     # data in Postgres (Patroni). Same last octet everywhere (.44), like the monitoring VMs.
     owner              = "services-vms"
     role               = "ticketing"
-    ha                 = { group = "ticketing" } # Proxmox HA; never on a node with another ticketing VM
+    ha                 = { group = "ticketing", state = "stopped" } # stopped 2026-11-29: moved to lylat-k8s, deleted after verification
     node               = "titania"
     vm_id              = 1144
     image              = "debian13"
