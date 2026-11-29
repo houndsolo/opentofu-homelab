@@ -1,7 +1,7 @@
 # Every pinned software version the OpenTofu roots deploy: container images and Debian packages. Change a version
 # here, plan the roots named in the section, apply. Schema: inventory/schema/software-versions.tf.
 #
-# Not covered here: dark-triage (built on the VM from its git commit, var.ticketing.commit); Hermes Agent, uv and herdr
+# Not covered here: dark-triage (lylat-k8s, roots/talos/manifests/dark-triage); Hermes Agent, uv and herdr
 # on hermes01 (commit + sha256 pins in services-config var.hermes, hermes.tf); the PVE nodes' Alloy (a
 # .deb pinned by ALLOY_VERSION + ALLOY_SHA256 in roots/monitoring-config/log-senders/pve-alloy-install.sh, run by
 # hand: keep it in step with containers.alloy); the OpenTofu providers (inventory/versions/).
@@ -41,21 +41,21 @@ containers = {
   nginx          = { image = "docker.io/library/nginx", version = "1.30.6" } # nginx stable
   nginx_exporter = { image = "docker.io/nginx/nginx-prometheus-exporter", version = "1.5.3" }
   freeradius     = { image = "docker.io/freeradius/freeradius-server", version = "3.2.10", digest = "sha256:337856ea35b77472f15dad159064ce46219a54b499bef5f6a7cba38aefd39fe9" } # Ubuntu-based; 3.2 = the stable line
-  netbox         = { image = "docker.io/netboxcommunity/netbox", version = "v4.7.5-5.1.2" }
-  nextcloud      = { image = "docker.io/library/nextcloud", version = "35.0.3-fpm" } # php-fpm variant (Debian trixie, PHP 8.5); one major at a time
-  redis_exporter = { image = "docker.io/oliver006/redis_exporter", version = "v1.97.0" }
-  forgejo        = { image = "codeberg.org/forgejo/forgejo", version = "17.0.2-rootless" }     # rootless image (uid 1000); forgejo.tf (git01/git02)
-  sonarr         = { image = "lscr.io/linuxserver/sonarr", version = "4.0.20.3014-ls5" }       # arr.tf (arr01)
-  radarr         = { image = "lscr.io/linuxserver/radarr", version = "7.0.3.10918-ls328" }     # arr.tf
-  prowlarr       = { image = "lscr.io/linuxserver/prowlarr", version = "2.7.0.5723-ls168" }    # arr.tf
-  bazarr         = { image = "lscr.io/linuxserver/bazarr", version = "v1.6.2-ls372" }          # arr.tf
-  jellyfin       = { image = "docker.io/jellyfin/jellyfin", version = "12.4.20261026-211555" } # arr.tf
-  seerr          = { image = "docker.io/seerr/seerr", version = "v3.5.2" }                     # arr.tf (Jellyseerr's successor)
-  flaresolverr   = { image = "ghcr.io/flaresolverr/flaresolverr", version = "v3.5.2" }         # arr.tf (pod-internal Cloudflare solver for Prowlarr)
-  openbao        = { image = "quay.io/openbao/openbao", version = "2.7.2" }                    # openbao.tf (bao01-03)
-  drawio         = { image = "docker.io/jgraph/drawio", version = "32.7.4" }                   # drawio.tf (drawio01)
-  continuwuity   = { image = "ghcr.io/continuwuity/continuwuity", version = "v26.9.4" }        # matrix.tf (matrix01, Matrix homeserver)
-  ntfy           = { image = "docker.io/binwiederhier/ntfy", version = "v2.38.2" }             # matrix.tf (matrix01, UnifiedPush for the Matrix apps)
+  # netbox, nextcloud, forgejo, continuwuity, ntfy: lylat-k8s (roots/talos/manifests), tags copied there by hand.
+  netbox       = { image = "docker.io/netboxcommunity/netbox", version = "v4.7.5-5.1.2" }
+  nextcloud    = { image = "docker.io/library/nextcloud", version = "35.0.3-fpm" }           # php-fpm variant (Debian trixie, PHP 8.5); one major at a time
+  forgejo      = { image = "codeberg.org/forgejo/forgejo", version = "17.0.2-rootless" }     # rootless image (uid 1000)
+  sonarr       = { image = "lscr.io/linuxserver/sonarr", version = "4.0.20.3014-ls5" }       # arr.tf (arr01)
+  radarr       = { image = "lscr.io/linuxserver/radarr", version = "7.0.3.10918-ls328" }     # arr.tf
+  prowlarr     = { image = "lscr.io/linuxserver/prowlarr", version = "2.7.0.5723-ls168" }    # arr.tf
+  bazarr       = { image = "lscr.io/linuxserver/bazarr", version = "v1.6.2-ls372" }          # arr.tf
+  jellyfin     = { image = "docker.io/jellyfin/jellyfin", version = "12.4.20261026-211555" } # arr.tf
+  seerr        = { image = "docker.io/seerr/seerr", version = "v3.5.2" }                     # arr.tf (Jellyseerr's successor)
+  flaresolverr = { image = "ghcr.io/flaresolverr/flaresolverr", version = "v3.5.2" }         # arr.tf (pod-internal Cloudflare solver for Prowlarr)
+  openbao      = { image = "quay.io/openbao/openbao", version = "2.7.2" }                    # openbao.tf (bao01-03)
+  drawio       = { image = "docker.io/jgraph/drawio", version = "32.7.4" }                   # drawio.tf (drawio01)
+  continuwuity = { image = "ghcr.io/continuwuity/continuwuity", version = "v26.9.4" }        # Matrix homeserver
+  ntfy         = { image = "docker.io/binwiederhier/ntfy", version = "v2.38.2" }             # UnifiedPush for the Matrix apps
 }
 
 # Debian packages: name = version, the upstream version ("18.6" = any Debian revision of 18.6) or a full Debian version
