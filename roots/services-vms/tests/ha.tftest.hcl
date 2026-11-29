@@ -6,7 +6,7 @@ run "ha_groups" {
   assert {
     condition = (
       local.ha_groups.postgres == tolist(["pg01", "pg02", "pg03"]) && local.ha_groups.dns == tolist(["dns01", "dns02"]) &&
-      local.ha_groups.forgejo == tolist(["git01", "git02"]) && length(local.ha_groups) == 19
+      local.ha_groups.radius == tolist(["rad01", "rad02"]) && length(local.ha_groups) == 13
     )
     error_message = "Every service role is an HA group (postgres = pg01-03, dns = dns01/02, ...)."
   }
