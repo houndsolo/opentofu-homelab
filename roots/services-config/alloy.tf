@@ -30,8 +30,8 @@ check "alloy_telemetry_nic" {
 locals {
   # Every service VM this root configures: the Alloy parts (below) and the node_exporter parts
   # (dns-node-exporter.tf, also when var.alloy is null) are built for each of them. NetBox, dark-triage,
-  # Valkey, Nextcloud, Forgejo and Matrix moved to lylat-k8s 2026-11-29 (no VMs left).
-  monitored_service_vms = merge(local.dns_vms, local.radius_vms, local.proxy_vms, local.openbao_vms, local.drawio_vms, local.hermes_vms,
+  # Valkey, Nextcloud, Forgejo, Matrix and draw.io moved to lylat-k8s 2026-11-29 (no VMs left); FreeRADIUS was retired.
+  monitored_service_vms = merge(local.dns_vms, local.proxy_vms, local.openbao_vms, local.hermes_vms,
   { for n, vm in var.vms : n => vm if vm.owner == "services-vms" && vm.role == "arr" }) # arr: role filter inline, arr.tf is git-ignored
 
   # VM name => Alloy's part of a deployment (modules/services/quadlet-deploy inputs); empty when var.alloy is

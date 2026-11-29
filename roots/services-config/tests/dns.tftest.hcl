@@ -71,8 +71,8 @@ run "inventory_records" {
   command = plan
   assert {
     condition = (
-      dns_a_record_set.records["rad01|A"].addresses == toset(["10.52.20.55"]) &&
-      dns_a_record_set.records["rad01.mgmt|A"].addresses == toset(["10.20.11.55"]) &&
+      dns_a_record_set.records["bao01|A"].addresses == toset(["10.52.21.60"]) &&
+      dns_a_record_set.records["bao01.mgmt|A"].addresses == toset(["10.20.11.60"]) &&
       dns_a_record_set.records["grafana-vip|A"].addresses == toset(["10.52.11.100"]) &&
       dns_a_record_set.records["fichina.mgmt|A"].addresses == toset(["10.20.7.11"]) &&
       dns_a_record_set.records["leaf-11.mgmt|A"].addresses == toset(["10.20.10.11"])
@@ -89,8 +89,8 @@ run "inventory_records" {
   }
   assert {
     condition = (
-      dns_ptr_record.reverse["10.20.11.55"].ptr == "rad01.mgmt.lylat.space." &&
-      dns_ptr_record.reverse["10.52.20.55"].ptr == "rad01.lylat.space." &&
+      dns_ptr_record.reverse["10.20.11.60"].ptr == "bao01.mgmt.lylat.space." &&
+      dns_ptr_record.reverse["10.52.21.60"].ptr == "bao01.lylat.space." &&
       dns_ptr_record.reverse["10.52.11.100"].ptr == "grafana-vip.lylat.space." &&
       dns_ptr_record.reverse["10.20.7.11"].ptr == "fichina.lylat.space."
     )
@@ -100,7 +100,7 @@ run "inventory_records" {
 
 run "reject_generated_override" {
   command = plan
-  variables { dns_hosts = { rad01 = { A = "10.20.11.55" } } }
+  variables { dns_hosts = { bao01 = { A = "10.20.11.60" } } }
   expect_failures = [check.dns_hosts_not_generated]
 }
 
@@ -257,7 +257,7 @@ run "alloy_journal_to_loki" {
   assert {
     condition = (
       length(terraform_data.dns_alloy) == 2 &&
-      sort(keys(local.alloy_parts)) == sort(["arr01", "bao01", "bao02", "bao03", "dns01", "dns02", "drawio01", "hermes01", "proxy01", "proxy02", "rad01", "rad02"]) &&
+      sort(keys(local.alloy_parts)) == sort(["arr01", "bao01", "bao02", "bao03", "dns01", "dns02", "hermes01", "proxy01", "proxy02"]) &&
       # Every Alloy VM pushes to Loki's telemetry VIP from its lylat-telemetry NIC (VLAN 1501, since 2026-11-14).
       local.alloy_parts.dns01.files[1].path == "/etc/alloy/config.alloy" &&
       local.alloy_parts.dns01.files[1].content == templatefile("${path.module}/templates/alloy.config.alloy.tftpl", {
@@ -266,14 +266,14 @@ run "alloy_journal_to_loki" {
       local.alloy_parts.proxy02.files[1].content == templatefile("${path.module}/templates/alloy.config.alloy.tftpl", {
         host = "proxy02", max_age = "12h", loki_urls = ["http://10.55.18.101:3100"]
       }) &&
-      local.alloy_parts.rad02.files[1].content == templatefile("${path.module}/templates/alloy.config.alloy.tftpl", {
-        host = "rad02", max_age = "12h", loki_urls = ["http://10.55.18.101:3100"]
+      local.alloy_parts.bao02.files[1].content == templatefile("${path.module}/templates/alloy.config.alloy.tftpl", {
+        host = "bao02", max_age = "12h", loki_urls = ["http://10.55.18.101:3100"]
       }) &&
       # The HTTP listener (scraped by monitoring-config's alloy job) on the telemetry address.
       local.alloy_parts.dns01.files[0].content == templatefile("${path.module}/templates/alloy.container.tftpl", {
         image = local.container_images.alloy, listen = "10.55.53.51:12345"
       }) &&
-      strcontains(local.alloy_parts.rad02.verify[0], "http://10.55.20.56:12345/-/ready") &&
+      strcontains(local.alloy_parts.bao02.verify[0], "http://10.55.21.61:12345/-/ready") &&
       # The staged config is validated before anything is installed; a config change reloads Alloy.
       strcontains(nonsensitive(module.dns_alloy["dns01"].script), "validate /etc/alloy/config.alloy\n") &&
       strcontains(nonsensitive(module.dns_alloy["dns01"].script), "put '/etc/alloy/config.alloy' '0644' '0:0' reload alloy\n")
@@ -353,7 +353,7 @@ run "dns_node_exporter" {
       strcontains(local.dns_node_exporter_parts.dns02.files[0].content, "\nHealthCmd=wget -q -O /dev/null http://10.55.53.52:9100/\n") &&
       strcontains(local.dns_node_exporter_parts.dns02.files[0].content, "\nNotify=healthy\n") &&
       # Every service VM's monitoring deployment gets the same exporter on :9100.
-      strcontains(local.node_exporter_parts.rad01.files[0].content, "--web.listen-address=10.55.20.55:9100 ") &&
+      strcontains(local.node_exporter_parts.bao01.files[0].content, "--web.listen-address=10.55.21.60:9100 ") &&
       # The collectors of monitoring-config's VMs, and the D-Bus socket the systemd one needs.
       strcontains(templatefile("${path.module}/templates/node-exporter.container.tftpl", { image = "i", listen = "10.55.53.51:9100" }), "\nExec=--path.rootfs=/host --web.listen-address=10.55.53.51:9100 --collector.netdev.address-info --collector.processes --collector.tcpstat --collector.interrupts --collector.systemd --collector.systemd.unit-include=.+[.](service|socket|timer)\n") &&
       strcontains(templatefile("${path.module}/templates/node-exporter.container.tftpl", { image = "i", listen = "10.55.53.51:9100" }), "\nVolume=/run/dbus/system_bus_socket:/var/run/dbus/system_bus_socket:ro\n")
@@ -419,7 +419,7 @@ run "bind9_deploy" {
 run "two_gateway_nics_record_falls_back_to_mgmt" {
   command = plan
   variables {
-    vms = merge(var.vms, { twogw01 = merge(var.vms.rad01, {
+    vms = merge(var.vms, { twogw01 = merge(var.vms.bao01, {
       owner              = "workloads"
       role               = null
       ha                 = null
