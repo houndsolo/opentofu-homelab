@@ -35,6 +35,7 @@ dns_hosts = {
   # client IP; behind the Gateway it would see Envoy).
   k8s-api  = { A = "10.20.100.10" }
   gateway  = { A = "10.101.0.20" }
+  postgres = { A = "10.101.0.40" } # CNPG pg-lb (roots/talos/manifests/db): Grafana on graf01/02 (monitoring-config)
   hello    = { CNAME = "gateway.lylat.space." }
   hubble   = { CNAME = "gateway.lylat.space." }
   homepage = { CNAME = "gateway.lylat.space." } # the page is roots/talos/manifests/homepage/site/index.html
