@@ -172,7 +172,7 @@ folder (tags `lylat-<folder>`).
 
 | Folder | Dashboard (uid) | Source | Shows |
 | --- | --- | --- | --- |
-| Overview | lylat.space overview (`lylat-overview`) | custom | Targets, firing alerts, probes, BGP/BFD; HA service tiles (OK/DEGRADED/DOWN, click through); VIP holders; HTTPS sites and cert lifetime; Postgres/Valkey/NetBox queue; Ceph, Proxmox, Edge summaries; host/router table (links to Node Exporter Full and logs); top interfaces; log volume |
+| Overview | lylat.space overview (`lylat-overview`) | custom | Targets, firing alerts, probes, BGP/BFD; HA service tiles (OK/DEGRADED/DOWN, click through); VIP holders; HTTPS sites and cert lifetime; Postgres; Ceph, Proxmox, Edge summaries; host/router table (links to Node Exporter Full and logs); top interfaces; log volume |
 | Hosts | Node Exporter Full (`node-exporter-full`) | [grafana.com 1860](https://grafana.com/grafana/dashboards/1860) rev 46 | One host; pick job `node` (VMs) or `vyos-node` (VyOS), then host |
 | Network | FRR / EVPN fabric (`frr-evpn-fabric`) | custom | BGP peer table, session timeline, flaps, BFD, EVPN VTEPs/MACs/ARP-ND per router and L2VNI, routes per VRF, RIB vs FIB |
 | Network | SNMP Device Summary (`snmp-device-summary`) | [grafana.com 12489](https://grafana.com/grafana/dashboards/12489) rev 5 | Per device: interfaces up/down, top talkers, traffic, interface table |
@@ -215,7 +215,6 @@ folder (tags `lylat-<folder>`).
 | Databases | Mimir (`mimir`) | custom | mim01-03: checks, ingestion/dedup, series vs limits, blocks to S3, compactor, queries, rings |
 | Databases | Loki (`loki`) | custom | loki01-03 and the Alloy senders: checks, ingestion, chunks, WAL, ring, queries, retention, ruler |
 | Databases | Telegraf (`telegraf`) | custom | WLC telemetry Telegraf, pvestatd listener, fw-wan's VyOS Telegraf |
-| Databases | Valkey (NetBox cache and queue) (`valkey`) | custom | valkey01-03 and Sentinels: primary, checks, replication, RQ queue, memory |
 | Services | dark-triage helpdesk (`dark-triage`) | custom (Postgres + Prometheus, `triage.py`) | Ticket queue, priorities, flow, app health |
 | Services | nginx reverse proxy (`nginx-proxy`) | custom | proxy01/02: VIP, sites probed over HTTPS, cert expiry, per-site access-log stats, connections |
 | Services | DNS (BIND) (`dns-bind`) | custom | dns01/02: VIP, SOA probes, zone serials, query mix, recursion/cache, transfers |
@@ -293,7 +292,7 @@ Never edit the JSON by hand; regenerate it, review the diff, apply. File and fol
   query at the provisioned datasource (uid `prometheus`), drops import-time inputs, sets uid/tags/links.
 - **Custom:** run `python3 -I modules/services/monitoring/dashboards/custom.py` (offline). Builders:
   `custom.py` (overview, FRR, probes, monitoring stack, Ceph), `pve.py` (Proxmox), `fwwan.py`, `logs.py`,
-  `wireless.py` (its docstring lists the `wlc_*` names it relies on), `databases.py` (Postgres, Valkey),
+  `wireless.py` (its docstring lists the `wlc_*` names it relies on), `databases.py` (Postgres),
   `promtsdb.py`, `mimir.py`, `loki.py`, `telegraf.py`, `nginx.py`, `dns.py`, `rgw.py`, `zfs.py`, `snmp.py`, `triage.py`;
   `theme.py` is the palette pass both scripts apply.
 - **fw-wan snapshot:** after changing fw-wan's firewall, NAT, interfaces or VRFs, run

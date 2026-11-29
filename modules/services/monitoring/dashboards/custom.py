@@ -46,8 +46,6 @@ CEPH_DASH = "/d/ceph-cluster/ceph-cluster"
 CEPH_OSD_DASH = "/d/ceph-osd/ceph-osd"
 LOGS_DASH = "/d/logs-overview/logs-overview"  # logs.py
 PG_DASH = "/d/postgres-cluster/postgres-cluster"  # databases.py
-VALKEY_DASH = "/d/valkey/valkey"  # databases.py
-TRIAGE_DASH = "/d/dark-triage/dark-triage"  # triage.py
 NGINX_DASH = "/d/nginx-proxy/nginx-reverse-proxy"  # nginx.py
 
 # Every dashboard tagged "ceph" (these and the ceph-mixin ones from update.py) gets
@@ -436,19 +434,14 @@ def overview():
         ("Alloy (logs)", 'avg(up{job="alloy"})', STACK_DASH),
         ("Postgres", 'avg(up{job="patroni"}) * (sum(patroni_primary{job="patroni"}) == bool 1)', PG_DASH),
         ("etcd", 'avg(up{job="etcd"})', PG_DASH),
-        ("Valkey", 'avg(redis_up{job="valkey"}) * (count(redis_instance_info{job="valkey", role="master"}) == bool 1)',
-         VALKEY_DASH),
-        ("NetBox", 'avg(probe_success{job="blackbox-http_2xx", host=~"netbox[0-9]+"})', PROBES_DASH),
-        ("dark-triage", 'avg(probe_success{job="blackbox-http_2xx", host=~"triage[0-9]+"})', TRIAGE_DASH),
         ("DNS", 'avg(probe_success{job="blackbox-dns_soa"})', PROBES_DASH),
         ("nginx proxy", 'avg(nginx_up{job="nginx"})', NGINX_DASH),
     ]
     b.add(stat("HA services", [q(f"({e}) or vector(0)", name, instant=True) for name, e, _ in services],
                text_mode="value_and_name", mappings=SERVICE_MAP, thresholds=SERVICE_STEPS, text_size=(11, 14),
                desc="Each service's members that answer, as a share: OK = all, DEGRADED = some (the service still runs "
-                    "on the others), DOWN = none. Postgres and Valkey also need exactly one leader/primary. NetBox and "
-                    "dark-triage: their per-node HTTP probes; DNS: the SOA probes of dns01/02. Click a tile for its "
-                    "dashboard.",
+                    "on the others), DOWN = none. Postgres also needs exactly one leader. DNS: the SOA probes of "
+                    "dns01/02. Click a tile for its dashboard.",
                overrides=[override(name, {"links": [{"title": name, "url": dash + "?${__url_time_range}"}]})
                           for name, _, dash in services]), 12, 8)
     b.add(table("VIPs", [q('max by (role, address, host) (node_network_address_info{device=~"vrrp.*"})', table=True)],
@@ -1220,7 +1213,7 @@ def stack():
                      "backends mon01/mon02 (Prometheus HA pair, Alertmanager cluster), "
                      "and the logging stack (Loki rings, ingest, S3 flushes, Alloy).",
                      b, tags=["prometheus", "alertmanager", "grafana", "loki"],
-                     # Deep dives per store: Databases/{prometheus,mimir,loki,telegraf}.json (and Postgres, Valkey).
+                     # Deep dives per store: Databases/{prometheus,mimir,loki,telegraf}.json (and Postgres).
                      extra_links=[DB_LINK])
 
 

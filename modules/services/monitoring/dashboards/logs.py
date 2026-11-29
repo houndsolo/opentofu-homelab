@@ -11,7 +11,7 @@ datasource (uid "loki", the VIP 10.54.18.101:3100), which holds:
   the Cisco-style %FAC-SEV-MNEMONIC instead), level (syslog severity: informational,
   warning, ...), facility.
 - source="journal": the journal of every Linux VM and PVE node (Alloy): the monitoring
-  stack's VMs, services-config's dns, netbox, proxy, valkey and triage VMs and the PVE
+  stack's VMs, services-config's VMs (dns, proxy, radius, bao, ...) and the PVE
   nodes (rsyslog before 2026-11, as source="syslog"). Labels host, unit, app, level
   (journal priority: info, warning, ...) and container for Podman containers.
 - source="ceph": the PVE nodes' Alloy tailing the Ceph cluster log (app="ceph-cluster",

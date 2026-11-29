@@ -1069,7 +1069,7 @@
     {
       "type": "timeseries",
       "title": "Upstream time p95 by site",
-      "description": "$upstream_response_time: how long the backend VIP (grafana-vip, netbox-vip, dark-triage-vip) took. The difference to the request time is the client side.",
+      "description": "$upstream_response_time: how long the backend (grafana-vip, the bao/arr VMs) took. The difference to the request time is the client side.",
       "datasource": {
         "type": "loki",
         "uid": "loki"

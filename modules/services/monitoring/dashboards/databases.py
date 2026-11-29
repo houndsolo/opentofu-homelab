@@ -1,29 +1,25 @@
-"""The database dashboards (folder Databases): the Patroni cluster, one Postgres member, Valkey.
+"""The database dashboards (folder Databases): the Patroni cluster and one Postgres member.
 
 Built by custom.py (python3 -I modules/services/monitoring/dashboards/custom.py) with its
 helpers; see custom.py for the conventions. Started from the community dashboards (grafana.com
 25814 "PostgreSQL 18 + Patroni", 18870 "PostgreSQL Patroni", 9628 "PostgreSQL Database", 26033,
-22236/3070 etcd, 763 and 9570 Redis/Sentinel), cut down to what this setup has and arranged
+22236/3070 etcd), cut down to what this setup has and arranged
 around how it's used here:
 
 - Postgres (modules/services/monitoring/postgres.tf): Patroni scope lylat-pg18 on pg01-03, one
   leader holding keepalived's VIP, two async replicas, etcd on the same VMs as the DCS (its data
   dir on Ceph RBD, hence the slow-fsync tuning of DT-017), pgBackRest (WAL archive + daily full
-  backup on the leader) to an RGW bucket through a local haproxy. Its users are Grafana (database
-  grafana), NetBox (netbox) and dark-triage (triage). Jobs: patroni (:8008), postgres
+  backup on the leader) to an RGW bucket through a local haproxy. Its user is FreeRADIUS (database
+  radius); Grafana, NetBox and dark-triage moved to CNPG on lylat-k8s. Jobs: patroni (:8008), postgres
   (postgres_exporter :9187), etcd (:2381), haproxy-postgres (:8405), node (role postgres; the
   pg-backup textfile metrics pgbackrest_*).
-- Valkey (roots/services-config valkey.tf + valkey-monitoring.tf): NetBox's task queue (RQ,
-  database 0) and cache (database 1) on valkey01-03, one primary and two replicas, failover by
-  three Sentinels (quorum 2). Jobs: valkey (:9121) and valkey-sentinel (:9355), both
-  redis_exporter, and node (role valkey).
 
 Patroni, Postgres, pgBackRest and etcd log to the journal, which Alloy ships to Loki (app
 "patroni" carries Patroni's, Postgres' and pgBackRest's archive-push lines; app "etcd").
 """
 from custom import (
     BLUE, DB_LINK, LOGS_DASH, MERGE, NODE_DASH, OK_FAIL, OK_STEPS, ORANGE_IF_ANY, PERCENT, UP_MAP, UP_STEPS,
-    VALKEY_DASH, Board, bargauge, cell, dashboard, fixed_color, gauge, mapping, organize, override, q, query_var,
+    Board, bargauge, cell, dashboard, fixed_color, gauge, mapping, organize, override, q, query_var,
     stat, state_timeline, steps, table, timeseries,
 )
 from logs import logs, lq, per_bucket
@@ -540,245 +536,16 @@ def instance():
 
 
 
-# --- Valkey ---------------------------------------------------------------------------------
-
-VK = 'job="valkey"'
-SN = 'job="valkey-sentinel"'
-VK_NODE = 'job="node", role="valkey"'
-PRIMARY = f'on (host) (redis_instance_info{{{VK}, role="master"}})'
-NO_VALKEY = "No data from the valkey job (redis_exporter, services-config valkey-monitoring.tf) yet"
-NEED_KEYS = ("Needs redis_exporter --check-keys for NetBox's RQ keys "
-             "(REDIS_EXPORTER_CHECK_KEYS=db0=rq:queue:*,db0=rq:failed:*,db0=rq:workers)")
-# RQ deletes a queue's list when it's empty, so "no rq:queue:* key" with rq:workers present means 0 queued.
-RQ_QUEUED = f'sum(redis_key_size{{{VK}, db="db0", key=~"rq:queue:.*"}} and {PRIMARY})'
-RQ_ZERO = f'max(redis_key_size{{{VK}, db="db0", key="rq:workers"}} and {PRIMARY}) * 0'
-# What redis_exporter itself sends on every scrape; left out of the command panels.
-APP_CMDS = 'cmd!~"info|latency.*|config.*|auth|ping|slowlog.*|client.*|select|dbsize|memory.*|cluster.*|hello|command.*"'
-SENTINEL_EVENTS = r"[+-](switch-master|sdown|odown|failover|try-failover|elected-leader|selected-slave|promoted-slave|slave-reconf|convert-to-slave|tilt|reboot)"
-
-
-def valkey():
-    b = Board()
-    b.row("Status")
-    b.col(4,
-          (stat("Primary", [q(f'max by (host) (redis_instance_info{{{VK}, role="master"}})', "{{host}}", instant=True)],
-                text_mode="name", color_mode="value", thresholds=BLUE, no_value="NO PRIMARY", text_size=(12, 30),
-                desc="The Valkey that takes writes. NetBox finds it by asking the Sentinels (REDIS_SENTINELS)."), 4),
-          (stat("Sentinels say", [q(f"max by (master_address) (redis_sentinel_master_status{{{SN}}})", "{{master_address}}",
-                                    instant=True)],
-                text_mode="name", color_mode="value", thresholds=BLUE, no_value="no Sentinel data", text_size=(12, 22),
-                desc="The primary address each Sentinel reports; more than one name here means they disagree."), 4))
-    checks = [
-        ("one primary", f'count(redis_instance_info{{{VK}, role="master"}}) == bool 1'),
-        ("replicas linked", f"(count(redis_master_link_up{{{VK}}} == 1) or vector(0)) >= bool (count(redis_up{{{VK}}}) - 1)"),
-        ("Sentinels agree", f"count(count by (master_address) (redis_sentinel_master_status{{{SN}}})) == bool 1"),
-        ("Sentinel quorum", f"min(redis_sentinel_master_ckquorum_status{{{SN}}}) == bool 1"),
-        ("all Sentinels seen", f"min(redis_sentinel_master_ok_sentinels{{{SN}}}) >= bool count(redis_up{{{SN}}})"),
-        ("memory < 80 %", f"max(redis_memory_used_bytes{{{VK}}} / redis_memory_max_bytes{{{VK}}}) < bool 0.8"),
-        ("AOF/RDB writes ok", f"min(redis_aof_last_write_status{{{VK}}} * redis_rdb_last_bgsave_status{{{VK}}}) == bool 1"),
-        ("exporters up", f"min(redis_up{{{VK}}}) * min(redis_up{{{SN}}})"),
-    ]
-    b.add(stat("Checks", [q(e, name, instant=True) for name, e in checks], text_mode="value_and_name",
-               mappings=OK_FAIL, thresholds=OK_STEPS, text_size=(11, 14), orientation="horizontal", no_value=NO_VALKEY,
-               desc="One primary with both replicas linked, the three Sentinels agreeing on it with quorum (2), memory "
-                    "under 80 % of maxmemory (512 MB, policy noeviction: at 100 % writes fail and NetBox's jobs stop), "
-                    "persistence (appendonly) working."), 8, 8)
-    b.col(4,
-          (stat("Failovers in range", [q(f"max(max_over_time(redis_sentinel_master_config_epoch{{{SN}}}[$__range])) - "
-                                         f"min(min_over_time(redis_sentinel_master_config_epoch{{{SN}}}[$__range]))", instant=True)],
-                decimals=0, color_mode="value", thresholds=steps(("green", None), ("orange", 1)), text_size=(12, 30),
-                desc="Sentinel's config epoch rises by one per failover."), 4),
-          (gauge("Memory (primary)", [q(f"max(redis_memory_used_bytes{{{VK}}} / redis_memory_max_bytes{{{VK}}} and {PRIMARY})",
-                                        instant=True)],
-                 unit="percentunit", min_=0, max_=1, thresholds=steps(("green", None), ("orange", 0.8), ("red", 0.95)),
-                 desc="used_memory against maxmemory (512 MB)."), 4))
-    b.col(4,
-          (stat("NetBox clients", [
-              q(f"max(redis_connected_clients{{{VK}}} and {PRIMARY})", "connected", instant=True),
-              q(f"max(redis_blocked_clients{{{VK}}} and {PRIMARY})", "blocked (idle workers)", instant=True)],
-              text_mode="value_and_name", color_mode="value", thresholds=BLUE, decimals=0, text_size=(11, 20),
-              desc="Clients of the primary (NetBox web and worker on netbox01/02, the replicas, the exporter). RQ "
-                   "workers wait for jobs in a blocking pop, so 'blocked' is the number of idle workers."), 4),
-          (stat("Ops/s (primary)", [q(f"sum(rate(redis_commands_processed_total{{{VK}}}[$__rate_interval]) and {PRIMARY})")],
-                graph=True, color_mode="value", thresholds=BLUE, decimals=1, text_size=(12, 20)), 4))
-    b.col(4,
-          (stat("Keys", [q(f'max by (db) (redis_db_keys{{{VK}}} and {PRIMARY})', "{{db}}", instant=True)],
-                text_mode="value_and_name", color_mode="value", thresholds=BLUE, decimals=0, text_size=(11, 20),
-                desc="db0: NetBox's task queue (RQ jobs, workers, registries); db1: its cache."), 4),
-          (stat("RQ jobs queued", [q(f"{RQ_QUEUED} or {RQ_ZERO}", instant=True)],
-                decimals=0, color_mode="value", thresholds=steps(("green", None), ("orange", 10), ("red", 100)),
-                text_size=(12, 30), no_value=NEED_KEYS,
-                desc="Jobs waiting in NetBox's RQ queues (high, default, low). A growing number means netbox-worker "
-                     "is down or stuck."), 4))
-
-    b.row("Nodes")
-    cols = [
-        ("Role", f'max by (host) (redis_instance_info{{{VK}, role="master"}}) * 2 or max by (host) (redis_instance_info{{{VK}, role="slave"}})'),
-        ("Up", f"max by (host) (redis_up{{{VK}}})"),
-        ("Version", f"max by (host, valkey_version) (redis_instance_info{{{VK}}})"),
-        ("Link", f"max by (host) (redis_master_link_up{{{VK}}})"),
-        ("Behind", f"max by (host) (scalar(max(redis_master_repl_offset{{{VK}}} and {PRIMARY})) - redis_slave_repl_offset{{{VK}}})"),
-        ("Memory", f"max by (host) (redis_memory_used_bytes{{{VK}}})"),
-        ("Clients", f"max by (host) (redis_connected_clients{{{VK}}})"),
-        ("Keys", f"sum by (host) (redis_db_keys{{{VK}}})"),
-        ("AOF", f"max by (host) (redis_aof_last_write_status{{{VK}}})"),
-        ("Uptime", f"max by (host) (redis_uptime_in_seconds{{{VK}}})"),
-        ("Sentinel", f"max by (host) (redis_up{{{SN}}})"),
-    ]
-    rename = {"host": "Node", "valkey_version": "Valkey"}
-    rename.update({f"Value #{chr(65 + i)}": name for i, (name, _) in enumerate(cols)})
-    b.add(table("Nodes", [q(e, table=True) for _, e in cols],
-                desc="Behind: replication offset bytes the replica hasn't received yet. Link: the replica's link to the "
-                     "primary (empty on the primary). Sentinel: that VM's Sentinel answers its exporter.",
-                transformations=[MERGE, organize(exclude=["Time", "Value #C"], rename=rename,
-                                                 order=["Node", "Role", "Up", "Link", "Behind", "Sentinel", "Memory",
-                                                        "Clients", "Keys", "AOF", "Uptime", "Valkey"])],
-                overrides=[override("Role", {"mappings": mapping(**{"2": ("primary", "green"), "1": ("replica", "blue")})}),
-                           cell("Role", "color-background"),
-                           override("Up", {"mappings": UP_MAP}), cell("Up", "color-text"),
-                           override("Sentinel", {"mappings": UP_MAP}), cell("Sentinel", "color-text"),
-                           override("Link", {"mappings": mapping(**{"0": ("DOWN", "red"), "1": ("up", "green")})}),
-                           cell("Link", "color-text"),
-                           override("AOF", {"mappings": OK_FAIL}), cell("AOF", "color-text"),
-                           override("Behind", {"unit": "bytes"}), override("Memory", {"unit": "bytes"}),
-                           override("Uptime", {"unit": "dtdurations"}),
-                           override("Node", {"links": [{"title": "Logs of this node",
-                                                        "url": LOGS_DASH + "?var-host=${__value.raw}&" + TIME}]})],
-                no_value=NO_VALKEY, sort="Node"), 24, 5)
-
-    b.row("Failover history")
-    b.add(state_timeline("Role", [
-        q(f'max by (host) (redis_instance_info{{{VK}, role="master"}}) * 2 or max by (host) (redis_instance_info{{{VK}, role="slave"}}) '
-          f'or max by (host) (redis_up{{{VK}}} == 0)', "{{host}}")],
-        mappings=mapping(**{"2": ("primary", "green"), "1": ("replica", "blue"), "0": ("down", "red")}),
-        thresholds=steps(("red", None), ("blue", 1), ("green", 2)), no_value=NO_VALKEY), 12, 6)
-    b.add(logs("Sentinel events", f'{{host=~"valkey.*"}} |~ `{SENTINEL_EVENTS}`', max_lines=200,
-               desc="+sdown/+odown (a node unreachable), +try-failover/+elected-leader/+promoted-slave (a "
-                    "failover) and +switch-master (the new primary) from the Sentinels' logs."), 12, 6)
-
-    b.row("Replication and Sentinels")
-    b.add(timeseries("Replica lag", [
-        q(f"redis_connected_slave_lag_seconds{{{VK}}}", "{{slave_ip}} (seconds since ack)"),
-        q(f"scalar(max(redis_master_repl_offset{{{VK}}} and {PRIMARY})) - redis_slave_repl_offset{{{VK}}}", "{{host}} bytes behind"),
-    ], fill=0, min_=0, no_value=NO_VALKEY,
-        overrides=[override(".*(bytes).*", {"unit": "bytes", "custom.axisPlacement": "right"}, regex=True),
-                   override(".*(seconds).*", {"unit": "s"}, regex=True)]), 8, 7)
-    b.add(timeseries("What each Sentinel sees", [
-        q(f"redis_sentinel_master_ok_sentinels{{{SN}}}", "{{host}} Sentinels"),
-        q(f"redis_sentinel_master_ok_slaves{{{SN}}}", "{{host}} replicas"),
-    ], decimals=0, fill=0, min_=0, no_value="No data from the valkey-sentinel job yet",
-        desc="Healthy: every Sentinel sees 3 Sentinels (itself included) and 2 replicas."), 8, 7)
-    b.add(timeseries("Full and partial resyncs", [
-        q(f"increase(redis_replica_resyncs_full{{{VK}}}[1h])", "{{host}} full"),
-        q(f"increase(redis_replica_partial_resync_accepted{{{VK}}}[1h])", "{{host}} partial"),
-    ], decimals=0, fill=10, draw="bars", no_value=NO_VALKEY,
-        desc="Per hour, counted on the primary. A full resync copies the whole dataset (after a failover or a long "
-             "outage); partial ones only the backlog."), 8, 7)
-
-    b.row("Load")
-    b.add(timeseries("Commands per second (primary)", [
-        q(f'topk(10, sum by (cmd) (rate(redis_commands_total{{{VK}, {APP_CMDS}}}[$__rate_interval]) and {PRIMARY}))', "{{cmd}}")],
-        fill=10, stack=True, placement="right", no_value="No commands from NetBox in range",
-        desc="NetBox's commands (the exporters' own INFO/CONFIG/LATENCY/AUTH... left out): RQ uses lists, sorted "
-             "sets and hashes (lpush, blmove, zadd, hset, exec...), the cache get/set."), 12, 7)
-    b.add(timeseries("Latency p99 per command (primary)", [
-        q(f"topk(10, histogram_quantile(0.99, sum by (le, cmd) (rate(redis_commands_latencies_usec_bucket{{{VK}, {APP_CMDS}}}"
-          f"[$__rate_interval]) and {PRIMARY})))", "{{cmd}}")],
-        unit="µs", fill=0, placement="right", no_value="No commands from NetBox in range",
-        desc="From Valkey's per-command latency histograms (LATENCY HISTOGRAM): time inside Valkey, not the network."), 12, 7)
-    b.add(timeseries("Cache hit ratio", [
-        q(f"sum by (host) (rate(redis_keyspace_hits_total{{{VK}}}[$__rate_interval])) / "
-          f"(sum by (host) (rate(redis_keyspace_hits_total{{{VK}}}[$__rate_interval])) + "
-          f"sum by (host) (rate(redis_keyspace_misses_total{{{VK}}}[$__rate_interval])))", "{{host}}")],
-        unit="percentunit", fill=0, max_=1, no_value=NO_VALKEY,
-        desc="Lookups that found their key: NetBox's cache (db1) and RQ's polling (db0) together."), 8, 7)
-    b.add(timeseries("Network", [
-        q(f"rate(redis_net_input_bytes_total{{{VK}}}[$__rate_interval])", "{{host}} in"),
-        q(f"-rate(redis_net_output_bytes_total{{{VK}}}[$__rate_interval])", "{{host}} out"),
-    ], unit="Bps", fill=10, no_value=NO_VALKEY), 8, 7)
-    b.add(timeseries("Connections and errors", [
-        q(f"rate(redis_connections_received_total{{{VK}}}[$__rate_interval]) * 60", "{{host}} new / min"),
-        q(f"rate(redis_rejected_connections_total{{{VK}}}[$__rate_interval]) * 60 > 0", "{{host}} rejected / min"),
-        q(f"sum by (host, err) (rate(redis_errors_total{{{VK}}}[$__rate_interval])) * 60 > 0", "{{host}} {{err}} / min"),
-    ], fill=0, no_value=NO_VALKEY,
-        desc="Error replies by type (errorstats): NOAUTH/WRONGPASS mean a client with the wrong password."), 8, 7)
-
-    b.row("NetBox task queue (RQ, db0)")
-    b.add(timeseries("Jobs queued", [q(f'max by (key) (redis_key_size{{{VK}, db="db0", key=~"rq:queue:.*"}} and {PRIMARY})', "{{key}}"),
-                                     q(f"{RQ_QUEUED} or {RQ_ZERO}", "all queues")],
-                     decimals=0, fill=10, stack=True, no_value=NEED_KEYS,
-                     desc="Waiting jobs per queue (NetBox: high, default, low)."), 8, 6)
-    b.add(timeseries("Failed jobs", [q(f'max by (key) (redis_key_size{{{VK}, db="db0", key=~"rq:failed:.*"}} and {PRIMARY})', "{{key}}")],
-                     decimals=0, fill=10, no_value=NEED_KEYS,
-                     desc="RQ's failed job registry per queue (kept for result_ttl). NetBox shows them under Admin > "
-                          "Background Tasks."), 8, 6)
-    b.add(timeseries("Workers", [
-        q(f'max(redis_key_size{{{VK}, db="db0", key="rq:workers"}} and {PRIMARY})', "registered"),
-        q(f"max(redis_blocked_clients{{{VK}}} and {PRIMARY})", "idle (blocked pop)"),
-    ], decimals=0, fill=0, desc="netbox-worker processes registered with RQ (one per NetBox VM) and how many wait for work."), 8, 6)
-
-    b.row("Memory and persistence")
-    b.add(timeseries("Memory", [
-        q(f"redis_memory_used_bytes{{{VK}}}", "{{host}} used"),
-        q(f"redis_memory_used_rss_bytes{{{VK}}}", "{{host}} RSS"),
-        q(f"max(redis_memory_max_bytes{{{VK}}})", "maxmemory"),
-    ], unit="bytes", fill=0, min_=0, no_value=NO_VALKEY,
-        overrides=[override("maxmemory", {"custom.lineStyle": {"fill": "dash", "dash": [6, 4]},
-                                          "color": {"mode": "fixed", "fixedColor": "red"}})]), 8, 7)
-    b.add(timeseries("Keys per database", [q(f"redis_db_keys{{{VK}}}", "{{host}} {{db}}"),
-                                           q(f"redis_db_keys_expiring{{{VK}}}", "{{host}} {{db}} expiring")],
-                     decimals=0, fill=0, no_value=NO_VALKEY), 8, 7)
-    b.add(timeseries("Expired / evicted keys", [
-        q(f"rate(redis_expired_keys_total{{{VK}}}[$__rate_interval]) * 60", "{{host}} expired / min"),
-        q(f"rate(redis_evicted_keys_total{{{VK}}}[$__rate_interval]) * 60", "{{host}} evicted / min"),
-    ], fill=0, no_value=NO_VALKEY, desc="Eviction stays 0 with maxmemory-policy noeviction; writes fail instead.",
-        overrides=[regex_color("evicted", "red")]), 8, 7)
-    b.add(timeseries("AOF", [
-        q(f"redis_aof_current_size_bytes{{{VK}}}", "{{host}} size"),
-        q(f"redis_aof_rewrite_in_progress{{{VK}}}", "{{host}} rewriting"),
-    ], fill=0, no_value=NO_VALKEY, desc="appendonly yes: the task queue survives a restart. The AOF is rewritten "
-                                        "(compacted) when it doubles.",
-        overrides=[override(".*(size).*", {"unit": "bytes"}, regex=True),
-                   override(".*(rewriting).*", {"custom.axisPlacement": "right", "decimals": 0}, regex=True)]), 8, 7)
-    b.add(timeseries("Fragmentation", [q(f"redis_mem_fragmentation_ratio{{{VK}}}", "{{host}}")], fill=0,
-                     no_value=NO_VALKEY, desc="RSS / used. High values on a small dataset are normal (allocator overhead)."), 8, 7)
-    b.add(timeseries("Since last RDB save", [
-        q(f"time() - redis_rdb_last_save_timestamp_seconds{{{VK}}}", "{{host}}")], unit="s", fill=0, no_value=NO_VALKEY,
-        desc="Valkey also snapshots on its default save rules; replicas get one per full resync."), 8, 7)
-
-    b.row("Hosts valkey01-03")
-    b.add(timeseries("CPU", [
-        q(f'1 - avg by (host) (rate(node_cpu_seconds_total{{{VK_NODE}, mode="idle"}}[$__rate_interval]))', "{{host}}")],
-        unit="percentunit", fill=0, min_=0, max_=1, no_value="No node_exporter on the Valkey VMs yet",
-        links=[("Node Exporter Full", NODE_DASH + "?var-job=node&" + TIME)]), 8, 6)
-    b.add(timeseries("Memory used", [
-        q(f"1 - node_memory_MemAvailable_bytes{{{VK_NODE}}} / node_memory_MemTotal_bytes{{{VK_NODE}}}", "{{host}}")],
-        unit="percentunit", fill=0, min_=0, max_=1, no_value="No node_exporter on the Valkey VMs yet"), 8, 6)
-    b.add(bargauge("Root FS used", [
-        q(f'1 - node_filesystem_avail_bytes{{{VK_NODE}, mountpoint="/"}} / node_filesystem_size_bytes{{{VK_NODE}, mountpoint="/"}}',
-          "{{host}}", instant=True)], unit="percentunit", min_=0, max_=1, thresholds=PERCENT, mode="gradient",
-        no_value="No node_exporter on the Valkey VMs yet", desc="The AOF and RDB live in /var/lib/valkey."), 8, 6)
-
-    b.row("Logs", collapsed=True)
-    b.add(logs("Valkey and Sentinel log", '{host=~"valkey.*", app=~"valkey.*|redis.*"}', max_lines=300,
-               desc="valkey-server and valkey-sentinel from the journal (Alloy to Loki)."), 24, 10)
-
-    return dashboard("valkey", "Valkey (NetBox cache and queue)",
-                     "The Valkey trio behind NetBox: primary and Sentinel agreement, replication, load, NetBox's RQ task "
-                     "queue, memory and persistence.",
-                     b, tags=["databases", "valkey"], extra_links=[DB_LINK])
-
 
 def overview_row(b):
-    """Postgres and Valkey at a glance for custom.overview(): one line of tiles linking to their dashboards."""
+    """Postgres at a glance for custom.overview(): one line of tiles linking to its dashboard."""
     pg = 'job="patroni"'
     pg_link = [("Postgres cluster (Patroni)", CLUSTER_DASH + "?" + TIME)]
-    vk_link = [("Valkey", VALKEY_DASH + "?" + TIME)]
     leader = f"on (host) (patroni_primary{{{pg}}} == 1)"
     b.add(stat("Postgres leader", [q(f"max by (host) (patroni_primary{{{pg}}}) == 1", "{{host}}", instant=True)],
                text_mode="name", color_mode="value", thresholds=BLUE, no_value="NO LEADER", text_size=(12, 26),
-               links=pg_link, desc="Patroni's leader (takes the writes and holds postgres-vip). Grafana, NetBox and "
-                                   "dark-triage keep their data here."), 4, 5)
+               links=pg_link, desc="Patroni's leader (takes the writes and holds postgres-vip). FreeRADIUS keeps its "
+                                   "data here."), 8, 5)
     b.add(stat("Postgres members", [
         q(f"count(patroni_replica{{{pg}}} == 1 and on (host) patroni_postgres_streaming{{{pg}}} == 1) or vector(0)",
           "replicas streaming", instant=True),
@@ -788,26 +555,13 @@ def overview_row(b):
         overrides=[override("max lag", {"unit": "bytes", "thresholds": steps(("green", None), ("orange", 1048576))}),
                    override("replicas streaming", {"thresholds": steps(("red", None), ("orange", 1), ("green", 2))})],
         desc="Replicas streaming from the leader (2 of 2 expected) and the largest replay lag. Over 1 MiB a replica "
-             "can't take over (maximum_lag_on_failover)."), 5, 5)
+             "can't take over (maximum_lag_on_failover)."), 8, 5)
     b.add(stat("Postgres transactions/s", [
         q('sum(rate(pg_stat_database_xact_commit{job="postgres"}[$__rate_interval]) and ' + leader + ')',
           "commits")], decimals=1, graph=True, color_mode="value", thresholds=BLUE, links=pg_link,
-        desc="Commits per second on the leader, all databases."), 4, 5)
-    b.add(stat("Valkey primary", [q(f'max by (host) (redis_instance_info{{{VK}, role="master"}})', "{{host}}",
-                                    instant=True)],
-               text_mode="name", color_mode="value", thresholds=BLUE, no_value="NO PRIMARY", text_size=(12, 26),
-               links=vk_link, desc="NetBox's task queue and cache; Sentinel picks the primary."), 4, 5)
-    b.add(gauge("Valkey memory", [q(f"max(redis_memory_used_bytes{{{VK}}} / redis_memory_max_bytes{{{VK}}} and {PRIMARY})",
-                                    instant=True)],
-                unit="percentunit", min_=0, max_=1, thresholds=steps(("green", None), ("orange", 0.8), ("red", 0.95)),
-                links=vk_link, desc="used_memory / maxmemory (noeviction: at 100 % NetBox's writes fail)."), 3, 5)
-    b.add(stat("NetBox jobs queued", [q(f"{RQ_QUEUED} or {RQ_ZERO}", instant=True)], decimals=0, color_mode="value",
-               thresholds=steps(("green", None), ("orange", 10), ("red", 100)), links=vk_link, text_size=(12, 26),
-               desc="RQ jobs waiting in Valkey. Growing = netbox-worker down or stuck."), 4, 5)
-
+        desc="Commits per second on the leader, all databases."), 8, 5)
 
 DASHBOARDS = {
     "Databases/postgres-cluster.json": cluster,
     "Databases/postgres-instance.json": instance,
-    "Databases/valkey.json": valkey,
 }

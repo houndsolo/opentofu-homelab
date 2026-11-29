@@ -91,7 +91,6 @@ run "inventory_targets" {
         "Databases/mimir.json"                             = "mimir"
         "Databases/loki.json"                              = "loki"
         "Databases/telegraf.json"                          = "telegraf"
-        "Databases/valkey.json"                            = "valkey"
         "Edge/fw-wan-firewall.json"                        = "fw-wan-firewall"
         "Edge/fw-wan-overview.json"                        = "fw-wan-overview"
         "Edge/fw-wan-routing.json"                         = "fw-wan-routing"

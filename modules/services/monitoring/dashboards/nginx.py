@@ -111,7 +111,7 @@ def nginx():
     b.add(on_loki(timeseries("Upstream time p95 by site", [
         lq(f"quantile_over_time(0.95, {unwrapped('urt', '$__auto')}) by (vhost)", "{{vhost}}")],
         unit="s", calcs=("mean", "max"), no_value=NEED_LOG,
-        desc="$upstream_response_time: how long the backend VIP (grafana-vip, netbox-vip, dark-triage-vip) took. "
+        desc="$upstream_response_time: how long the backend (grafana-vip, the bao/arr VMs) took. "
              "The difference to the request time is the client side.")), 12, 8)
 
     cols = [
