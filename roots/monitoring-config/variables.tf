@@ -187,20 +187,20 @@ variable "blackbox_icmp_targets" {
 }
 
 variable "blackbox_https_targets" {
-  description = "host => https URL for probes of the sites published through the nginx reverse proxy (job blackbox-https: status, TLS, cert expiry). Keep in step with services-config var.proxy.hosts."
+  description = "host => https URL for probes of the sites by name (job blackbox-https: status, TLS, cert expiry): the nginx reverse proxy's hosts (services-config var.proxy.hosts) and the lylat-k8s Gateway's routes (roots/talos/manifests/edge)."
   type        = map(string)
   default = {
     grafana     = "https://grafana.lylat.space/api/health"
-    netbox      = "https://netbox.lylat.space/login/"
-    dark-triage = "https://dark-triage.lylat.space/api/health"
-    nextcloud   = "https://nextcloud.lylat.space/status.php"             # through the proxy to any of nc01-03
-    git         = "https://git.lylat.space/api/healthz"                  # through the proxy to Forgejo on git01 (git02 = backup): database, Valkey, storage
+    netbox      = "https://netbox.lylat.space/login/"                    # Gateway -> lylat-k8s (manifests/netbox)
+    dark-triage = "https://dark-triage.lylat.space/api/health"           # Gateway -> lylat-k8s; 200 only when the app reaches its database
+    nextcloud   = "https://nextcloud.lylat.space/status.php"             # Gateway -> lylat-k8s (manifests/nextcloud)
+    git         = "https://git.lylat.space/api/healthz"                  # Gateway -> lylat-k8s (Forgejo: database, Valkey, storage)
     jellyfin    = "https://jellyfin.lylat.space/health"                  # through the proxy to arr01 (Jellyfin; the arr apps share its VM)
     bao         = "https://bao.lylat.space/v1/sys/health?standbyok=true" # through the proxy to bao01-03: 200 = an unsealed node answered
     proxy       = "https://proxy.lylat.space/"                           # the proxy's landing page
     drawio      = "https://drawio.lylat.space/"                          # Gateway -> lylat-k8s (manifests/drawio)
-    matrix      = "https://matrix.lylat.space/_matrix/client/versions"   # through the proxy to matrix01
-    ntfy        = "https://ntfy.lylat.space/v1/health"                   # through the proxy to matrix01
+    matrix      = "https://matrix.lylat.space/_matrix/client/versions"   # Gateway -> lylat-k8s (manifests/matrix)
+    ntfy        = "https://ntfy.lylat.space/v1/health"                   # Gateway -> lylat-k8s (manifests/matrix)
     pve         = "https://pve.lylat.space/"                             # Proxmox cluster UI (greatfox's pve-greatfox isn't probed: often off)
   }
 }
@@ -209,13 +209,8 @@ variable "blackbox_http_targets" {
   description = "host => URL for HTTP 2xx probes."
   type        = map(string)
   default = {
-    netbox       = "http://10.52.12.106/login/" # NetBox VIP (netbox01/02)
+    # NetBox and dark-triage moved to lylat-k8s 2026-11-29: their VIP/VM probes went with the VMs (blackbox-https covers them).
     "llama-v100" = "http://10.12.0.10:8080/health"
-    dark-triage  = "http://10.52.13.105/api/health" # the VIP; 200 only when the app reaches its database
-    triage01     = "http://10.52.13.43/api/health"
-    triage02     = "http://10.52.13.44/api/health"
-    netbox01     = "http://10.52.12.45/login/" # NetBox HA pair (services-config netbox.tf)
-    netbox02     = "http://10.52.12.46/login/"
   }
 }
 
