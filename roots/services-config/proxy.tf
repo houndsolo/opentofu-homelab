@@ -46,9 +46,7 @@ variable "proxy" {
       grafana = { vip = "grafana-vip", port = 3000, websockets = true }
       # netbox moved to lylat-k8s 2026-11-29 (roots/talos/manifests, HTTPRoute on the Gateway).
       # dark-triage (+ alias triage) moved to lylat-k8s 2026-11-29 (roots/talos/manifests/dark-triage, via the Gateway).
-      # Nextcloud (nextcloud.tf): nc01-03, sessions shared through Valkey, so plain round robin. With
-      # nextcloud.sessions = "local" set balance = "hash $remote_addr consistent" (vault nextcloud-ha-plan).
-      nextcloud = { role = "nextcloud", port = 80, max_body = "16g", stream = true }
+      # nextcloud moved to lylat-k8s 2026-11-29 (roots/talos/manifests, HTTPRoute on the Gateway).
       # git moved to lylat-k8s 2026-11-29 (roots/talos/manifests, HTTPRoute on the Gateway).
       # arr stack (arr.tf): one VM, one host per app. Sonarr/Radarr/Prowlarr/Bazarr/Seerr use websockets for
       # live UI updates; Jellyfin streams video (no buffering, long timeouts).

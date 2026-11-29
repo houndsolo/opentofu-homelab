@@ -43,6 +43,7 @@ dns_hosts = {
   # Moved off the VMs 2026-11-29: HTTPRoutes on the Gateway (manifests/edge values routes).
   dark-triage = { CNAME = "gateway.lylat.space." }
   triage      = { CNAME = "gateway.lylat.space." }
+  nextcloud   = { CNAME = "gateway.lylat.space." }
   ntfy        = { CNAME = "gateway.lylat.space." }
   matrix      = { CNAME = "gateway.lylat.space." }
   git         = { CNAME = "gateway.lylat.space." }
