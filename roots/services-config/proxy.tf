@@ -43,9 +43,9 @@ variable "proxy" {
       # (active/passive apps). Needs balance = "" (nginx refuses backup servers with hash balancing).
       active_passive = optional(bool, false)
       })), {
-      grafana       = { vip = "grafana-vip", port = 3000, websockets = true }
-      netbox        = { vip = "netbox-vip", port = 80, max_body = "100m" }
-      "dark-triage" = { vip = "dark-triage-vip", port = 80, aliases = ["triage"] }
+      grafana = { vip = "grafana-vip", port = 3000, websockets = true }
+      netbox  = { vip = "netbox-vip", port = 80, max_body = "100m" }
+      # dark-triage (+ alias triage) moved to lylat-k8s 2026-11-29 (roots/talos/manifests/dark-triage, via the Gateway).
       # Nextcloud (nextcloud.tf): nc01-03, sessions shared through Valkey, so plain round robin. With
       # nextcloud.sessions = "local" set balance = "hash $remote_addr consistent" (vault nextcloud-ha-plan).
       nextcloud = { role = "nextcloud", port = 80, max_body = "16g", stream = true }

@@ -40,6 +40,9 @@ dns_hosts = {
   homepage = { CNAME = "gateway.lylat.space." } # the page is roots/talos/manifests/homepage/site/index.html
   whoami   = { A = "10.101.0.12" }
   drawio   = { CNAME = "gateway.lylat.space." } # roots/talos/manifests/drawio (drawio01 stopped)
+  # Moved off the VMs 2026-11-29: HTTPRoutes on the Gateway (manifests/edge values routes).
+  dark-triage = { CNAME = "gateway.lylat.space." }
+  triage      = { CNAME = "gateway.lylat.space." }
 
   # Cisco C9800-CL WLCs (hand-managed, not in the VM inventory). <wlc> = Vlan5 (10.5.x),
   # <wlc>.mgmt = GigabitEthernet1 out-of-band management.
