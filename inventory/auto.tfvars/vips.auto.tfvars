@@ -46,12 +46,6 @@ vips = {
     role        = "metrics"
     description = "Mimir in lylat-obs (mim01-03), monitoring-config metrics_settings.vip"
   }
-  postgres-vip = {
-    address     = "10.56.14.104/16"
-    vrid        = 104
-    role        = "postgres"
-    description = "Patroni leader in lylat-data (pg01-03), monitoring-config postgres_settings.vip"
-  }
   proxy-vip = {
     address     = "10.2.11.107/16"
     vrid        = 107

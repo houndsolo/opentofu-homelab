@@ -23,12 +23,6 @@ l2vnis = {
     prefix      = "10.50.11.0/24"
     description = "Grafana keepalived + alerting HA (graf01 .32, graf02 .33; VIP 10.52.11.100 in lylat-app)"
   }
-  ha_postgres = {
-    vni         = 5014
-    vlan_id     = 1014
-    prefix      = "10.50.14.0/24"
-    description = "Patroni: Postgres streaming replication, etcd peers/clients, Patroni REST API, keepalived (pg01-03 .40-.42)"
-  }
   ha_monitor = {
     vni         = 5016
     vlan_id     = 1016
