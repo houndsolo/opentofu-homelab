@@ -27,8 +27,7 @@ metadata:
 spec:
   capacity: { storage: 10Gi } # informational for static CephFS volumes (3.7 MB used today)
   accessModes: [ReadWriteMany]
-  persistentVolumeReclaimPolicy: Retain
-  storageClassName: ""
+  persistentVolumeReclaimPolicy: Retain # no storageClassName: a classless static PV (the PVC asks for "")
   csi:
     driver: cephfs.csi.ceph.com
     volumeHandle: forgejo-cephfs

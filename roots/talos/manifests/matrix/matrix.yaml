@@ -72,7 +72,7 @@ spec:
       volumes:
         - name: config
           projected: # config + token in one directory, same paths as on the VM
-            defaultMode: 0440
+            defaultMode: 288 # = 0440 (decimal: yamldecode reads a leading 0 as decimal)
             sources:
               - configMap:
                   name: continuwuity-config

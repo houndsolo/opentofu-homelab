@@ -37,8 +37,7 @@ metadata:
 spec:
   capacity: { storage: 10Gi }
   accessModes: [ReadWriteMany]
-  persistentVolumeReclaimPolicy: Retain
-  storageClassName: ""
+  persistentVolumeReclaimPolicy: Retain # no storageClassName: a classless static PV (the PVC asks for "")
   csi:
     driver: cephfs.csi.ceph.com
     volumeHandle: nextcloud-cephfs
@@ -180,7 +179,7 @@ spec:
         - name: hooks
           configMap:
             name: nextcloud-hooks
-            defaultMode: 0755 # the entrypoint skips hook scripts without the executable bit
+            defaultMode: 493 # = 0755 (decimal: yamldecode reads 0755 as 755); hook scripts need the executable bit
             items: [{ key: upgrade.sh, path: 10-upgrade.sh }]
         - name: fpm-tmp
           emptyDir: { sizeLimit: 20Gi }
