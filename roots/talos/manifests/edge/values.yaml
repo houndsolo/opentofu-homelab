@@ -5,6 +5,9 @@ gateway:
   name: lylat
   namespace: gateway # the helm release's namespace
   address: 10.101.0.20 # from the LB pool (LB-IPAM via spec.addresses), DNS gateway.lylat.space
+  sharing: # other Services on this IP (different ports); they carry the same sharing-key annotation
+    key: lylat-gateway
+    namespaces: [forgejo] # forgejo-ssh :2222
 # ClusterIssuer the certificate uses: letsencrypt (production) or letsencrypt-staging (untrusted, generous limits).
 issuer: letsencrypt
 acme:
@@ -19,3 +22,10 @@ routes:
   hello: { namespace: hello, service: hello, port: 80 }
   hubble: { namespace: kube-system, service: hubble-ui, port: 80 }
   drawio: { namespace: drawio, service: drawio, port: 80 } # manifests/drawio (moved from drawio01)
+  # Moved off the VMs 2026-11-29 (manifests/<app>); DNS switches per app at its cutover.
+  dark-triage: { namespace: dark-triage, service: dark-triage, port: 80, aliases: [triage] }
+  netbox: { namespace: netbox, service: netbox, port: 80 }
+  git: { namespace: forgejo, service: forgejo, port: 80 } # SSH :2222 = Service forgejo-ssh on the Gateway IP
+  matrix: { namespace: matrix, service: continuwuity, port: 80 }
+  ntfy: { namespace: matrix, service: ntfy, port: 80 }
+  nextcloud: { namespace: nextcloud, service: nextcloud, port: 80 }

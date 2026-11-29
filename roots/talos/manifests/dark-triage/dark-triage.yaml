@@ -1,0 +1,110 @@
+# dark-triage helpdesk (github.com/houndsolo/vc-ticketing-system), moved from triage01/02 (services-config ticketing.tf).
+# Python stdlib + psycopg; stateless: users, sessions, tokens and tickets all live in Postgres (CNPG pg-rw.db, database
+# and role "triage"), so two replicas share the work. Replaces the keepalived VIP + HA L2VNI: the Service is the VIP and
+# readiness on /api/health is the old keepalived track_script.
+# Image: built from the pinned commit (the repo's Dockerfile, python:3.13-slim, USER triage uid 1000) and pushed to the
+# Forgejo registry, tag = first 12 chars of the commit (var.ticketing.commit). Public package: no imagePullSecret.
+#   commit=651f6af8e2e51af00163cc34a9aea2339efc70c2 src=$(mktemp -d)
+#   curl -fsSL https://codeload.github.com/houndsolo/vc-ticketing-system/tar.gz/$commit | tar -xz -C $src --strip-components=1
+#   podman build --pull=newer --from docker.io/library/python:3.13.18-slim -t git.lylat.space/houndsolo/dark-triage:${commit:0:12} $src
+#   podman login git.lylat.space -u houndsolo  # password: a Forgejo token with write:package
+#   podman push git.lylat.space/houndsolo/dark-triage:${commit:0:12}
+# https://dark-triage.lylat.space (+ alias triage.lylat.space) = HTTPRoutes on the cluster Gateway (manifests/edge values.yaml routes).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: dark-triage
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dark-triage
+  namespace: dark-triage
+spec:
+  replicas: 2 # active/active: migrations and the first-admin bootstrap take a Postgres advisory lock
+  selector:
+    matchLabels: { app: dark-triage }
+  strategy:
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 } # like the VMs' canary deploy: the new pod must be ready first
+  template:
+    metadata:
+      labels: { app: dark-triage }
+    spec:
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: { app: dark-triage }
+      # python is PID 1 without a SIGTERM handler, so it ignores TERM and is killed at the deadline. Requests are
+      # short (one transaction each), so don't wait the default 30 s per pod on every rollout.
+      terminationGracePeriodSeconds: 10
+      automountServiceAccountToken: false # never talks to the API
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000 # the image's "triage" user (USER is a name; restricted needs a number to prove non-root)
+        runAsGroup: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: dark-triage
+          image: git.lylat.space/houndsolo/dark-triage:651f6af8e2e5 # = var.ticketing.commit[0:12], as on the VMs
+          env:
+            # libpq reads the password from PGPASSWORD, so it never has to be URL-encoded into DATABASE_URL.
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef: { name: dark-triage-db, key: password }
+            - name: DATABASE_URL
+              value: "postgresql://triage@pg-rw.db.svc.cluster.local:5432/triage?sslmode=require&connect_timeout=5"
+            # The Gateway's Envoy appends the real client IP as the last X-Forwarded-For entry (the nginx proxy
+            # did too, but TRUST_PROXY was off, so login throttling counted every user as the proxy's IP).
+            - { name: TRUST_PROXY, value: "1" }
+            # No ADMIN_USERNAME/ADMIN_PASSWORD: the database already has users, so the bootstrap is skipped. On an
+            # empty database the app now refuses to start instead of minting a fresh admin: a failed restore shows.
+          ports:
+            - { name: http, containerPort: 3000 }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+            readOnlyRootFilesystem: true # writes nothing: /app/data (SQLite) is unused with DATABASE_URL, no .pyc
+          # Startup runs the schema migration (under a lock) and exits if Postgres is unreachable, so the pod
+          # restarts until the database is up; it listens only afterwards.
+          startupProbe:
+            httpGet: { path: /, port: http }
+            periodSeconds: 2
+            failureThreshold: 30
+          readinessProbe: # 200 only when SELECT 1 works: a pod without its database leaves the Service
+            httpGet: { path: /api/health, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 6 # connect_timeout=5
+            failureThreshold: 2
+          livenessProbe: # the static index page: never touches the database, so a DB blip doesn't restart pods
+            httpGet: { path: /, port: http }
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 3
+          resources:
+            requests: { cpu: 20m, memory: 64Mi } # measured 31-47 MB, ~0.25% CPU on triage01/02; 27 MiB in a local test
+            limits: { memory: 256Mi }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: dark-triage
+  namespace: dark-triage
+spec:
+  maxUnavailable: 1 # node drains (Talos upgrades) take one pod at a time, like Proxmox HA kept one VM per node
+  selector:
+    matchLabels: { app: dark-triage }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: dark-triage
+  namespace: dark-triage
+spec:
+  type: ClusterIP # reached through the Gateway only
+  selector: { app: dark-triage }
+  ports:
+    - { name: http, port: 80, targetPort: http }

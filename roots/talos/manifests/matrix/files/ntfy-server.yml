@@ -1,0 +1,26 @@
+# ntfy server config, mounted from the ConfigMap ntfy-config at /etc/ntfy/server.yml (talos-addons, from
+# manifests/matrix/files). Same settings as the matrix01 VM (services-config matrix.tf) except the port;
+# reference: server/server.yml in the ntfy repo, same release as the image.
+base-url: "https://ntfy.lylat.space"
+# 8080, not 80: the pod runs as non-root with no capabilities (Pod Security restricted), so no port < 1024.
+# The Service maps 80 -> 8080.
+listen-http: ":8080"
+# Behind the Gateway (Envoy appends the client address to X-Forwarded-For).
+behind-proxy: true
+
+# Messages wait here for phones that are offline (VPN down) and are delivered when they reconnect.
+cache-file: "/var/lib/ntfy/cache.db"
+cache-duration: "24h"
+attachment-cache-dir: "/var/lib/ntfy/attachments"
+
+# Open on the internal network only (no public route; reached over the VPN / lab). UnifiedPush topics are long
+# random names the apps create, so they aren't guessable.
+auth-default-access: "read-write"
+enable-login: false
+
+# Short keepalives so the phones' connection survives VPN and mobile NAT timeouts (and stays well under the
+# Gateway's 300 s stream idle timeout).
+keepalive-interval: "25s"
+
+# Every client is internal (phones over the VPN, continuwuity's pods on 10.102/16): no per-visitor rate limits.
+visitor-request-limit-exempt-hosts: "10.0.0.0/8"

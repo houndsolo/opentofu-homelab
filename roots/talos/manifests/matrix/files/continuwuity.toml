@@ -1,0 +1,34 @@
+# continuwuity config, mounted from the ConfigMap continuwuity-config at /etc/continuwuity/continuwuity.toml
+# (talos-addons, from manifests/matrix/files). Same settings as the matrix01 VM (services-config matrix.tf);
+# reference: conduwuit-example.toml in the continuwuity repo, same release as the image.
+[global]
+# Permanent: user IDs are @<name>:matrix.lylat.space.
+server_name = "matrix.lylat.space"
+# The StatefulSet's RBD volume (data-continuwuity-0).
+database_path = "/var/lib/continuwuity"
+address = ["0.0.0.0"]
+port = 8008
+
+# Internal only: no federation with other homeservers and no key lookups through matrix.org.
+allow_federation = false
+trusted_servers = []
+
+# Accounts only with the token from the Secret continuwuity-registration-token (copied from matrix01 at
+# cutover, never in the repo). Projected into this directory beside the config; a missing file stops the
+# server at start ("Failed to read registration token file"), so it fails closed.
+allow_registration = true
+registration_token_file = "/etc/continuwuity/registration_token"
+
+# Uploads (images, files) up to 100 MiB (matrix.max_upload_mb). The Gateway's Envoy sets no body limit.
+max_request_size = 104857600
+
+# Push notifications go out to the clients' push gateways (Element's for Google push, ntfy for UnifiedPush):
+# allow requests to the lab's private ranges so ntfy.lylat.space (the Gateway, 10.101.0.20) works.
+ip_range_denylist = []
+
+# No presence (online/typing status to the other users): fewer writes, nothing lost for a few users.
+allow_local_presence = false
+
+[global.well_known]
+# Clients that start from the server name find the client API here (same host, through the Gateway).
+client = "https://matrix.lylat.space"

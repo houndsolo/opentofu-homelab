@@ -1,0 +1,198 @@
+# Forgejo (https://git.lylat.space, git over SSH on git.lylat.space:2222), moved from git01/git02 (services-config
+# forgejo.tf). Forgejo has no global lock, so every running instance runs every cron task and queue worker: the
+# VMs were active/passive for that reason, and here it is EXACTLY one pod (Recreate: a rollout stops the old pod
+# before the new one starts, so two never overlap; a crash costs a restart, as a VM failover did).
+# State, all outside the pod:
+#   Postgres  CloudNativePG pg-rw.db, database/role "forgejo", TLS without certificate checks (as on Patroni).
+#   Valkey    valkey.valkey:6379 (password), sessions/cache/queues in dbs 4/5/6 as before (no Sentinel now).
+#   CephFS    /forgejo (client.forgejo) at /var/lib/gitea: repositories, LFS, attachments, avatars, packages,
+#             the SSH host keys (clients' known_hosts stay valid) and custom/.
+# app.ini = files/app.ini (ConfigMap forgejo-config) without secrets; the secrets are env vars from Secrets.
+# HTTPS: an HTTPRoute on the cluster Gateway (manifests/edge values.yaml routes) to Service forgejo:80.
+# SSH: Service forgejo-ssh shares the Gateway's IP (10.101.0.20) on :2222, so git.lylat.space can be a CNAME
+# to the Gateway for both 443 and 2222 (needs the Gateway's infrastructure annotations, see forgejo-ssh).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: forgejo
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+# The existing CephFS directory, mounted as is (static PV): no copy at cutover, the VMs and the pod see the same
+# files. Retain: deleting the PVC never touches the data.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: forgejo-cephfs
+spec:
+  capacity: { storage: 10Gi } # informational for static CephFS volumes (3.7 MB used today)
+  accessModes: [ReadWriteMany]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  csi:
+    driver: cephfs.csi.ceph.com
+    volumeHandle: forgejo-cephfs
+    nodeStageSecretRef: { name: forgejo-cephfs-key, namespace: forgejo } # client.forgejo (talos-addons)
+    volumeAttributes:
+      clusterID: 3bf61670-e425-4e28-9566-caedf6962e35
+      fsName: cephfs
+      staticVolume: "true"
+      rootPath: /forgejo
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: forgejo-cephfs
+  namespace: forgejo
+spec:
+  accessModes: [ReadWriteMany]
+  storageClassName: ""
+  volumeName: forgejo-cephfs
+  resources:
+    requests: { storage: 10Gi }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: forgejo
+  namespace: forgejo
+spec:
+  replicas: 1 # never more: no global lock (header)
+  selector:
+    matchLabels: { app: forgejo }
+  strategy:
+    type: Recreate # old pod gone before the new one starts (a rolling update would briefly run two)
+  template:
+    metadata:
+      labels: { app: forgejo }
+    spec:
+      # One replica, so no topologySpreadConstraints. No API access needed; and no service-link env vars
+      # (FORGEJO_SSH_* etc.) next to Forgejo's own FORGEJO__* settings.
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 60 # running pushes/clones get time to finish (Quadlet TimeoutStopSec)
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000 # git in the rootless image; owns everything on /forgejo already
+        runAsGroup: 1000
+        # No fsGroup: the files are 1000:1000 already, and a recursive chown on CephFS at every start is pointless.
+        seccompProfile: { type: RuntimeDefault }
+      initContainers:
+        # environment-to-ini (docker-setup.sh, every start) writes the FORGEJO__* env vars INTO app.ini, so the
+        # file must be writable: a ConfigMap mount is read-only, hence a copy in an emptyDir.
+        - name: app-ini
+          image: codeberg.org/forgejo/forgejo:17.0.2-rootless
+          command: [cp, /config/app.ini, /etc/gitea/app.ini]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { memory: 64Mi }
+          volumeMounts:
+            - { name: config, mountPath: /config, readOnly: true }
+            - { name: etc, mountPath: /etc/gitea }
+      containers:
+        - name: forgejo
+          image: codeberg.org/forgejo/forgejo:17.0.2-rootless # same tag as software-versions containers.forgejo
+          env:
+            # As on the VMs. Without it the image uses custom/conf/app.ini, i.e. CephFS, and environment-to-ini
+            # would write the secrets there.
+            - { name: GITEA_APP_INI, value: /etc/gitea/app.ini }
+            # Secrets (talos-addons): the same values as on git01, SECRET_KEY above all (it encrypts 2FA
+            # secrets and similar in the database).
+            - name: FORGEJO__database__PASSWD
+              valueFrom: { secretKeyRef: { name: forgejo-db, key: password } }
+            - name: FORGEJO__security__SECRET_KEY
+              valueFrom: { secretKeyRef: { name: forgejo-secrets, key: secret-key } }
+            - name: FORGEJO__security__INTERNAL_TOKEN
+              valueFrom: { secretKeyRef: { name: forgejo-secrets, key: internal-token } }
+            - name: FORGEJO__server__LFS_JWT_SECRET
+              valueFrom: { secretKeyRef: { name: forgejo-secrets, key: lfs-jwt-secret } }
+            - name: FORGEJO__oauth2__JWT_SECRET
+              valueFrom: { secretKeyRef: { name: forgejo-secrets, key: oauth2-jwt-secret } }
+            # Valkey: the password sits inside the URLs, so they are built here ($(VAR) expands an env var
+            # defined above). Plain redis:// now, no Sentinel; db numbers as before.
+            - name: VALKEY_PASSWORD
+              valueFrom: { secretKeyRef: { name: valkey-auth, key: password } }
+            - name: FORGEJO__session__PROVIDER_CONFIG
+              value: "redis://:$(VALKEY_PASSWORD)@valkey.valkey.svc.cluster.local:6379/4"
+            - name: FORGEJO__cache__HOST
+              value: "redis://:$(VALKEY_PASSWORD)@valkey.valkey.svc.cluster.local:6379/5"
+            - name: FORGEJO__queue__CONN_STR
+              value: "redis://:$(VALKEY_PASSWORD)@valkey.valkey.svc.cluster.local:6379/6"
+          ports:
+            - { name: http, containerPort: 3000 }
+            - { name: ssh, containerPort: 2222 } # built-in SSH server, non-root port
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+          # /api/v1/version: the HTTP server answers, no database round trip (the Quadlet's HealthCmd), so a
+          # Postgres/Valkey outage doesn't make the kubelet restart Forgejo; /api/healthz checks both.
+          startupProbe: # a new version migrates the database before the HTTP server starts: up to 30 min
+            httpGet: { path: /api/v1/version, port: http }
+            periodSeconds: 10
+            failureThreshold: 180
+          readinessProbe:
+            httpGet: { path: /api/healthz, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet: { path: /api/v1/version, port: http }
+            periodSeconds: 30
+            timeoutSeconds: 30
+          resources:
+            requests: { cpu: 100m, memory: 256Mi } # measured 111 MB on git01 (idle, 3.7 MB of repositories)
+            limits: { memory: 1Gi } # headroom for git pack/clone and package uploads
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/gitea }
+            - { name: etc, mountPath: /etc/gitea }
+            # TMPDIR=/tmp/gitea (uploads of packages/LFS are buffered there): the volume is /tmp, so the setup
+            # script creates and chmods gitea/ itself (it can't chmod a root-owned mount point).
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: data
+          persistentVolumeClaim: { claimName: forgejo-cephfs }
+        - name: config
+          configMap: { name: forgejo-config } # files/app.ini
+        - name: etc
+          emptyDir: { medium: Memory, sizeLimit: 1Mi } # app.ini with the secrets merged in: RAM only
+        - name: tmp
+          emptyDir: { sizeLimit: 5Gi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: forgejo
+  namespace: forgejo
+spec:
+  type: ClusterIP # reached through the Gateway only
+  selector: { app: forgejo }
+  ports:
+    - { name: http, port: 80, targetPort: http }
+---
+# git over SSH: Forgejo's own SSH server, as a TCP Service (the Gateway only speaks HTTP(S) here; TCPRoute is
+# experimental-channel). It shares the Gateway Service's IP via an LB-IPAM sharing key, so git.lylat.space ->
+# 10.101.0.20 answers 443 and 2222 and the clone URLs (SSH_DOMAIN/SSH_PORT) and known_hosts don't change.
+# Sharing needs the same key + cross-namespace permission on BOTH Services: the Gateway's (cilium-gateway-lylat,
+# namespace gateway) gets them from Gateway spec.infrastructure.annotations in the edge chart:
+#   lbipam.cilium.io/sharing-key: lylat-gateway
+#   lbipam.cilium.io/sharing-cross-namespace: forgejo
+# and the same externalTrafficPolicy (Cluster, the Gateway's). Without them this Service stays <pending>.
+# Fallback, own IP: lbipam.cilium.io/ips: 10.101.0.21, drop the sharing annotations, and point a separate name
+# (or git.lylat.space itself, leaving HTTPS on the proxies) at it.
+apiVersion: v1
+kind: Service
+metadata:
+  name: forgejo-ssh
+  namespace: forgejo
+  annotations:
+    lbipam.cilium.io/ips: 10.101.0.20
+    lbipam.cilium.io/sharing-key: lylat-gateway
+    lbipam.cilium.io/sharing-cross-namespace: gateway
+spec:
+  type: LoadBalancer
+  externalTrafficPolicy: Cluster
+  selector: { app: forgejo }
+  ports:
+    - { name: ssh, port: 2222, targetPort: ssh }

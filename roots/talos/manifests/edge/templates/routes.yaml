@@ -10,7 +10,11 @@ spec:
     - name: {{ $.Values.gateway.name }}
       namespace: {{ $.Values.gateway.namespace }}
       sectionName: https
-  hostnames: ["{{ $name }}.{{ $.Values.domain }}"]
+  hostnames:
+    - "{{ $name }}.{{ $.Values.domain }}"
+    {{- range $r.aliases }}
+    - "{{ . }}.{{ $.Values.domain }}"
+    {{- end }}
   rules:
     - backendRefs:
         - name: {{ $r.service }}

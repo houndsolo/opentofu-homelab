@@ -20,6 +20,14 @@ metadata:
   namespace: {{ .Values.gateway.namespace }}
 spec:
   gatewayClassName: cilium
+  {{- with .Values.gateway.sharing }}
+  # Copied onto the generated LoadBalancer Service: LB-IPAM lets Services in these namespaces share the Gateway's IP
+  # on other ports (Forgejo SSH :2222 on 10.101.0.20, so git.lylat.space serves both 443 and 2222).
+  infrastructure:
+    annotations:
+      lbipam.cilium.io/sharing-key: {{ .key }}
+      lbipam.cilium.io/sharing-cross-namespace: {{ join "," .namespaces | quote }}
+  {{- end }}
   addresses:
     - type: IPAddress
       value: {{ .Values.gateway.address }}

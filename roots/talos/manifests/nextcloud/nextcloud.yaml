@@ -1,0 +1,269 @@
+# Nextcloud, moved from nc01-03 (services-config nextcloud.tf): php-fpm (official nextcloud:<v>-fpm image) +
+# nginx in one pod, two pods active/active behind the cluster Gateway (https://nextcloud.lylat.space, an
+# HTTPRoute in manifests/edge values.yaml routes -> Service nextcloud:80).
+#
+# Where things live (same split as on the VMs):
+#   code       /var/www/html, an emptyDir per pod: the image's entrypoint copies it from /usr/src/nextcloud on
+#              every pod start (~830 MB, seconds). Nothing in it is state.
+#   CephFS     /nextcloud (client.nextcloud, static PV below), the VMs' /var/lib/nextcloud: config/ (config.php
+#              written by the installer: instanceid, passwordsalt, secret, version - so they stay identical
+#              without any Secret), data/ (2.2 GB), custom_apps/, themes/.
+#   config     ConfigMap nextcloud-config (files/lylat.config.php) mounted OVER config/lylat.config.php: the
+#              cluster's DB, Valkey, proxies. The VMs' own lylat.config.php stays on CephFS underneath.
+#   Postgres   CloudNativePG pg-rw.db, database/role nextcloud, TLS without cert checks. Password: Secret nextcloud-db.
+#   Valkey     valkey.valkey:6379, password from Secret valkey-auth: db 2 file locking + distributed cache,
+#              db 3 PHP sessions (so no sticky sessions needed).
+#
+# Install/upgrade: the code dir is always new, so the entrypoint never installs (no NEXTCLOUD_ADMIN_*) and never
+# upgrades. files/upgrade.sh (before-starting hook) runs occ upgrade when the database is older than the code,
+# under a flock on CephFS, so two pods never upgrade at once (tested locally: one upgrades, the other waits and
+# skips). New image tag = one major version at a time, as before.
+# Background jobs: CronJob nextcloud-cron (cron.php every 5 min, never two at once), like the timer on nc01.
+# Pod Security restricted: everything runs as www-data (33:33), which owns the CephFS tree. No fsGroup: it would
+# chown the whole share on every mount.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: nextcloud
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+# The existing CephFS directory, not a provisioned subvolume. Retain: deleting the PVC must never touch the data.
+# capacity is nominal (CephFS static volumes aren't size-limited by it).
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: nextcloud-cephfs
+spec:
+  capacity: { storage: 10Gi }
+  accessModes: [ReadWriteMany]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  csi:
+    driver: cephfs.csi.ceph.com
+    volumeHandle: nextcloud-cephfs
+    nodeStageSecretRef: { name: nextcloud-cephfs-key, namespace: nextcloud } # client.nextcloud, caps on /nextcloud only
+    volumeAttributes:
+      clusterID: 3bf61670-e425-4e28-9566-caedf6962e35
+      fsName: cephfs
+      staticVolume: "true"
+      rootPath: /nextcloud
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: nextcloud-cephfs
+  namespace: nextcloud
+spec:
+  accessModes: [ReadWriteMany]
+  storageClassName: ""
+  volumeName: nextcloud-cephfs
+  resources:
+    requests: { storage: 10Gi }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nextcloud
+  namespace: nextcloud
+spec:
+  # Shared state (Postgres, Valkey, CephFS): any pod serves any request. 2 is plenty at this load (3 VMs today
+  # sat at ~160 MB each, mostly idle); raise it if php-fpm workers run out.
+  replicas: 2
+  selector:
+    matchLabels: { app: nextcloud }
+  strategy:
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 } # one new pod at a time: the first one upgrades the database
+  template:
+    metadata:
+      labels: { app: nextcloud }
+    spec:
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: { app: nextcloud }
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 33 # www-data in the nextcloud image; owns everything on CephFS /nextcloud
+        runAsGroup: 33
+        seccompProfile: { type: RuntimeDefault }
+      terminationGracePeriodSeconds: 120 # let running uploads/requests finish
+      containers:
+        - name: fpm
+          image: docker.io/library/nextcloud:35.0.3-fpm # same tag as software-versions containers.nextcloud
+          # Stock entrypoint + CMD php-fpm. As non-root it copies the code without chown (files end up 33:33)
+          # and runs the before-starting hook (files/upgrade.sh) before php-fpm.
+          env:
+            # Read by the image's nextcloud.ini; zz-lylat.ini repeats them (and wins).
+            - { name: PHP_MEMORY_LIMIT, value: 1G }
+            - { name: PHP_UPLOAD_LIMIT, value: 16G }
+            # lylat.config.php reads these with getenv(); php.ini expands ${VALKEY_PASSWORD} in session.save_path.
+            # The image's php-fpm pool keeps clear_env = no, so the workers see them too.
+            - name: NEXTCLOUD_DB_PASSWORD
+              valueFrom: { secretKeyRef: { name: nextcloud-db, key: password } }
+            - name: VALKEY_PASSWORD
+              valueFrom: { secretKeyRef: { name: valkey-auth, key: password } }
+          ports:
+            - { name: fpm, containerPort: 9000 }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+          startupProbe: # code copy + a possible occ upgrade before php-fpm listens: up to 30 min, like TimeoutStartSec
+            tcpSocket: { port: fpm }
+            periodSeconds: 10
+            failureThreshold: 180
+          livenessProbe: # php-fpm accepts connections (no database involved, so a DB outage doesn't restart pods)
+            tcpSocket: { port: fpm }
+            periodSeconds: 30
+            timeoutSeconds: 10
+          resources:
+            # Measured ~70 MiB idle (nextcloud-app on nc01; 96 MiB in a local test). Up to 16 workers x 100-200 MB
+            # under load, memory_limit 1G per request: the limit leaves room for a few heavy ones.
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { memory: 2Gi }
+          volumeMounts:
+            - { name: code, mountPath: /var/www/html }
+            - { name: cephfs, subPath: config, mountPath: /var/www/html/config }
+            - { name: cephfs, subPath: data, mountPath: /var/www/html/data }
+            - { name: cephfs, subPath: custom_apps, mountPath: /var/www/html/custom_apps }
+            - { name: cephfs, subPath: themes, mountPath: /var/www/html/themes }
+            - { name: config, subPath: lylat.config.php, mountPath: /var/www/html/config/lylat.config.php, readOnly: true }
+            - { name: php, subPath: php.ini, mountPath: /usr/local/etc/php/conf.d/zz-lylat.ini, readOnly: true }
+            - { name: php, subPath: fpm.conf, mountPath: /usr/local/etc/php-fpm.d/zz-lylat.conf, readOnly: true }
+            - { name: hooks, mountPath: /docker-entrypoint-hooks.d/before-starting, readOnly: true }
+            - { name: fpm-tmp, mountPath: /tmp } # PHP upload temp files
+        - name: nginx
+          # nginx-unprivileged at the proxy's nginx version (software-versions containers.nginx 1.30.6, Debian).
+          image: docker.io/nginxinc/nginx-unprivileged:1.30.6
+          args: [nginx, -c, /etc/nextcloud-nginx/nginx.conf, -g, "daemon off;"]
+          env:
+            - { name: NGINX_ENTRYPOINT_QUIET_LOGS, value: "1" }
+          ports:
+            - { name: http, containerPort: 8080 }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true # pid and temp files go to /tmp (tested)
+            capabilities: { drop: [ALL] }
+          readinessProbe: # through php-fpm to the database: installed, not in maintenance, no pending upgrade
+            httpGet:
+              path: /status.php
+              port: http
+              httpHeaders: [{ name: Host, value: nextcloud.lylat.space }]
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe: # nginx itself (a static file)
+            httpGet: { path: /robots.txt, port: http }
+            periodSeconds: 30
+            timeoutSeconds: 10
+          resources:
+            requests: { cpu: 20m, memory: 32Mi } # measured ~6 MiB on nc01, 13 MiB in a local test
+            limits: { memory: 256Mi }
+          volumeMounts:
+            - { name: code, mountPath: /var/www/html, readOnly: true }
+            - { name: cephfs, subPath: custom_apps, mountPath: /var/www/html/custom_apps, readOnly: true }
+            - { name: cephfs, subPath: themes, mountPath: /var/www/html/themes, readOnly: true }
+            - { name: nginx, mountPath: /etc/nextcloud-nginx, readOnly: true }
+            - { name: nginx-tmp, mountPath: /tmp } # request bodies are buffered here (up to client_max_body_size 16G)
+      volumes:
+        - name: code
+          emptyDir: { sizeLimit: 2Gi } # ~830 MB of code
+        - name: cephfs
+          persistentVolumeClaim: { claimName: nextcloud-cephfs }
+        - name: config
+          configMap: { name: nextcloud-config }
+        - name: php
+          configMap: { name: nextcloud-php }
+        - name: nginx
+          configMap: { name: nextcloud-nginx }
+        - name: hooks
+          configMap:
+            name: nextcloud-hooks
+            defaultMode: 0755 # the entrypoint skips hook scripts without the executable bit
+            items: [{ key: upgrade.sh, path: 10-upgrade.sh }]
+        - name: fpm-tmp
+          emptyDir: { sizeLimit: 20Gi }
+        - name: nginx-tmp
+          emptyDir: { sizeLimit: 20Gi }
+---
+# Background jobs (cron.php), every 5 minutes, never two at once; was the timer on nc01 only. Same image,
+# volumes and config as the fpm container; NEXTCLOUD_UPDATE=1 makes the entrypoint copy the code into the
+# pod's emptyDir first. No upgrade hook here: the Deployment's pods upgrade; while one is pending (or in
+# maintenance mode) the job skips, like the timer's ExecCondition.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: nextcloud-cron
+  namespace: nextcloud
+spec:
+  schedule: "*/5 * * * *"
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 240
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0 # the next run is 5 min away anyway
+      activeDeadlineSeconds: 3600
+      template:
+        metadata:
+          labels: { app: nextcloud-cron }
+        spec:
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 33
+            runAsGroup: 33
+            seccompProfile: { type: RuntimeDefault }
+          containers:
+            - name: cron
+              image: docker.io/library/nextcloud:35.0.3-fpm
+              args:
+                - sh
+                - -c
+                - if php -f /var/www/html/occ status -e >/dev/null; then exec php -f /var/www/html/cron.php; else echo 'nextcloud in maintenance or needs an upgrade, skipping cron.php'; fi
+              env:
+                - { name: NEXTCLOUD_UPDATE, value: "1" }
+                - { name: PHP_MEMORY_LIMIT, value: 1G }
+                - name: NEXTCLOUD_DB_PASSWORD
+                  valueFrom: { secretKeyRef: { name: nextcloud-db, key: password } }
+                - name: VALKEY_PASSWORD
+                  valueFrom: { secretKeyRef: { name: valkey-auth, key: password } }
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities: { drop: [ALL] }
+              resources:
+                requests: { cpu: 50m, memory: 128Mi }
+                limits: { memory: 1536Mi } # memory_limit 1G + the CLI's overhead
+              volumeMounts:
+                - { name: code, mountPath: /var/www/html }
+                - { name: cephfs, subPath: config, mountPath: /var/www/html/config }
+                - { name: cephfs, subPath: data, mountPath: /var/www/html/data }
+                - { name: cephfs, subPath: custom_apps, mountPath: /var/www/html/custom_apps }
+                - { name: cephfs, subPath: themes, mountPath: /var/www/html/themes }
+                - { name: config, subPath: lylat.config.php, mountPath: /var/www/html/config/lylat.config.php, readOnly: true }
+                - { name: php, subPath: php.ini, mountPath: /usr/local/etc/php/conf.d/zz-lylat.ini, readOnly: true }
+                - { name: tmp, mountPath: /tmp }
+          volumes:
+            - name: code
+              emptyDir: { sizeLimit: 2Gi }
+            - name: cephfs
+              persistentVolumeClaim: { claimName: nextcloud-cephfs }
+            - name: config
+              configMap: { name: nextcloud-config }
+            - name: php
+              configMap: { name: nextcloud-php }
+            - name: tmp
+              emptyDir: { sizeLimit: 1Gi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: nextcloud
+  namespace: nextcloud
+spec:
+  type: ClusterIP # reached through the Gateway only
+  selector: { app: nextcloud }
+  ports:
+    - { name: http, port: 80, targetPort: http }

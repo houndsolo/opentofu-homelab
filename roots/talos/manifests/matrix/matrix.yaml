@@ -1,0 +1,186 @@
+# Matrix homeserver (continuwuity) and ntfy (UnifiedPush for the phones), moved from matrix01 (services-config
+# matrix.tf). Internal only: federation is off; clients (Element X / FluffyChat over the VPN, Hermes' Matrix
+# gateway on a0-nix) use https://matrix.lylat.space, the phones' ntfy app holds a subscription to
+# https://ntfy.lylat.space. Both = HTTPRoutes on the cluster Gateway (manifests/edge values.yaml routes) + CNAMEs.
+# Server name matrix.lylat.space is permanent (every user ID ends in it).
+# State: continuwuity's embedded RocksDB (one writer: replicas 1, RBD via the StatefulSet's claim template) and
+# ntfy's message cache (its own small RBD PVC). PBS backed up the VM disk; these volumes need their own backup.
+# From talos-addons: ConfigMaps continuwuity-config and ntfy-config (manifests/matrix/files). Made at cutover by
+# the migration driver: Secret continuwuity-registration-token (key registration_token, copied from matrix01's
+# /etc/continuwuity/registration_token; never in the repo). The pod doesn't start without it.
+# Neither image has a user: both run as 1000:1000 (tested locally: --user 1000:1000 --cap-drop ALL --read-only).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: matrix
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: continuwuity
+  namespace: matrix
+spec:
+  replicas: 1 # RocksDB holds a LOCK file: one process per database, no HA
+  serviceName: continuwuity
+  selector:
+    matchLabels: { app: continuwuity }
+  persistentVolumeClaimRetentionPolicy: { whenDeleted: Retain, whenScaled: Retain } # the database outlives the app
+  template:
+    metadata:
+      labels: { app: continuwuity }
+    spec:
+      terminationGracePeriodSeconds: 60 # RocksDB flushes on SIGTERM (the Quadlet's TimeoutStopSec)
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000 # FROM scratch image, no passwd: any uid works if it owns the database
+        runAsGroup: 1000
+        fsGroup: 1000 # kubelet makes the RBD volume and the projected token group-readable for it
+        fsGroupChangePolicy: OnRootMismatch # chown only once, not on every start
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: continuwuity
+          image: ghcr.io/continuwuity/continuwuity:v26.9.4 # same tag as software-versions containers.continuwuity
+          env:
+            - { name: CONTINUWUITY_CONFIG, value: /etc/continuwuity/continuwuity.toml }
+          ports:
+            - { name: http, containerPort: 8008 }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true # writes only to the database volume
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: config, mountPath: /etc/continuwuity, readOnly: true }
+            - { name: data, mountPath: /var/lib/continuwuity }
+            - { name: tmp, mountPath: /tmp }
+          # The image has no shell or curl; kubelet's httpGet replaces the deploy's host-side curl.
+          startupProbe: # RocksDB open + compaction after an unclean stop: allow up to 5 min
+            httpGet: { path: /_matrix/client/versions, port: http }
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: { path: /_matrix/client/versions, port: http }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /_matrix/client/versions, port: http }
+            periodSeconds: 30
+            timeoutSeconds: 10
+          resources:
+            requests: { cpu: 20m, memory: 192Mi } # measured 126 MB on matrix01, 93 MiB fresh in a local test
+            limits: { memory: 1Gi } # RocksDB caches and media (thumbnails, 100 MiB uploads) spike above the idle size
+      volumes:
+        - name: config
+          projected: # config + token in one directory, same paths as on the VM
+            defaultMode: 0440
+            sources:
+              - configMap:
+                  name: continuwuity-config
+                  items: [{ key: continuwuity.toml, path: continuwuity.toml }]
+              - secret:
+                  name: continuwuity-registration-token
+                  items: [{ key: registration_token, path: registration_token }]
+        - name: tmp
+          emptyDir: { sizeLimit: 256Mi }
+  volumeClaimTemplates:
+    - metadata:
+        name: data # PVC data-continuwuity-0
+        labels: { app: continuwuity }
+      spec:
+        accessModes: [ReadWriteOnce]
+        storageClassName: ceph-rbd
+        resources:
+          requests: { storage: 5Gi } # 33 MB on matrix01 (4.7 MB media); room for years of media at this use
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: continuwuity
+  namespace: matrix
+spec:
+  type: ClusterIP # reached through the Gateway only (https://matrix.lylat.space)
+  selector: { app: continuwuity }
+  ports:
+    - { name: http, port: 80, targetPort: http }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: ntfy-data
+  namespace: matrix
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: ceph-rbd
+  resources:
+    requests: { storage: 1Gi } # 160 KB on matrix01 (cache.db, empty attachments); 1 Gi is the floor worth having
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ntfy
+  namespace: matrix
+spec:
+  replicas: 1 # SQLite cache on an RWO volume: one pod; subscriptions are in memory, so no second replica
+  selector:
+    matchLabels: { app: ntfy }
+  strategy:
+    type: Recreate # the RWO volume can't attach to a second pod during a rollout
+  template:
+    metadata:
+      labels: { app: ntfy }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000 # alpine image runs as root by default; ntfy needs nothing root-only on port 8080
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: ntfy
+          image: docker.io/binwiederhier/ntfy:v2.38.2 # same tag as software-versions containers.ntfy
+          args: [serve] # reads /etc/ntfy/server.yml
+          ports:
+            - { name: http, containerPort: 8080 } # files/ntfy-server.yml listen-http (80 on the VM)
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: config, mountPath: /etc/ntfy, readOnly: true }
+            - { name: data, mountPath: /var/lib/ntfy }
+            - { name: tmp, mountPath: /tmp }
+          startupProbe:
+            httpGet: { path: /v1/health, port: http }
+            periodSeconds: 2
+            failureThreshold: 30
+          readinessProbe:
+            httpGet: { path: /v1/health, port: http }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /v1/health, port: http }
+            periodSeconds: 30
+            timeoutSeconds: 5
+          resources:
+            requests: { cpu: 10m, memory: 48Mi } # measured 24 MB on matrix01, 22 MiB in a local test
+            limits: { memory: 256Mi }
+      volumes:
+        - name: config
+          configMap:
+            name: ntfy-config
+            items: [{ key: server.yml, path: server.yml }]
+        - name: data
+          persistentVolumeClaim: { claimName: ntfy-data }
+        - name: tmp
+          emptyDir: { sizeLimit: 64Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ntfy
+  namespace: matrix
+spec:
+  type: ClusterIP # reached through the Gateway only (https://ntfy.lylat.space); websockets + JSON/SSE streams
+  selector: { app: ntfy }
+  ports:
+    - { name: http, port: 80, targetPort: http }

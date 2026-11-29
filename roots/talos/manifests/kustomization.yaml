@@ -12,3 +12,8 @@ resources:
   - homepage/homepage.yaml
   - drawio/drawio.yaml
   - valkey/valkey.yaml
+  - dark-triage/dark-triage.yaml
+  - netbox/netbox.yaml
+  - forgejo/forgejo.yaml
+  - matrix/matrix.yaml
+  - nextcloud/nextcloud.yaml

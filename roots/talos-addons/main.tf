@@ -41,6 +41,11 @@ locals {
       "homepage/homepage.yaml",
       "drawio/drawio.yaml",
       "valkey/valkey.yaml",
+      "dark-triage/dark-triage.yaml",
+      "netbox/netbox.yaml",
+      "forgejo/forgejo.yaml",
+      "matrix/matrix.yaml",
+      "nextcloud/nextcloud.yaml",
       var.storage_example ? "ceph-csi/example-pvc.yaml" : "",
       local.s3_enabled ? "rgw-example/rgw-example.yaml" : "",
       ]) : f => {
@@ -57,7 +62,7 @@ locals {
   # merge() rather than a for-expression with a conditional: a conditional forces every manifest to one common
   # type and breaks kubernetes_manifest ("Failed to transform Object element").
   homepage_deploy = local.objects_raw["Deployment/homepage/homepage"]
-  objects = merge(local.objects_raw, {
+  objects = merge(local.objects_raw, local.app_overrides, {
     "Deployment/homepage/homepage" = merge(local.homepage_deploy, {
       spec = merge(local.homepage_deploy.spec, {
         template = merge(local.homepage_deploy.spec.template, {
@@ -94,7 +99,7 @@ resource "kubernetes_manifest" "object" {
   for_each = local.objects
   manifest = each.value
 
-  depends_on = [kubernetes_manifest.namespace, helm_release.ceph_csi_rbd, kubernetes_secret_v1.s3_credentials, kubernetes_config_map_v1.homepage_site, kubernetes_secret_v1.valkey_auth]
+  depends_on = [kubernetes_manifest.namespace, helm_release.ceph_csi_rbd, helm_release.ceph_csi_cephfs, kubernetes_secret_v1.s3_credentials, kubernetes_config_map_v1.homepage_site, kubernetes_secret_v1.valkey_auth, kubernetes_secret_v1.app, kubernetes_secret_v1.cephfs_static, kubernetes_config_map_v1.app]
 }
 
 # --- homepage ------------------------------------------------------------------------------------------------
@@ -251,7 +256,7 @@ resource "random_password" "valkey" {
 }
 
 resource "kubernetes_secret_v1" "valkey_auth" {
-  for_each = toset(["valkey"])
+  for_each = toset(["valkey", "netbox", "forgejo", "nextcloud"])
   metadata {
     name      = "valkey-auth"
     namespace = each.key
@@ -348,4 +353,95 @@ resource "helm_release" "db" {
   values = [yamlencode({ chartFiles = local.db_chart_sha256 })]
 
   depends_on = [helm_release.barman_cloud, kubernetes_secret_v1.pg_role, kubernetes_secret_v1.cnpg_s3]
+}
+
+# --- Apps moved off the VMs (2026-11-29): dark-triage, netbox, forgejo, matrix, nextcloud ---------------------------
+locals {
+  apps_moved = ["dark-triage", "netbox", "forgejo", "matrix", "nextcloud"]
+  # A hash of each app's config files, stamped on its pod templates: a changed file rolls the pods (ConfigMap mounts
+  # would otherwise only change at the next restart, and nothing would show in the plan).
+  app_files_sha256 = { for a in local.apps_moved : a => sha256(join("", [for f in sort(fileset("${local.manifests}/${a}", "files/**")) : filesha256("${local.manifests}/${a}/${f}")])) }
+  # Not live (var.apps_live): replicas 0 and CronJobs suspended. A braces for-expression builds an object, so each
+  # manifest keeps its own type (a conditional between o and merge(o, ...) would force one type; see homepage above).
+  app_overrides = merge(
+    { for k, o in local.objects_raw : k => merge(o, { spec = merge(o.spec, {
+      replicas = contains(var.apps_live, o.metadata.namespace) ? o.spec.replicas : 0
+      template = merge(o.spec.template, { metadata = merge(o.spec.template.metadata, {
+        annotations = merge(try(o.spec.template.metadata.annotations, {}), { "lylat.space/config-sha256" = local.app_files_sha256[o.metadata.namespace] })
+      }) })
+    }) }) if contains(["Deployment", "StatefulSet"], o.kind) && contains(local.apps_moved, try(o.metadata.namespace, "")) },
+    { for k, o in local.objects_raw : k => merge(o, { spec = merge(o.spec, {
+      suspend = !contains(var.apps_live, o.metadata.namespace)
+    }) }) if o.kind == "CronJob" && contains(local.apps_moved, try(o.metadata.namespace, "")) },
+  )
+
+  app_secrets_enabled = local.db_enabled && nonsensitive(var.k8s_app_secrets != null)
+  # namespace/name => data. Names and keys are what the manifests reference (secretKeyRef).
+  app_secret_names = local.app_secrets_enabled ? toset(["dark-triage/dark-triage-db", "netbox/netbox-secrets", "forgejo/forgejo-db", "forgejo/forgejo-secrets", "nextcloud/nextcloud-db"]) : toset([])
+  app_secret_data = local.app_secrets_enabled ? {
+    "dark-triage/dark-triage-db" = { password = var.app_db_passwords["triage"] }
+    "netbox/netbox-secrets" = {
+      db-password        = var.app_db_passwords["netbox"]
+      secret-key         = var.k8s_app_secrets["netbox_secret_key"]
+      api-token-pepper-1 = var.k8s_app_secrets["netbox_token_pepper"]
+    }
+    "forgejo/forgejo-db" = { password = var.app_db_passwords["forgejo"] }
+    "forgejo/forgejo-secrets" = {
+      secret-key        = var.k8s_app_secrets["forgejo_secret_key"]
+      internal-token    = var.k8s_app_secrets["forgejo_internal_token"]
+      lfs-jwt-secret    = var.k8s_app_secrets["forgejo_lfs_jwt_secret"]
+      oauth2-jwt-secret = var.k8s_app_secrets["forgejo_oauth2_jwt_secret"]
+    }
+    "nextcloud/nextcloud-db" = { password = var.app_db_passwords["nextcloud"] }
+  } : {}
+
+  cephfs_static_keys = { netbox = var.netbox_cephfs_key, forgejo = var.forgejo_cephfs_key, nextcloud = var.nextcloud_cephfs_key }
+
+  # namespace/name => { key = file under manifests/ }
+  app_config_maps = {
+    "forgejo/forgejo-config"     = { "app.ini" = "forgejo/files/app.ini" }
+    "matrix/continuwuity-config" = { "continuwuity.toml" = "matrix/files/continuwuity.toml" }
+    "matrix/ntfy-config"         = { "server.yml" = "matrix/files/ntfy-server.yml" }
+    "nextcloud/nextcloud-config" = { "lylat.config.php" = "nextcloud/files/lylat.config.php" }
+    "nextcloud/nextcloud-php"    = { "php.ini" = "nextcloud/files/php.ini", "fpm.conf" = "nextcloud/files/fpm.conf" }
+    "nextcloud/nextcloud-nginx"  = { "nginx.conf" = "nextcloud/files/nginx.conf" }
+    "nextcloud/nextcloud-hooks"  = { "upgrade.sh" = "nextcloud/files/upgrade.sh" }
+  }
+}
+
+resource "kubernetes_secret_v1" "app" {
+  for_each = local.app_secret_names
+  metadata {
+    namespace = split("/", each.key)[0]
+    name      = split("/", each.key)[1]
+  }
+  data = local.app_secret_data[each.key]
+
+  depends_on = [kubernetes_manifest.namespace]
+}
+
+# The apps' own Ceph clients for their static CephFS volumes (PV nodeStageSecretRef <app>-cephfs-key).
+resource "kubernetes_secret_v1" "cephfs_static" {
+  for_each = local.cephfs_static
+  metadata {
+    namespace = each.key
+    name      = "${each.key}-cephfs-key"
+  }
+  data = {
+    userID  = each.key # client.<app>
+    userKey = local.cephfs_static_keys[each.key]
+  }
+
+  depends_on = [kubernetes_manifest.namespace]
+}
+
+resource "kubernetes_config_map_v1" "app" {
+  for_each = local.app_config_maps
+  metadata {
+    namespace = split("/", each.key)[0]
+    name      = split("/", each.key)[1]
+  }
+  data = { for k, f in each.value : k => file("${local.manifests}/${f}") }
+
+  depends_on = [kubernetes_manifest.namespace]
 }

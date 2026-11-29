@@ -15,6 +15,8 @@ variables {
   netbox_cephfs_key    = "mock"
   forgejo_cephfs_key   = null
   nextcloud_cephfs_key = null
+  k8s_app_secrets      = { netbox_secret_key = "mock", netbox_token_pepper = "mock", forgejo_secret_key = "mock", forgejo_internal_token = "mock", forgejo_lfs_jwt_secret = "mock", forgejo_oauth2_jwt_secret = "mock" }
+  apps_live            = []
 }
 
 run "objects" {
@@ -28,7 +30,7 @@ run "objects" {
       contains(keys(local.objects), "PersistentVolumeClaim/storage-example/data") &&
       contains(keys(local.objects), "Service/hello/whoami-local") &&
       !contains(keys(local.objects), "Service/kube-system/hubble-ui-lb") &&
-      keys(local.namespaces) == ["Namespace/_/drawio", "Namespace/_/hello", "Namespace/_/homepage", "Namespace/_/s3-example", "Namespace/_/storage-example", "Namespace/_/valkey"]
+      keys(local.namespaces) == ["Namespace/_/dark-triage", "Namespace/_/drawio", "Namespace/_/forgejo", "Namespace/_/hello", "Namespace/_/homepage", "Namespace/_/matrix", "Namespace/_/netbox", "Namespace/_/nextcloud", "Namespace/_/s3-example", "Namespace/_/storage-example", "Namespace/_/valkey"]
     )
     error_message = "Every manifest file becomes kind/namespace/name objects; namespaces are applied first."
   }
@@ -130,4 +132,38 @@ run "pool_mismatch_is_caught" {
     }
   }
   expect_failures = [check.manifests_match_inventory]
+}
+
+run "apps_off_until_cutover" {
+  command = plan
+  assert {
+    condition = (
+      local.objects["Deployment/dark-triage/dark-triage"].spec.replicas == 0 &&
+      local.objects["StatefulSet/netbox/netbox"].spec.replicas == 0 &&
+      local.objects["Deployment/forgejo/forgejo"].spec.replicas == 0 &&
+      local.objects["StatefulSet/matrix/continuwuity"].spec.replicas == 0 &&
+      local.objects["Deployment/nextcloud/nextcloud"].spec.replicas == 0 &&
+      local.objects["CronJob/nextcloud/nextcloud-cron"].spec.suspend == true &&
+      length(kubernetes_secret_v1.app) == 5 && length(kubernetes_config_map_v1.app) == 7 &&
+      contains(keys(kubernetes_secret_v1.valkey_auth), "nextcloud")
+    )
+    error_message = "With apps_live empty every moved app is at replicas 0 (cron suspended); its Secrets and ConfigMaps exist."
+  }
+}
+
+run "app_goes_live" {
+  command = plan
+  variables {
+    apps_live = ["nextcloud", "dark-triage"]
+  }
+  assert {
+    condition = (
+      local.objects["Deployment/dark-triage/dark-triage"].spec.replicas == 2 &&
+      local.objects["Deployment/nextcloud/nextcloud"].spec.replicas == 2 &&
+      local.objects["CronJob/nextcloud/nextcloud-cron"].spec.suspend == false &&
+      local.objects["StatefulSet/netbox/netbox"].spec.replicas == 0 &&
+      local.objects["Deployment/nextcloud/nextcloud"].spec.template.metadata.annotations["lylat.space/config-sha256"] == local.app_files_sha256["nextcloud"]
+    )
+    error_message = "A live app gets its manifest's replicas (and its cron back); the others stay at 0."
+  }
 }

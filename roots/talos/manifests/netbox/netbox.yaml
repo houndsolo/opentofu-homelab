@@ -1,0 +1,241 @@
+# NetBox (IPAM/DCIM), moved from netbox01-02 (services-config netbox.tf): the netbox-docker image, configured only
+# through environment variables (its built-in configuration.py reads them). Two workloads, like the two Quadlets:
+#   netbox        web UI/API (Granian, 4 workers); its entrypoint runs the database migrations on start.
+#   netbox-worker rqworker (background jobs, webhooks, scripts) from the Valkey task queue.
+# State lives elsewhere, so the web pods are interchangeable: Postgres in CloudNativePG (database/role "netbox",
+# extension ltree), cache + queue in the in-cluster Valkey (no Sentinels any more), media/scripts/reports on the same
+# CephFS path as the VMs (/netbox, client.netbox), so an upload through one pod is there for the others.
+# https://netbox.lylat.space = an HTTPRoute on the cluster Gateway (manifests/edge values.yaml routes) + a CNAME;
+# the keepalived netbox-vip goes away.
+# Created by talos-addons, not here: Secrets netbox-secrets, valkey-auth, netbox-cephfs-key.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: netbox
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+# CephFS /netbox, the directory the VMs mount at /var/lib/netbox (media, reports, scripts: uid 999, group root,
+# 0775, made by the VM deploy). Static, so deleting the PVC never deletes the data.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: netbox-cephfs
+spec:
+  capacity: { storage: 10Gi }
+  accessModes: [ReadWriteMany]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  csi:
+    driver: cephfs.csi.ceph.com
+    volumeHandle: netbox-cephfs
+    nodeStageSecretRef: { name: netbox-cephfs-key, namespace: netbox } # client.netbox, caps limited to /netbox
+    volumeAttributes:
+      clusterID: 3bf61670-e425-4e28-9566-caedf6962e35
+      fsName: cephfs
+      staticVolume: "true"
+      rootPath: /netbox
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: netbox-cephfs
+  namespace: netbox
+spec:
+  accessModes: [ReadWriteMany]
+  storageClassName: ""
+  volumeName: netbox-cephfs
+  resources:
+    requests: { storage: 10Gi }
+---
+# The non-secret half of the VMs' /etc/netbox/env (secrets come from netbox-secrets / valkey-auth below).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: netbox-env
+  namespace: netbox
+data:
+  DB_HOST: pg-rw.db.svc.cluster.local
+  DB_PORT: "5432"
+  DB_NAME: netbox
+  DB_USER: netbox
+  DB_SSLMODE: require # TLS without certificate checks, as on Patroni
+  # Plain Valkey instead of REDIS_SENTINELS; same database numbers as the VMs (0 = task queue, 1 = cache).
+  REDIS_HOST: valkey.valkey.svc.cluster.local
+  REDIS_PORT: "6379"
+  REDIS_DATABASE: "0"
+  REDIS_CACHE_HOST: valkey.valkey.svc.cluster.local
+  REDIS_CACHE_PORT: "6379"
+  REDIS_CACHE_DATABASE: "1"
+  # The restored database already has its users (admin included), so the entrypoint's superuser step is a no-op
+  # on the VMs; skipping it means no default password to carry around.
+  SKIP_SUPERUSER: "true"
+  CORS_ORIGIN_ALLOW_ALL: "True"
+  CSRF_TRUSTED_ORIGINS: https://netbox.lylat.space
+  GRAPHQL_ENABLED: "true"
+  WEBHOOKS_ENABLED: "true"
+  METRICS_ENABLED: "true"
+  MEDIA_ROOT: /opt/netbox/netbox/media
+  RELEASE_CHECK_URL: https://api.github.com/repos/netbox-community/netbox/releases
+---
+# Web: a StatefulSet only for its ordering (no volumeClaimTemplates). The entrypoint migrates whenever
+# `migrate --check` fails, and two pods starting on a new image at once would both migrate. OrderedReady starts
+# netbox-0 and waits for it to be Ready (= migrated) before netbox-1, and rolling updates replace one pod at a
+# time: the VMs' canary-first deploy, also on a cold start from 0 replicas.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: netbox
+  namespace: netbox
+spec:
+  replicas: 2
+  serviceName: netbox
+  podManagementPolicy: OrderedReady
+  updateStrategy:
+    type: RollingUpdate
+  selector:
+    matchLabels: { app: netbox }
+  template:
+    metadata:
+      labels: { app: netbox }
+    spec:
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: { app: netbox }
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999 # the image's netbox user
+        runAsGroup: 0 # its group: owns the writable app dirs (and the CephFS dirs, 999:0 0775), as User=netbox:root
+        seccompProfile: { type: RuntimeDefault }
+        # No fsGroup: it would chown the CephFS tree recursively; the directories already have the right owner.
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: netbox
+          image: docker.io/netboxcommunity/netbox:v4.7.5-5.1.2 # same tag as software-versions containers.netbox
+          envFrom:
+            - configMapRef: { name: netbox-env }
+          env: # repeated in the worker on purpose: no YAML anchors (yamldecode in talos-addons)
+            - { name: DB_PASSWORD, valueFrom: { secretKeyRef: { name: netbox-secrets, key: db-password } } }
+            - { name: SECRET_KEY, valueFrom: { secretKeyRef: { name: netbox-secrets, key: secret-key } } }
+            - { name: API_TOKEN_PEPPER_1, valueFrom: { secretKeyRef: { name: netbox-secrets, key: api-token-pepper-1 } } }
+            - { name: REDIS_PASSWORD, valueFrom: { secretKeyRef: { name: valkey-auth, key: password } } }
+            - { name: REDIS_CACHE_PASSWORD, valueFrom: { secretKeyRef: { name: valkey-auth, key: password } } }
+            # /metrics: Granian runs several worker processes, so django-prometheus aggregates them through a
+            # shared directory, which must start empty (an emptyDir in RAM, like the Quadlet's tmpfs).
+            - { name: PROMETHEUS_MULTIPROC_DIR, value: /tmp/prometheus-multiproc }
+          ports:
+            - { name: http, containerPort: 8080 }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+            # Root FS stays writable (granian.pid in /tmp, Python caches); restricted doesn't require read-only.
+          volumeMounts:
+            - { name: data, mountPath: /opt/netbox/netbox/media, subPath: media }
+            - { name: data, mountPath: /opt/netbox/netbox/reports, subPath: reports }
+            - { name: data, mountPath: /opt/netbox/netbox/scripts, subPath: scripts }
+            - { name: prometheus-multiproc, mountPath: /tmp/prometheus-multiproc }
+          # /login/ is what the image's health.sh checks. A first migration on a new release can take minutes:
+          # up to 20 min, the Quadlet's TimeoutStartSec.
+          startupProbe:
+            httpGet: { path: /login/, port: http }
+            periodSeconds: 10
+            failureThreshold: 120
+          readinessProbe:
+            httpGet: { path: /login/, port: http }
+            periodSeconds: 15
+            timeoutSeconds: 10
+          livenessProbe:
+            httpGet: { path: /login/, port: http }
+            periodSeconds: 30
+            timeoutSeconds: 30 # the Quadlet's HealthTimeout
+            failureThreshold: 3
+          resources:
+            requests: { cpu: 100m, memory: 1536Mi } # measured 1.54 GB on netbox01 (4 Granian workers), ~0.2% CPU idle
+            limits: { memory: 2Gi }
+      volumes:
+        - name: data
+          persistentVolumeClaim: { claimName: netbox-cephfs }
+        - name: prometheus-multiproc
+          emptyDir: { medium: Memory, sizeLimit: 64Mi }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: netbox-worker
+  namespace: netbox
+spec:
+  replicas: 1 # one rqworker, as one per VM today handled the load; more would only add idle queue consumers
+  selector:
+    matchLabels: { app: netbox-worker }
+  template:
+    metadata:
+      labels: { app: netbox-worker }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 0
+        seccompProfile: { type: RuntimeDefault }
+      initContainers:
+        # The VMs order the worker after netbox.service; here: wait until the web pod has migrated the schema to
+        # this image's version, so jobs never run new code against an old schema.
+        - name: wait-for-migrations
+          image: docker.io/netboxcommunity/netbox:v4.7.5-5.1.2
+          command: [/bin/bash, -c, "until /opt/netbox/venv/bin/python manage.py migrate --check >/dev/null 2>&1; do echo waiting for migrations; sleep 10; done"]
+          workingDir: /opt/netbox/netbox
+          envFrom:
+            - configMapRef: { name: netbox-env }
+          env:
+            - { name: DB_PASSWORD, valueFrom: { secretKeyRef: { name: netbox-secrets, key: db-password } } }
+            - { name: SECRET_KEY, valueFrom: { secretKeyRef: { name: netbox-secrets, key: secret-key } } }
+            - { name: API_TOKEN_PEPPER_1, valueFrom: { secretKeyRef: { name: netbox-secrets, key: api-token-pepper-1 } } }
+            - { name: REDIS_PASSWORD, valueFrom: { secretKeyRef: { name: valkey-auth, key: password } } }
+            - { name: REDIS_CACHE_PASSWORD, valueFrom: { secretKeyRef: { name: valkey-auth, key: password } } }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+          resources:
+            requests: { cpu: 50m, memory: 256Mi }
+            limits: { memory: 768Mi }
+      containers:
+        - name: netbox-worker
+          image: docker.io/netboxcommunity/netbox:v4.7.5-5.1.2
+          # Straight to the worker, past the entrypoint (its migrations belong to the web pods), as on the VMs.
+          command: [/usr/bin/tini, --]
+          args: [/opt/netbox/venv/bin/python, /opt/netbox/netbox/manage.py, rqworker]
+          envFrom:
+            - configMapRef: { name: netbox-env }
+          env:
+            - { name: DB_PASSWORD, valueFrom: { secretKeyRef: { name: netbox-secrets, key: db-password } } }
+            - { name: SECRET_KEY, valueFrom: { secretKeyRef: { name: netbox-secrets, key: secret-key } } }
+            - { name: API_TOKEN_PEPPER_1, valueFrom: { secretKeyRef: { name: netbox-secrets, key: api-token-pepper-1 } } }
+            - { name: REDIS_PASSWORD, valueFrom: { secretKeyRef: { name: valkey-auth, key: password } } }
+            - { name: REDIS_CACHE_PASSWORD, valueFrom: { secretKeyRef: { name: valkey-auth, key: password } } }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: data, mountPath: /opt/netbox/netbox/media, subPath: media }
+            - { name: data, mountPath: /opt/netbox/netbox/reports, subPath: reports }
+            - { name: data, mountPath: /opt/netbox/netbox/scripts, subPath: scripts }
+          # No HTTP port; the process exits (and restarts) if it loses Valkey.
+          resources:
+            requests: { cpu: 50m, memory: 320Mi } # measured 268 MB on netbox01
+            limits: { memory: 1Gi } # scripts/reports run in here and can be larger than the idle figure
+      volumes:
+        - name: data
+          persistentVolumeClaim: { claimName: netbox-cephfs }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: netbox
+  namespace: netbox
+spec:
+  type: ClusterIP # reached through the Gateway only
+  selector: { app: netbox }
+  ports:
+    - { name: http, port: 80, targetPort: http }

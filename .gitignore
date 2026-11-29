@@ -5,6 +5,7 @@
 *.tfstate.*
 *.tfplan
 *.secret.auto.tfvars
+*.secret.auto.tfvars.json
 *.secret.tfvars
 inventory/auto.tfvars.secret/
 tooling/tests/__pycache__/
