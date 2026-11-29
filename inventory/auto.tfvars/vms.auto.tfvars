@@ -819,7 +819,7 @@ vms = {
     # https://matrix.lylat.space and https://ntfy.lylat.space via the proxy pair.
     owner              = "services-vms"
     role               = "matrix"
-    ha                 = { group = "matrix" } # Proxmox HA restarts it elsewhere if fichina dies (single VM, no spread rule)
+    ha                 = { group = "matrix", state = "stopped" } # stopped 2026-11-29: moved to lylat-k8s, deleted after verification
     node               = "fichina"
     vm_id              = 1164
     image              = "debian13"
