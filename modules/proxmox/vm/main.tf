@@ -1,10 +1,12 @@
 resource "proxmox_virtual_environment_vm" "this" {
-  name            = var.name
-  node_name       = var.vm.node
-  vm_id           = var.vm.vm_id
-  description     = local.config.description
-  tags            = local.config.tags
-  started         = local.config.started
+  name        = var.name
+  node_name   = var.vm.node
+  vm_id       = var.vm.vm_id
+  description = local.config.description
+  tags        = local.config.tags
+  # A VM whose HA state is "stopped" stays off: with started = true the provider would boot it again on every apply
+  # (and fight the HA manager), undoing a stop set in vms.auto.tfvars.
+  started         = try(var.vm.ha.state, "started") == "stopped" ? false : local.config.started
   keyboard_layout = local.config.keyboard_layout
   # HA VMs migrate (HA-aware in the provider) rather than being replaced if node_name ever
   # changes. node_name itself is ignored after creation (lifecycle below).
