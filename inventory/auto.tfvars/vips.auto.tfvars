@@ -52,18 +52,6 @@ vips = {
     role        = "postgres"
     description = "Patroni leader in lylat-data (pg01-03), monitoring-config postgres_settings.vip"
   }
-  dark-triage-vip = {
-    address     = "10.52.13.105/16"
-    vrid        = 105
-    role        = "ticketing"
-    description = "dark-triage helpdesk :80 (triage01/02), services-config ticketing.vip; users go through https://dark-triage.lylat.space (proxy)"
-  }
-  netbox-vip = {
-    address     = "10.52.12.106/16"
-    vrid        = 106
-    role        = "netbox"
-    description = "NetBox :80 (netbox01/02), services-config netbox.vip; users go through https://netbox.lylat.space (proxy)"
-  }
   proxy-vip = {
     address     = "10.2.11.107/16"
     vrid        = 107

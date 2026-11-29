@@ -23,18 +23,6 @@ l2vnis = {
     prefix      = "10.50.11.0/24"
     description = "Grafana keepalived + alerting HA (graf01 .32, graf02 .33; VIP 10.52.11.100 in lylat-app)"
   }
-  ha_netbox = {
-    vni         = 5012
-    vlan_id     = 1012
-    prefix      = "10.50.12.0/24"
-    description = "NetBox keepalived adverts (netbox01-02 .45-.46; VIP 10.52.12.106 in lylat-app)"
-  }
-  ha_triage = {
-    vni         = 5013
-    vlan_id     = 1013
-    prefix      = "10.50.13.0/24"
-    description = "dark-triage keepalived adverts (triage01-02 .43-.44; VIP 10.52.13.105 in lylat-app)"
-  }
   ha_postgres = {
     vni         = 5014
     vlan_id     = 1014
