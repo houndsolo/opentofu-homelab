@@ -382,13 +382,13 @@ locals {
         jsonData = merge({ timeInterval = "30s" }, name == local.primary ? {} : { manageAlerts = false })
       }],
       local.loki_datasource, # logging.tf
-      # Read-only PostgreSQL datasources of the app databases on the Patroni cluster (postgres.tf).
-      [for app in local.pg_grafana_apps : {
+      # Read-only PostgreSQL datasources of the app databases (Patroni or external_postgres, postgres.tf).
+      [for app in local.grafana_ds_apps : {
         name     = app == "triage" ? "dark-triage" : app
         uid      = app
         type     = "grafana-postgresql-datasource"
         access   = "proxy"
-        url      = "${local.pg_vip}:5432"
+        url      = local.grafana_db_host
         user     = "${app}_grafana"
         jsonData = { database = app, sslmode = "require", postgresVersion = 1700, timescaledb = false, maxOpenConns = 5, maxIdleConns = 2, connMaxLifetime = 14400 }
         # Expanded by Grafana from grafana.env.
@@ -554,7 +554,7 @@ locals {
         image               = var.images.grafana
         gossip_address      = local.grafana_gossip[name]
         gossip_peers        = local.grafana_peers
-        db_host             = local.grafana_db_host # postgres.tf: the Patroni VIP
+        db_host             = local.grafana_db_host # postgres.tf: external_postgres or the Patroni VIP
         root_url            = var.settings.grafana_root_url
         home_dashboard_path = local.home_dashboard_path
       })
@@ -576,7 +576,7 @@ locals {
         {
           path    = "${local.grafana_conf}/grafana.env"
           mode    = "0600"
-          content = "GF_SECURITY_ADMIN_PASSWORD=${var.secrets.grafana_admin_password}\nGF_SECURITY_SECRET_KEY=${var.secrets.grafana_secret_key}\nGF_DATABASE_PASSWORD=${var.secrets.grafana_db_password}\n${join("", [for app in local.pg_grafana_apps : "PG_APP_${upper(app)}_GRAFANA_PASSWORD=${var.postgres_app_passwords["${app}_grafana"]}\n"])}"
+          content = "GF_SECURITY_ADMIN_PASSWORD=${var.secrets.grafana_admin_password}\nGF_SECURITY_SECRET_KEY=${var.secrets.grafana_secret_key}\nGF_DATABASE_PASSWORD=${var.secrets.grafana_db_password}\n${join("", [for app in local.grafana_ds_apps : "PG_APP_${upper(app)}_GRAFANA_PASSWORD=${var.postgres_app_passwords["${app}_grafana"]}\n"])}"
           units   = ["grafana"]
           restart = true
         },

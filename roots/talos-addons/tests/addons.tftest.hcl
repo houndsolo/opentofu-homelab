@@ -9,7 +9,7 @@ variables {
   k8s_s3           = { access_key = "mock", secret_key = "mock" }
   cloudflare       = { "lylat.space" = { account_id = "mock", api_token = "mock" } }
   # CNPG + the apps moved off the VMs (2026-11-29)
-  app_db_passwords     = { forgejo = "mock", netbox = "mock", nextcloud = "mock", triage = "mock", triage_grafana = "mock", radius = "mock" }
+  app_db_passwords     = { forgejo = "mock", grafana = "mock", netbox = "mock", nextcloud = "mock", triage = "mock", triage_grafana = "mock", radius = "mock" }
   cnpg_s3              = { access_key = "mock", secret_key = "mock" }
   k8s_cephfs_key       = null
   netbox_cephfs_key    = "mock"
@@ -74,12 +74,12 @@ run "objects" {
   assert {
     condition = (
       length(helm_release.cnpg) == 1 && length(helm_release.barman_cloud) == 1 && length(helm_release.db) == 1 &&
-      length(kubernetes_secret_v1.pg_role) == 5 && alltrue([for r in ["forgejo", "netbox", "nextcloud", "triage", "triage_grafana"] : contains(keys(kubernetes_secret_v1.pg_role), r)]) &&
-      !contains(keys(kubernetes_secret_v1.pg_role), "grafana") &&
+      length(kubernetes_secret_v1.pg_role) == 6 && alltrue([for r in ["forgejo", "grafana", "netbox", "nextcloud", "triage", "triage_grafana"] : contains(keys(kubernetes_secret_v1.pg_role), r)]) &&
+      kubernetes_secret_v1.pg_role["grafana"].metadata[0].name == "pg-role-grafana" &&
       kubernetes_secret_v1.pg_role["triage_grafana"].metadata[0].name == "pg-role-triage-grafana" &&
       kubernetes_namespace_v1.db[0].metadata[0].labels["pod-security.kubernetes.io/enforce"] == "restricted"
     )
-    error_message = "With app passwords + the S3 user: CNPG operator, Barman plugin, the db chart, one role Secret per managed role (grafana excluded), restricted namespace."
+    error_message = "With app passwords + the S3 user: CNPG operator, Barman plugin, the db chart, one role Secret per role (grafana too: Grafana on the VMs uses CNPG), restricted namespace."
   }
   assert {
     condition = (

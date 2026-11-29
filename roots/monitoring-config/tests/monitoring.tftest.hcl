@@ -973,9 +973,9 @@ run "backend_ha" {
       !strcontains(nonsensitive(module.monitoring.backend_deployments.mon02), "/var/lib/monitoring/postgres") &&
       !strcontains(nonsensitive(module.monitoring.backend_deployments.mon02), "pg_isready") &&
       module.monitoring.backend_services_by_host.mon02 == ["monitoring-network", "telegraf", "pvestatd", "snmp-exporter", "blackbox-exporter", "alertmanager", "prometheus", "node-exporter", "alloy", "keepalived"] &&
-      strcontains(module.monitoring.units.graf01.grafana, "GF_DATABASE_HOST=10.56.14.104:5432")
+      strcontains(module.monitoring.units.graf01.grafana, "GF_DATABASE_HOST=postgres.lylat.space:5432")
     )
-    error_message = "No Postgres on the backends (Grafana uses the Patroni VIP); mon02 gets the rest, keepalived last."
+    error_message = "No Postgres on the backends (Grafana uses CNPG on lylat-k8s); mon02 gets the rest, keepalived last."
   }
 
   assert {

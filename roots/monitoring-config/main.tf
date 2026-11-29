@@ -220,7 +220,9 @@ module "monitoring" {
   targets  = local.targets
   settings = var.settings
   secrets = {
-    grafana_db_password    = random_password.grafana_db.result
+    # One value for both sides: app_db_passwords["grafana"] (CNPG role grafana, talos-addons) is a copy of
+    # random_password.grafana_db; the copy wins so the two can't drift.
+    grafana_db_password    = lookup(var.app_db_passwords, "grafana", random_password.grafana_db.result)
     grafana_admin_password = coalesce(var.grafana_admin_password, random_password.grafana_admin.result)
     grafana_secret_key     = random_password.grafana_secret_key.result
   }
@@ -302,6 +304,8 @@ module "monitoring" {
     } if length(clients) > 0 && contains(keys(var.app_db_passwords), app)
   }
   postgres_app_passwords = var.app_db_passwords
+  external_postgres      = var.external_postgres # variables.tf: CNPG on lylat-k8s
+  grafana_pg_apps        = var.grafana_pg_apps
   postgres_secrets = var.postgres_s3 == null ? null : {
     s3_bucket            = var.postgres_s3.bucket
     s3_access_key        = var.postgres_s3.access_key
@@ -394,8 +398,13 @@ resource "terraform_data" "grafana" {
       error_message = "${each.key} needs one addressed NIC on VLAN ${join("/", var.backend_vlan_ids)}."
     }
     precondition {
-      condition     = local.postgres_enabled
-      error_message = "Grafana's database is the Patroni cluster: it needs the role = \"postgres\" VMs and postgres_s3."
+      condition     = local.postgres_enabled || var.external_postgres != null
+      error_message = "Grafana needs a database: external_postgres, or the Patroni cluster (role = \"postgres\" VMs and postgres_s3)."
+    }
+    precondition {
+      condition = var.external_postgres == null || alltrue([for app in var.grafana_pg_apps :
+      contains(keys(nonsensitive(var.app_db_passwords)), "${app}_grafana")])
+      error_message = "Every grafana_pg_apps entry needs an <app>_grafana password in app_db_passwords."
     }
     precondition {
       condition     = var.grafana_vrrp == null || (local.grafana_nic[each.key].ha != null && local.grafana_nic[each.key].ui != null)

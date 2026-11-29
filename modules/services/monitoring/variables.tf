@@ -418,3 +418,15 @@ variable "rgw_bucket_alerts" {
     error_message = "rgw_bucket_alerts.quota_ratio must be in (0, 1] and quota_horizon_days positive."
   }
 }
+
+variable "external_postgres" {
+  description = "host:port of a Postgres outside this module (CloudNativePG on lylat-k8s): Grafana's database and its read-only app datasources. null = the Patroni VIP (postgres.tf)."
+  type        = string
+  default     = null
+}
+
+variable "grafana_pg_apps" {
+  description = "App databases Grafana reads as \"<app>_grafana\" (one datasource each, password postgres_app_passwords[\"<app>_grafana\"]) when external_postgres is set. null = the postgres_apps with grafana_grants (Patroni)."
+  type        = list(string)
+  default     = null
+}

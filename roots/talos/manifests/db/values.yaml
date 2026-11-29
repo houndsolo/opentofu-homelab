@@ -14,11 +14,11 @@ cluster:
   lbIP: 10.101.0.40 # DNS postgres.lylat.space; for the Grafana VMs (sslmode=require, as with Patroni)
 
 # Login roles = today's Patroni app roles (radius is not migrated: RADIUS is being removed). Each password comes from a
-# Secret pg-role-<name> (kubernetes.io/basic-auth) that talos-addons builds from app_db_passwords. grafana's password
-# lives in monitoring-config's state (random_password.grafana_db): managed: false leaves it to the Phase 4 handover.
+# Secret pg-role-<name> (kubernetes.io/basic-auth) that talos-addons builds from app_db_passwords. grafana's is
+# monitoring-config's random_password.grafana_db, copied into app_db_passwords["grafana"], which Grafana also uses.
 roles:
   - { name: forgejo }
-  - { name: grafana, managed: false }
+  - { name: grafana }
   - { name: netbox }
   - { name: nextcloud }
   - { name: triage }

@@ -47,8 +47,10 @@ locals {
   pg_scope     = "${local.pgs.cluster_name}${local.pg_major}" # Patroni scope, pgBackRest stanza and repo path
   etcd_scope   = local.pgs.cluster_name                       # etcd data dir and cluster token: unchanged across majors
 
-  # Grafana (main.tf): always this cluster's VIP.
-  grafana_db_host = "${local.pg_vip}:5432"
+  # Grafana (main.tf): its database and app datasources. external_postgres (CNPG on lylat-k8s) wins over this
+  # cluster's VIP; grafana_ds_apps = the app databases it reads.
+  grafana_db_host = coalesce(var.external_postgres, "${local.pg_vip}:5432")
+  grafana_ds_apps = var.external_postgres != null && var.grafana_pg_apps != null ? sort(var.grafana_pg_apps) : local.pg_grafana_apps
 
   pg_priority = { for i, name in local.pg_names : name => max(150 - 50 * i, 10) }
   pg_members  = [for name in local.pg_names : var.postgres[name].ha_address]

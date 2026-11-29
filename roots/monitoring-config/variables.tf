@@ -416,3 +416,19 @@ variable "telemetry_vlan_id" {
   type        = number
   default     = 1501
 }
+
+# Phase 4 of the lylat-k8s move (vault reports/k8s-migration-plan-2026-11-29): Grafana's database is the CNPG
+# cluster pg (roots/talos/manifests/db) through its LB IP 10.101.0.40 = postgres.lylat.space, TLS required (no
+# certificate check, as with Patroni). Role grafana's password: app_db_passwords["grafana"] (a copy of
+# random_password.grafana_db; talos-addons sets it on CNPG). null = back to the Patroni VIP.
+variable "external_postgres" {
+  description = "host:port of Grafana's Postgres outside this root (CNPG on lylat-k8s). null = the Patroni VIP."
+  type        = string
+  default     = "postgres.lylat.space:5432"
+}
+
+variable "grafana_pg_apps" {
+  description = "App databases on external_postgres that Grafana reads as <app>_grafana (passwords in app_db_passwords)."
+  type        = list(string)
+  default     = ["triage"]
+}

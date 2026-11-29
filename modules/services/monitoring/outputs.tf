@@ -205,6 +205,6 @@ output "postgres_vip" {
 }
 
 output "grafana_db_host" {
-  description = "Where Grafana's database is: the Patroni VIP (host:port)."
+  description = "Where Grafana's database is (host:port): external_postgres, else the Patroni VIP."
   value       = local.grafana_db_host
 }
