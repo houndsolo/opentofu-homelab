@@ -267,7 +267,7 @@ vms = {
     # (Patroni, database "netbox"), cache and task queue in Valkey via Sentinel (valkey01-03).
     owner              = "services-vms"
     role               = "netbox"
-    ha                 = { group = "netbox" } # Proxmox HA; never on a node with another netbox VM
+    ha                 = { group = "netbox", state = "stopped" } # stopped 2026-11-29: moved to lylat-k8s, deleted after verification
     node               = "macbeth"
     vm_id              = 1145
     image              = "debian13"
@@ -319,7 +319,7 @@ vms = {
     # (Patroni, database "netbox"), cache and task queue in Valkey via Sentinel (valkey01-03).
     owner              = "services-vms"
     role               = "netbox"
-    ha                 = { group = "netbox" } # Proxmox HA; never on a node with another netbox VM
+    ha                 = { group = "netbox", state = "stopped" } # stopped 2026-11-29: moved to lylat-k8s, deleted after verification
     node               = "venom"
     vm_id              = 1146
     image              = "debian13"
