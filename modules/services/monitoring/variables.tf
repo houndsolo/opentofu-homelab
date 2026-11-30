@@ -83,7 +83,6 @@ variable "images" {
     haproxy           = string
     telegraf          = string
     mimir             = string
-    postgres_exporter = string
   })
   validation {
     condition     = alltrue([for image in values(var.images) : can(regex("^[A-Za-z0-9][A-Za-z0-9._/:@-]*$", image))])
@@ -115,7 +114,7 @@ variable "targets" {
 }
 
 variable "secrets" {
-  description = "Generated credentials for Grafana: its database role's password (set on the Patroni leader at every deploy), the admin password and the secret key."
+  description = "Generated credentials for Grafana: its database role's password (the role on external_postgres has the same one), the admin password and the secret key."
   sensitive   = true
   type = object({
     grafana_db_password    = string
@@ -300,107 +299,6 @@ variable "metrics_secrets" {
   default = null
 }
 
-variable "postgres" {
-  description = "Patroni members (role = \"postgres\": PostgreSQL (postgres_settings.pg_major, PGDG), Patroni, etcd, pgBackRest, keepalived, haproxy to the RGWs, exporters, Alloy), keyed by VM name. Name order sets the VRRP priority (first election only). Empty, or postgres_secrets = null, leaves the cluster out (the root then refuses to deploy Grafana: its database is on this cluster)."
-  type = map(object({
-    backend_address   = string           # backend VLAN: Grafana -> the VIP, scrapes; holds the VIP
-    telemetry_address = optional(string) # lylat-telemetry (VLAN 1501): node_exporter, Alloy and other exporters listen here; null = the old address
-    ha_address        = string           # Postgres HA VLAN: replication, etcd, Patroni REST, VRRP adverts
-    interfaces = object({                # NIC names for VRRP
-      ha      = string
-      backend = string
-    })
-  }))
-  default = {}
-}
-
-variable "postgres_settings" {
-  description = "Patroni cluster: VIP (CIDR on the backend NIC), VRRP router id, cluster name (etcd data dir/token; with pg_major the Patroni scope and pgBackRest stanza, e.g. lylat-pg18), PostgreSQL major (PGDG packages), RGWs behind each member's haproxy, backup schedule/retention, Postgres parameters and the package series the deploy accepts."
-  type = object({
-    vip            = optional(string, "10.56.14.104/16")
-    vrrp_router_id = optional(number, 104)
-    cluster_name   = optional(string, "lylat-pg")
-    # PostgreSQL major version, from the PGDG repository (Debian 13 has 17 only). Changing it is a
-    # rebuild, not an in-place upgrade: the new major gets its own Patroni scope and pgBackRest
-    # stanza ("<cluster_name><pg_major>") and data dir, so the old cluster's are left untouched
-    # (dump/restore; 17 -> 18: DT-046).
-    pg_major                = number # from packages.postgresql (software-versions.auto.tfvars)
-    rgw_endpoints           = optional(list(string), ["10.27.0.12:7480", "10.27.0.13:7480", "10.27.0.17:7480"])
-    retention_days          = optional(number, 14)               # PITR window (pgBackRest time-based full retention)
-    backup_schedule         = optional(string, "*-*-* 01:30:00") # systemd OnCalendar: daily full backup on the leader
-    archive_timeout         = optional(number, 300)              # s: a WAL segment is archived at least this often when there are writes (RPO)
-    maximum_lag_on_failover = optional(number, 1048576)          # bytes: replicas further behind don't take over
-    max_connections         = optional(number, 200)              # cluster-wide: only at bootstrap, later via pgctl edit-config
-    # Synchronous replication: "quorum" (commit waits for ANY synchronous_node_count replicas), "on" (one named
-    # sync standby) or "off" (async). Never strict: with no replica left the leader falls back to async and keeps
-    # accepting writes. Set at bootstrap AND enforced on the leader by every deploy (pg-leader-setup).
-    synchronous_mode           = optional(string, "quorum")
-    synchronous_node_count     = optional(number, 1)
-    parameters                 = optional(map(string), {}) # extra/overriding local postgresql.conf parameters
-    etcd_initial_cluster_state = optional(string, "new")   # "existing" when a rebuilt member rejoins (README)
-    etcd_heartbeat_interval    = optional(number, 300)     # ms (etcd default 100): Ceph RBD fsync p99 is 125-355 ms (DT-017)
-    etcd_election_timeout      = optional(number, 3000)    # ms (etcd default 1000): ~10x the heartbeat, per the etcd tuning guide
-    bootstrap_from_backup      = optional(bool, false)     # disaster recovery: bootstrap a fresh cluster from pgBackRest (README)
-    restore_target_time        = optional(string)          # with bootstrap_from_backup: PITR target, e.g. "2026-11-20 12:00:00+00"
-    # Debian package => accepted version (dpkg glob), from packages in software-versions.auto.tfvars.
-    # A package that is missing or outside its pattern is installed at the newest apt version that
-    # matches; the deploy fails if none does.
-    package_versions = map(string)
-  })
-  validation {
-    condition = (
-      can(cidrhost(var.postgres_settings.vip, 0)) && var.postgres_settings.vrrp_router_id >= 1 && var.postgres_settings.vrrp_router_id <= 255 &&
-      can(regex("^[a-z0-9][a-z0-9-]*$", var.postgres_settings.cluster_name)) &&
-      length(var.postgres_settings.rgw_endpoints) > 0 && alltrue([for e in var.postgres_settings.rgw_endpoints : can(regex("^[0-9.]+:[0-9]+$", e))]) &&
-      var.postgres_settings.retention_days >= 1 && contains(["new", "existing"], var.postgres_settings.etcd_initial_cluster_state) &&
-      var.postgres_settings.etcd_heartbeat_interval >= 10 && var.postgres_settings.etcd_election_timeout >= 5 * var.postgres_settings.etcd_heartbeat_interval &&
-      var.postgres_settings.etcd_election_timeout <= 50000 &&
-      contains(["quorum", "on", "off"], var.postgres_settings.synchronous_mode) && var.postgres_settings.synchronous_node_count >= 1 &&
-      floor(var.postgres_settings.pg_major) == var.postgres_settings.pg_major && var.postgres_settings.pg_major >= 17 &&
-      alltrue([for k, v in var.postgres_settings.package_versions : can(regex("^[a-z0-9.+-]+$", k)) && can(regex("^[A-Za-z0-9.+~:*-]+$", v))])
-    )
-    error_message = "postgres_settings: vip is an IPv4 CIDR, vrrp_router_id 1..255, cluster_name lowercase [a-z0-9-], rgw_endpoints \"IP:port\", retention_days >= 1, etcd_initial_cluster_state new|existing, etcd_heartbeat_interval >= 10 ms, etcd_election_timeout 5x the heartbeat .. 50000 ms, synchronous_mode quorum|on|off with synchronous_node_count >= 1, pg_major an integer >= 17, package_versions package => version glob."
-  }
-}
-
-variable "postgres_apps" {
-  description = "Application databases on the Patroni cluster: database = role = key; clients = the app VMs' backend addresses (pg_hba hostssl + postgres-guard). Passwords in postgres_app_passwords."
-  type = map(object({
-    clients = list(string)
-    # Non-empty: a read-only role "<app>_grafana" (password postgres_app_passwords["<app>_grafana"])
-    # gets these privileges in the app's database ("SELECT ON tickets", "SELECT (id, name) ON users"),
-    # pg_hba admits it from the Grafana VMs, and Grafana gets a PostgreSQL datasource (uid = app).
-    grafana_grants = optional(list(string), [])
-  }))
-  default = {}
-  validation {
-    condition     = alltrue([for k, a in var.postgres_apps : can(regex("^[a-z][a-z0-9_]{0,30}$", k)) && !contains(["grafana", "postgres", "pgmon", "replicator"], k) && alltrue([for ip in a.clients : can(cidrhost("${ip}/32", 0))])])
-    error_message = "postgres_apps: keys are lowercase [a-z][a-z0-9_] (not grafana/postgres/pgmon/replicator), clients are IPv4 addresses."
-  }
-}
-
-variable "postgres_app_passwords" {
-  description = "Password per postgres_apps key."
-  sensitive   = true
-  type        = map(string)
-  default     = {}
-}
-
-variable "postgres_secrets" {
-  description = "pgBackRest's S3 bucket and keys (RGW user), the Patroni superuser/replication/REST API and postgres_exporter passwords. Grafana's role uses secrets.grafana_db_password. null leaves the cluster out."
-  sensitive   = true
-  type = object({
-    s3_bucket            = string
-    s3_access_key        = string
-    s3_secret_key        = string
-    superuser_password   = string
-    replication_password = string
-    restapi_password     = string
-    monitor_password     = string
-  })
-  default = null
-}
-
 variable "rgw_bucket_alerts" {
   description = "Thresholds of the per-bucket Ceph RGW alerts (rgw.tf; metrics from roots/monitoring-config/pve-collectors). Growth is in allocated bytes."
   type = object({
@@ -418,13 +316,23 @@ variable "rgw_bucket_alerts" {
 }
 
 variable "external_postgres" {
-  description = "host:port of a Postgres outside this module (CloudNativePG on lylat-k8s): Grafana's database and its read-only app datasources. null = the Patroni VIP (postgres.tf)."
+  description = "host:port of Grafana's Postgres (CloudNativePG on lylat-k8s): its database and the read-only app datasources (TLS required)."
   type        = string
-  default     = null
+  validation {
+    condition     = can(regex("^[A-Za-z0-9.-]+:[0-9]+$", var.external_postgres))
+    error_message = "external_postgres is host:port."
+  }
 }
 
 variable "grafana_pg_apps" {
-  description = "App databases Grafana reads as \"<app>_grafana\" (one datasource each, password postgres_app_passwords[\"<app>_grafana\"]) when external_postgres is set. null = the postgres_apps with grafana_grants (Patroni)."
+  description = "App databases on external_postgres that Grafana reads as \"<app>_grafana\" (one datasource each, uid = app; password grafana_pg_passwords[\"<app>_grafana\"])."
   type        = list(string)
-  default     = null
+  default     = []
+}
+
+variable "grafana_pg_passwords" {
+  description = "Passwords of the read-only \"<app>_grafana\" roles of grafana_pg_apps (key \"<app>_grafana\"); other keys are ignored."
+  sensitive   = true
+  type        = map(string)
+  default     = {}
 }

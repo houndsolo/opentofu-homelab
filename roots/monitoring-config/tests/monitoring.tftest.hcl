@@ -14,10 +14,8 @@ variables {
   ssh_private_key_path = "/dev/null"
   pve_api_token        = "mock@pve!mock=00000000-0000-0000-0000-000000000000"
   greatfox_api_token   = "mock@pve!mock=00000000-0000-0000-0000-000000000000"
-  postgres_settings    = {} # the defaults
   loki_s3              = { bucket = "loki", access_key = "MOCKACCESSKEY", secret_key = "mocksecretkeymocksecretkey" }
   mimir_s3             = { bucket = "mimir", access_key = "MOCKMIMIRKEY", secret_key = "mockmimirsecretmockmimirsecret" } # metrics.tftest.hcl
-  postgres_s3          = { bucket = "postgres", access_key = "MOCKPGKEY", secret_key = "mockpgsecretmockpgsecret" }       # postgres.tftest.hcl
 }
 
 run "inventory_targets" {
@@ -528,7 +526,7 @@ run "snmp_scrape_timeouts" {
   }
 }
 
-# Network, host and hardware alerts (DT-007) and the etcd ones (DT-017).
+# Network, host and hardware alerts (DT-007).
 run "infra_alerts" {
   command = plan
 
@@ -561,14 +559,11 @@ run "infra_alerts" {
       anytrue([for e in flatten([for g in yamldecode(module.monitoring.prometheus_rules).groups : g.rules[*].expr]) : startswith(e, "delta(smartmon_current_pending_sector_raw_value{job=\"node\"}[1d]) > 0")]) &&
       # Podman healthcheck transient units are not "failed services".
       contains(flatten([for g in yamldecode(module.monitoring.prometheus_rules).groups : g.rules[*].expr]), "node_systemd_unit_state{job=\"node\", state=\"failed\", name!~\"[0-9a-f]{64}-[0-9a-f]+[.]service\"} == 1") &&
-      # etcd (DT-017): WAL fsync p99 over 100 ms for 30m, and leader changes.
-      length([for r in one([for g in yamldecode(module.monitoring.prometheus_rules).groups : g.rules if g.name == "postgres"]) : r if(
-        r.alert == "EtcdWALFsyncSlow" && r["for"] == "30m" &&
-        r.expr == "histogram_quantile(0.99, sum by (host, le) (rate(etcd_disk_wal_fsync_duration_seconds_bucket{job=\"etcd\"}[10m]))) > 0.1"
-      )]) == 1 &&
-      contains(flatten([for g in yamldecode(module.monitoring.prometheus_rules).groups : g.rules[*].expr]), "increase(etcd_server_leader_changes_seen_total{job=\"etcd\"}[1h]) > 0")
+      # Patroni/etcd retired 2026-11-30: no postgres group, no etcd or Patroni rules left.
+      !contains([for g in yamldecode(module.monitoring.prometheus_rules).groups : g.name], "postgres") &&
+      length([for e in flatten([for g in yamldecode(module.monitoring.prometheus_rules).groups : g.rules[*].expr]) : e if strcontains(e, "etcd_") || strcontains(e, "patroni_")]) == 0
     )
-    error_message = "BGP resets, SMART growth, systemd (minus healthchecks) and etcd rules have the agreed expressions."
+    error_message = "BGP resets, SMART growth and systemd (minus healthchecks) rules have the agreed expressions; no Patroni/etcd rules."
   }
 
   assert {
@@ -1112,14 +1107,14 @@ run "service_vm_alloy" {
   assert {
     # services-config's Alloy (alloy.tf) on the telemetry address (lylat-telemetry), next to this root's own Alloys.
     condition = (
-      alltrue([for a in ["10.55.53.51", "10.55.53.52", "10.55.20.55", "10.55.20.56", "10.55.21.60", "10.55.10.50", "10.55.10.51"] :
+      alltrue([for a in ["10.55.53.51", "10.55.53.52", "10.55.21.60", "10.55.21.61", "10.55.21.62", "10.55.10.50", "10.55.10.51"] :
       strcontains(module.monitoring.prometheus_config, "${a}:12345")]) &&
       strcontains(module.monitoring.prometheus_config, "10.55.16.30:12345") &&
-      # rad01/02 in the node job with their role (overview hosts and VIP tables).
-      strcontains(module.monitoring.prometheus_config, "10.55.20.55:9100") &&
-      strcontains(module.monitoring.prometheus_config, "\"role\": \"radius\"")
+      # bao01-03 in the node job with their role (overview hosts and VIP tables).
+      strcontains(module.monitoring.prometheus_config, "10.55.21.60:9100") &&
+      strcontains(module.monitoring.prometheus_config, "\"role\": \"bao\"")
     )
-    error_message = "Scrape Alloy on every services-config VM's telemetry address :12345 and node_exporter on rad01/02 (role radius)."
+    error_message = "Scrape Alloy on every services-config VM's telemetry address :12345 and node_exporter on bao01-03 (role bao)."
   }
 
   assert {

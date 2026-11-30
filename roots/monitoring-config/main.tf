@@ -14,9 +14,9 @@ locals {
   proxy_vms      = { for name, vm in local.service_vms : name => vm if vm.role == "proxy" }
   # The roles services-config configures (node_exporter and Grafana Alloy from there), in the order of the
   # node job's targets. Alloy: HTTP on the telemetry address (alloy job); it pushes to Loki's telemetry VIP
-  # (logging-guard allows 10.55.0.0/16 on 3100). NetBox, dark-triage, Valkey, Nextcloud, Forgejo and Matrix
-  # moved to lylat-k8s 2026-11-29 (no VMs left).
-  service_config_roles = ["dns", "radius", "arr", "bao", "drawio", "hermes", "proxy"]
+  # (logging-guard allows 10.55.0.0/16 on 3100). NetBox, dark-triage, Valkey, Nextcloud, Forgejo, Matrix and
+  # draw.io moved to lylat-k8s 2026-11-29; FreeRADIUS and Patroni were retired (no VMs left).
+  service_config_roles = ["dns", "arr", "bao", "hermes", "proxy"]
   alloy_service_vms    = { for name, vm in local.service_vms : name => vm if contains(local.service_config_roles, coalesce(vm.role, "-")) }
   deploy_vms           = merge(local.monitoring_vms, local.grafana_vms, local.logging_vms)
 
@@ -124,7 +124,6 @@ locals {
       ]]),
       [for name in keys(local.logging_vms) : { host = name, address = coalesce(local.telemetry_address[name], local.backend_address[name], "0.0.0.0"), labels = { role = "logging" } }],
       [for name, n in local.metrics_nic : { host = name, address = coalesce(local.telemetry_address[name], try(n.backend.address, "0.0.0.0")), labels = { role = "metrics" } } if local.mimir_enabled],
-      [for name, n in local.postgres_nic : { host = name, address = coalesce(local.telemetry_address[name], try(n.backend.address, "0.0.0.0")), labels = { role = "postgres" } } if local.postgres_enabled],
       [for name, address in local.pve_nodes : { host = name, address = address, labels = { role = "proxmox" } }],
       [for host, address in var.node_extra_targets : { host = host, address = address, labels = {} }],
     )
@@ -205,7 +204,7 @@ module "monitoring" {
   # From inventory/auto.tfvars/software-versions.auto.tfvars (the module needs exactly these keys).
   images = { for k in [
     "prometheus", "alertmanager", "node_exporter", "snmp_exporter", "blackbox_exporter", "pve_exporter",
-    "grafana", "loki", "alloy", "haproxy", "telegraf", "mimir", "postgres_exporter",
+    "grafana", "loki", "alloy", "haproxy", "telegraf", "mimir",
   ] : k => local.container_images[k] }
   targets  = local.targets
   settings = var.settings
@@ -273,39 +272,11 @@ module "monitoring" {
     s3_secret_key = var.mimir_s3.secret_key
   }
 
-  # postgres.tf: the Patroni cluster on the role = "postgres" VMs, once the RGW keys are set.
-  postgres = {
-    for name, n in local.postgres_nic : name => {
-      ha_address        = try(n.ha.address, "0.0.0.0")
-      backend_address   = try(n.backend.address, "0.0.0.0")
-      telemetry_address = local.telemetry_address[name]
-      interfaces        = { ha = try(n.ha.interface, "none"), backend = try(n.backend.interface, "none") }
-    }
-  }
-  # pg_major and the package pins come from packages in software-versions.auto.tfvars (postgres.tf).
-  postgres_settings = merge(var.postgres_settings, { pg_major = local.pg_major, package_versions = local.pg_package_versions })
-  # Application databases on Patroni (postgres.tf postgres_app_roles): FreeRADIUS (role "radius" VMs) connects
-  # from its backend VLAN addresses with the shared password from app-db.secret.auto.tfvars. dark-triage, NetBox,
-  # Nextcloud and Forgejo moved to lylat-k8s (CNPG) 2026-11-29.
-  postgres_apps = {
-    for app, clients in local.postgres_app_clients : app => {
-      clients        = clients
-      grafana_grants = contains(keys(var.app_db_passwords), "${app}_grafana") ? lookup(local.postgres_app_grafana_grants, app, []) : []
-    } if length(clients) > 0 && contains(keys(var.app_db_passwords), app)
-  }
-  postgres_app_passwords = var.app_db_passwords
-  external_postgres      = var.external_postgres # variables.tf: CNPG on lylat-k8s
-  grafana_pg_apps        = var.grafana_pg_apps
-  postgres_secrets = var.postgres_s3 == null ? null : {
-    s3_bucket            = var.postgres_s3.bucket
-    s3_access_key        = var.postgres_s3.access_key
-    s3_secret_key        = var.postgres_s3.secret_key
-    superuser_password   = random_password.pg_superuser.result
-    replication_password = random_password.pg_replication.result
-    restapi_password     = random_password.pg_restapi.result
-    monitor_password     = random_password.pg_monitor.result
-  }
-  rgw_bucket_alerts = var.rgw_bucket_alerts # pve-collectors/rgw-bucket-stats.py
+  # Grafana's database and the dark-triage datasource: CNPG on lylat-k8s (variables.tf external_postgres).
+  external_postgres    = var.external_postgres
+  grafana_pg_apps      = var.grafana_pg_apps
+  grafana_pg_passwords = var.app_db_passwords
+  rgw_bucket_alerts    = var.rgw_bucket_alerts # pve-collectors/rgw-bucket-stats.py
 }
 
 resource "terraform_data" "backend" {
@@ -370,9 +341,9 @@ resource "terraform_data" "backend" {
 resource "terraform_data" "grafana" {
   for_each = local.grafana_vms
 
-  # Grafana needs Postgres (the Patroni cluster) and the datasources on the backend.
+  # Grafana needs the datasources on the backend; its database is CNPG (external_postgres).
   # Its "prometheus" datasource points at Mimir once mimir_s3 is set: wait for a healthy Mimir (metrics.tf).
-  depends_on = [terraform_data.backend, terraform_data.postgres, terraform_data.metrics]
+  depends_on = [terraform_data.backend, terraform_data.metrics]
 
   triggers_replace = [
     sha256(module.monitoring.grafana_deployments[each.key]),
@@ -388,11 +359,7 @@ resource "terraform_data" "grafana" {
       error_message = "${each.key} needs one addressed NIC on VLAN ${join("/", var.backend_vlan_ids)}."
     }
     precondition {
-      condition     = local.postgres_enabled || var.external_postgres != null
-      error_message = "Grafana needs a database: external_postgres, or the Patroni cluster (role = \"postgres\" VMs and postgres_s3)."
-    }
-    precondition {
-      condition = var.external_postgres == null || alltrue([for app in var.grafana_pg_apps :
+      condition = alltrue([for app in var.grafana_pg_apps :
       contains(keys(nonsensitive(var.app_db_passwords)), "${app}_grafana")])
       error_message = "Every grafana_pg_apps entry needs an <app>_grafana password in app_db_passwords."
     }

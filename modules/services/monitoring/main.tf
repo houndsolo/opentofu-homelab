@@ -45,7 +45,7 @@ locals {
     }
   }) : ""
 
-  # node_exporter on every VM here (backends, Grafana, logging.tf, metrics.tf, postgres.tf): its volumes and
+  # node_exporter on every VM here (backends, Grafana, logging.tf, metrics.tf): its volumes and
   # collector flags are in templates/node-exporter.container.tftpl (services-config's template has the same
   # flags). Besides the defaults: the collectors Node Exporter Full graphs that are off by default
   # (processes, tcpstat, interrupts) and systemd, which asks systemd over the host's D-Bus system socket
@@ -174,7 +174,6 @@ locals {
     local.wlc_scrape_configs,      # telemetry.tf
     local.pvestatd_scrape_configs, # pvestatd.tf
     local.mimir_scrape_configs,    # metrics.tf
-    local.postgres_scrape_configs, # postgres.tf
     local.nginx_scrape_configs,    # nginx.tf
     local.bind_scrape_configs,     # bind.tf
   )
@@ -226,7 +225,7 @@ locals {
           annotations = { summary = "{{ $labels.instance }} {{ $labels.mountpoint }} has under 10% free" }
         },
       ]
-    }], local.storage_health_rules, local.infra_rules, local.logging_rules, local.wlc_rules, local.pvestatd_rules, local.mimir_rules, local.backend_rules, local.postgres_rules, local.rgw_rules, local.nginx_rules, local.bind_rules) # infra-alerts.tf, logging.tf, telemetry.tf, pvestatd.tf, metrics.tf, backends.tf, postgres.tf, rgw.tf, nginx.tf, bind.tf
+    }], local.storage_health_rules, local.infra_rules, local.logging_rules, local.wlc_rules, local.pvestatd_rules, local.mimir_rules, local.backend_rules, local.rgw_rules, local.nginx_rules, local.bind_rules) # infra-alerts.tf, logging.tf, telemetry.tf, pvestatd.tf, metrics.tf, backends.tf, rgw.tf, nginx.tf, bind.tf
   })
 
   # Per-OSD BlueStore stalls (the mixin only has the cluster-wide BLUESTORE_SLOW_OP_ALERT health
@@ -375,7 +374,7 @@ locals {
         jsonData = merge({ timeInterval = "30s" }, name == local.primary ? {} : { manageAlerts = false })
       }],
       local.loki_datasource, # logging.tf
-      # Read-only PostgreSQL datasources of the app databases (Patroni or external_postgres, postgres.tf).
+      # Read-only PostgreSQL datasources of the app databases on external_postgres (CNPG), grafana_pg_apps.
       [for app in local.grafana_ds_apps : {
         name     = app == "triage" ? "dark-triage" : app
         uid      = app
@@ -388,6 +387,11 @@ locals {
         secureJsonData = { password = "$PG_APP_${upper(app)}_GRAFANA_PASSWORD" }
     }])
   })
+
+  # Grafana's database and the app databases it reads (one datasource each): Postgres outside this module
+  # (CloudNativePG on lylat-k8s). The Patroni cluster that held them before was retired 2026-11-30.
+  grafana_db_host = var.external_postgres
+  grafana_ds_apps = sort(var.grafana_pg_apps)
 
   # Dashboards: dashboards/<Folder>/<name>.json becomes Grafana folder <Folder>.
   # Files are minified (and so checked to be valid JSON) at plan time.
@@ -547,7 +551,7 @@ locals {
         image               = var.images.grafana
         gossip_address      = local.grafana_gossip[name]
         gossip_peers        = local.grafana_peers
-        db_host             = local.grafana_db_host # postgres.tf: external_postgres or the Patroni VIP
+        db_host             = local.grafana_db_host # external_postgres (CNPG on lylat-k8s)
         root_url            = var.settings.grafana_root_url
         home_dashboard_path = local.home_dashboard_path
       })
@@ -569,7 +573,7 @@ locals {
         {
           path    = "${local.grafana_conf}/grafana.env"
           mode    = "0600"
-          content = "GF_SECURITY_ADMIN_PASSWORD=${var.secrets.grafana_admin_password}\nGF_SECURITY_SECRET_KEY=${var.secrets.grafana_secret_key}\nGF_DATABASE_PASSWORD=${var.secrets.grafana_db_password}\n${join("", [for app in local.grafana_ds_apps : "PG_APP_${upper(app)}_GRAFANA_PASSWORD=${var.postgres_app_passwords["${app}_grafana"]}\n"])}"
+          content = "GF_SECURITY_ADMIN_PASSWORD=${var.secrets.grafana_admin_password}\nGF_SECURITY_SECRET_KEY=${var.secrets.grafana_secret_key}\nGF_DATABASE_PASSWORD=${var.secrets.grafana_db_password}\n${join("", [for app in local.grafana_ds_apps : "PG_APP_${upper(app)}_GRAFANA_PASSWORD=${var.grafana_pg_passwords["${app}_grafana"]}\n"])}"
           units   = ["grafana"]
           restart = true
         },
@@ -615,6 +619,6 @@ module "grafana_deploy" {
   checks       = concat([local.alloy_check[each.key]], local.grafana_ha_checks)
   post_install = local.grafana_ha_post_install
   units        = concat(["grafana", "node-exporter", "alloy"], local.grafana_ha_services)
-  # The unit's HealthCmd proves Grafana serves; /api/health also needs its database (the Patroni VIP).
+  # The unit's HealthCmd proves Grafana serves; /api/health also needs its database (external_postgres).
   verify = ["retry curl -fsS -o /dev/null --max-time 3 http://127.0.0.1:3000/api/health", local.alloy_verify[each.key]]
 }

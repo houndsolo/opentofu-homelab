@@ -11,9 +11,9 @@ variable "deploy_revision" {
 }
 
 variable "backend_vlan_ids" {
-  description = "Zone segments whose NIC is a VM's backend NIC (zone design, DT-090): lylat-app 1201 (Grafana), lylat-obs 1401 (mon, Mimir, Loki), lylat-data 1601 (Postgres). Each monitoring, grafana, metrics, logging and postgres VM needs exactly one addressed NIC on one of them."
+  description = "Zone segments whose NIC is a VM's backend NIC (zone design, DT-090): lylat-app 1201 (Grafana), lylat-obs 1401 (mon, Mimir, Loki). Each monitoring, grafana, metrics and logging VM needs exactly one addressed NIC on one of them."
   type        = list(number)
-  default     = [1201, 1401, 1601]
+  default     = [1201, 1401]
 }
 
 variable "ha_vlan_id" {
@@ -341,47 +341,6 @@ variable "mimir_s3" {
   default   = null
 }
 
-variable "postgres_ha_vlan_id" {
-  description = "HA VLAN of the Patroni members (L2VNI ha_postgres): streaming replication, etcd, Patroni REST and keepalived's unicast adverts. Each postgres VM needs one addressed NIC on it."
-  type        = number
-  default     = 1014
-}
-
-variable "postgres_settings" {
-  description = "Patroni cluster (role = \"postgres\" VMs): VIP, VRRP router id, cluster name, RGW endpoints, backup schedule/retention, Postgres parameters. The PostgreSQL major and the package versions come from packages in software-versions.auto.tfvars. See modules/services/monitoring (variable postgres_settings)."
-  type = object({
-    vip                        = optional(string, "10.56.14.104/16")
-    vrrp_router_id             = optional(number, 104)
-    cluster_name               = optional(string, "lylat-pg")                                                      # etcd; Patroni scope/stanza = cluster_name + pg_major
-    rgw_endpoints              = optional(list(string), ["10.27.0.12:7480", "10.27.0.13:7480", "10.27.0.17:7480"]) # macbeth, titania, venom
-    retention_days             = optional(number, 14)
-    backup_schedule            = optional(string, "*-*-* 01:30:00")
-    archive_timeout            = optional(number, 300)
-    maximum_lag_on_failover    = optional(number, 1048576)
-    max_connections            = optional(number, 200)
-    synchronous_mode           = optional(string, "quorum") # quorum | on | off (module postgres_settings)
-    synchronous_node_count     = optional(number, 1)
-    parameters                 = optional(map(string), {})
-    etcd_initial_cluster_state = optional(string, "new")
-    etcd_heartbeat_interval    = optional(number, 300)  # ms; slow Ceph RBD fsync (DT-017)
-    etcd_election_timeout      = optional(number, 3000) # ms; ~10x the heartbeat
-    bootstrap_from_backup      = optional(bool, false)  # disaster recovery: bootstrap a fresh cluster from pgBackRest (README)
-    restore_target_time        = optional(string)       # with bootstrap_from_backup: PITR target, e.g. "2026-11-20 12:00:00+00"
-  })
-  default = {}
-}
-
-variable "postgres_s3" {
-  description = "pgBackRest's S3 bucket and the RGW user's keys (postgres.secret.auto.tfvars, git-ignored). null leaves the Patroni cluster out (see check postgres_s3)."
-  type = object({
-    bucket     = string
-    access_key = string
-    secret_key = string
-  })
-  sensitive = true
-  default   = null
-}
-
 variable "rgw_bucket_alerts" {
   description = "Thresholds of the per-bucket Ceph RGW alerts (module rgw.tf; the metrics come from pve-collectors/rgw-bucket-stats.py on the RGW nodes): growth_1h_bytes, growth_24h_bytes, quota_ratio, quota_horizon_days, stats_max_age_seconds. Unset keys keep the module's defaults."
   type = object({
@@ -399,7 +358,7 @@ variable "rgw_bucket_alerts" {
 }
 
 variable "app_db_passwords" {
-  description = "Postgres passwords of application databases on the Patroni cluster (git-ignored app-db.secret.auto.tfvars, shared with services-config). An app gets its role/database only when it has a password here and VMs to connect from."
+  description = "App database passwords (git-ignored app-db.secret.auto.tfvars, shared with talos-addons): this root reads \"grafana\" (Grafana's role on CNPG) and \"<app>_grafana\" for grafana_pg_apps."
   sensitive   = true
   type        = map(string)
   default     = {}
@@ -413,12 +372,13 @@ variable "telemetry_vlan_id" {
 
 # Phase 4 of the lylat-k8s move (vault reports/k8s-migration-plan-2026-11-29): Grafana's database is the CNPG
 # cluster pg (roots/talos/manifests/db) through its LB IP 10.101.0.40 = postgres.lylat.space, TLS required (no
-# certificate check, as with Patroni). Role grafana's password: app_db_passwords["grafana"] (a copy of
-# random_password.grafana_db; talos-addons sets it on CNPG). null = back to the Patroni VIP.
+# certificate check). Role grafana's password: app_db_passwords["grafana"] (a copy of random_password.grafana_db;
+# talos-addons sets it on CNPG). The Patroni cluster (pg01-03) that held it before was retired 2026-11-30.
 variable "external_postgres" {
-  description = "host:port of Grafana's Postgres outside this root (CNPG on lylat-k8s). null = the Patroni VIP."
+  description = "host:port of Grafana's Postgres outside this root (CNPG on lylat-k8s). Required."
   type        = string
   default     = "postgres.lylat.space:5432"
+  nullable    = false
 }
 
 variable "grafana_pg_apps" {

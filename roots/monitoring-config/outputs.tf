@@ -66,3 +66,8 @@ output "loki_urls" {
   description = "Each Loki on its logging VM's backend-VLAN address (for debugging; use loki_url)."
   value       = { for name, vm in local.logging_nic : name => "http://${try(vm.backend.address, "0.0.0.0")}:3100" }
 }
+
+output "grafana_db_host" {
+  description = "Grafana's database (host:port): external_postgres, CNPG on lylat-k8s."
+  value       = module.monitoring.grafana_db_host
+}

@@ -87,7 +87,6 @@ output "units" {
     { for name, units in local.grafana_units : name => merge(units, { alloy = local.alloy_unit[name] }) },
     local.logging_units,
     { for name, units in local.metrics_units : name => merge(units, { alloy = local.alloy_unit[name] }) if local.mimir_enabled }, # metrics.tf
-    { for name, units in local.pg_units : name => merge(units, { alloy = local.alloy_unit[name] }) if local.postgres_enabled },   # postgres.tf
   )
 }
 
@@ -163,48 +162,7 @@ output "mimir_url" {
   value       = local.mimir_enabled ? local.mimir_url : null
 }
 
-output "postgres_deployments" {
-  description = "Patroni member name => deploy.sh (empty when the cluster is off). Contains secrets (passwords, S3 keys)."
-  value       = { for name, d in module.postgres_deploy : name => d.script }
-  sensitive   = true
-}
-
-output "postgres_packages_script" {
-  description = "Rendered /usr/local/sbin/pg-packages (no secrets): the Patroni members' pinned Debian packages, run by the deploy before its checks; null when the cluster is off."
-  value       = local.postgres_enabled ? local.pg_packages_script : null
-}
-
-output "patroni_configs" {
-  description = "Patroni member name => rendered /etc/patroni/config.yml (no secrets: passwords come from patroni.env)."
-  value       = local.postgres_enabled ? local.patroni_yml : {}
-}
-
-output "etcd_configs" {
-  description = "Patroni member name => rendered /etc/etcd/etcd.yml."
-  value       = local.postgres_enabled ? local.etcd_yml : {}
-}
-
-output "postgres_guard" {
-  description = "Rendered postgres-guard nftables ruleset (the same on every member)."
-  value       = local.postgres_enabled ? local.pg_guard_nft : null
-}
-
-output "postgres_keepalived_configs" {
-  description = "Patroni member name => rendered keepalived.conf."
-  value       = local.postgres_enabled ? local.pg_keepalived_conf : {}
-}
-
-output "pgbackrest_conf" {
-  description = "Rendered /etc/pgbackrest/pgbackrest.conf (no secrets: the S3 keys come from s3.env)."
-  value       = local.postgres_enabled ? local.pgbackrest_conf : null
-}
-
-output "postgres_vip" {
-  description = "Grafana's database endpoint on the Patroni cluster (the leader's VIP, host:port); null when the cluster is off."
-  value       = local.postgres_enabled ? "${local.pg_vip}:5432" : null
-}
-
 output "grafana_db_host" {
-  description = "Where Grafana's database is (host:port): external_postgres, else the Patroni VIP."
+  description = "Where Grafana's database is (host:port): external_postgres."
   value       = local.grafana_db_host
 }

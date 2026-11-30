@@ -6,7 +6,7 @@
 locals {
   host_instance_jobs = [
     "prometheus", "alertmanager", "snmp-exporter", "blackbox-exporter", "node", "grafana", "alloy", "loki",
-    "mimir", "haproxy", "haproxy-mimir", "haproxy-postgres", "patroni", "etcd", "postgres", "nginx", "bind",
+    "mimir", "haproxy", "haproxy-mimir", "nginx", "bind",
   ]
   host_instance_relabel = [{
     source_labels = ["host", "__address__"]

@@ -171,7 +171,6 @@ locals {
     { for name, g in var.grafana : name => { listen = coalesce(g.telemetry_address, g.backend_address), loki_url = local.loki_push_url, syslog = false } },
     { for name, vm in var.logging : name => { listen = coalesce(vm.telemetry_address, vm.backend_address), loki_url = "http://127.0.0.1:3100", syslog = true } },
     local.mimir_alloy_hosts, # metrics.tf
-    local.pg_alloy_hosts,    # postgres.tf
   )
   alloy_config = {
     for name, a in local.alloy_hosts : name => templatefile("${path.module}/templates/config.alloy.tftpl", {
