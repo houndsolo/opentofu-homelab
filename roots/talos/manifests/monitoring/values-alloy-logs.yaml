@@ -2,8 +2,14 @@
 # as alloy.configMap.content by roots/talos-addons monitoring.tf). /var/log is mounted read-only.
 alloy:
   enableReporting: false
+  # Read positions on the node (hostPath), so a pod restart resumes where it was instead of re-sending every pod
+  # log file from the start (Loki would reject most as too far behind, the rest twice).
+  storagePath: /var/lib/alloy/data
   mounts:
     varlog: true
+    extra:
+      - name: positions
+        mountPath: /var/lib/alloy/data
   resources:
     requests:
       cpu: 20m
@@ -12,6 +18,12 @@ alloy:
       memory: 384Mi
 controller:
   type: daemonset
+  volumes:
+    extra:
+      - name: positions
+        hostPath:
+          path: /var/lib/alloy-logs
+          type: DirectoryOrCreate
   tolerations:
     - operator: Exists
       effect: NoSchedule
