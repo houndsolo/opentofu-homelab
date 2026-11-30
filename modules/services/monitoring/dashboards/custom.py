@@ -9,7 +9,7 @@ network access. Most dashboards are built by the modules main() imports, each
 with its own DASHBOARDS map: pve.py (Proxmox, pvestatd), fwwan.py (fw-wan), logs.py
 (the log dashboards, Loki), wireless.py (C9800 telemetry, wlc_* series), rgw.py
 (Ceph RGW buckets), zfs.py (ZFS pools), snmp.py, dns.py, nginx.py, triage.py, and the Databases folder
-(databases.py, promtsdb.py, mimir.py, loki.py, telegraf.py). Each dashboard:
+(promtsdb.py, mimir.py, loki.py, telegraf.py). Each dashboard:
 
 - queries the provisioned Prometheus datasource (uid "prometheus") directly;
 - uses the scrape targets' "host" label for names and pickers;
@@ -45,7 +45,6 @@ SNMP_DASH = "/d/snmp-device-summary/snmp-device-summary"
 CEPH_DASH = "/d/ceph-cluster/ceph-cluster"
 CEPH_OSD_DASH = "/d/ceph-osd/ceph-osd"
 LOGS_DASH = "/d/logs-overview/logs-overview"  # logs.py
-PG_DASH = "/d/postgres-cluster/postgres-cluster"  # databases.py
 NGINX_DASH = "/d/nginx-proxy/nginx-reverse-proxy"  # nginx.py
 
 # Every dashboard tagged "ceph" (these and the ceph-mixin ones from update.py) gets
@@ -53,7 +52,7 @@ NGINX_DASH = "/d/nginx-proxy/nginx-reverse-proxy"  # nginx.py
 CEPH_LINK = {"type": "dashboards", "tags": ["ceph"], "asDropdown": True, "title": "Ceph dashboards",
              "includeVars": False, "keepTime": True, "icon": "external link", "targetBlank": False,
              "tooltip": "", "url": ""}
-# The same for the dashboards tagged "databases" (databases.py, promtsdb.py, mimir.py, loki.py,
+# The same for the dashboards tagged "databases" (promtsdb.py, mimir.py, loki.py,
 # telegraf.py) and the monitoring stack.
 DB_LINK = {"type": "dashboards", "tags": ["databases"], "asDropdown": True, "title": "Database dashboards",
            "includeVars": False, "keepTime": True, "icon": "external link", "targetBlank": False,
@@ -401,8 +400,7 @@ def probe(expr):
 # --- Overview ------------------------------------------------------------------
 
 def overview():
-    import databases  # the other builders import their helpers from this module; main() makes that possible
-    import fwwan
+    import fwwan  # the other builders import their helpers from this module; main() makes that possible
     import logs
     import nginx
     import pve
@@ -432,15 +430,13 @@ def overview():
         ("Mimir", 'avg(up{job="mimir"})', STACK_DASH),
         ("Loki", 'avg(up{job="loki"})', STACK_DASH),
         ("Alloy (logs)", 'avg(up{job="alloy"})', STACK_DASH),
-        ("Postgres", 'avg(up{job="patroni"}) * (sum(patroni_primary{job="patroni"}) == bool 1)', PG_DASH),
-        ("etcd", 'avg(up{job="etcd"})', PG_DASH),
         ("DNS", 'avg(probe_success{job="blackbox-dns_soa"})', PROBES_DASH),
         ("nginx proxy", 'avg(nginx_up{job="nginx"})', NGINX_DASH),
     ]
     b.add(stat("HA services", [q(f"({e}) or vector(0)", name, instant=True) for name, e, _ in services],
                text_mode="value_and_name", mappings=SERVICE_MAP, thresholds=SERVICE_STEPS, text_size=(11, 14),
                desc="Each service's members that answer, as a share: OK = all, DEGRADED = some (the service still runs "
-                    "on the others), DOWN = none. Postgres also needs exactly one leader. DNS: the SOA probes of "
+                    "on the others), DOWN = none. DNS: the SOA probes of "
                     "dns01/02. Click a tile for its dashboard.",
                overrides=[override(name, {"links": [{"title": name, "url": dash + "?${__url_time_range}"}]})
                           for name, _, dash in services]), 12, 8)
@@ -452,9 +448,6 @@ def overview():
                     "role": "Service", "address": "VIP", "host": "Held by"}, order=["Service", "VIP", "Held by"])],
                 sort="Service"), 6, 8)
     nginx.overview_tiles(b, 6)
-
-    b.row("Databases")
-    databases.overview_row(b)
 
     b.row("Ceph storage")
     ceph_link = [("Ceph cluster", CEPH_DASH + "?${__url_time_range}")]
@@ -1013,57 +1006,6 @@ def stack():
           "{{operation}} failed"),
     ], unit="reqps", fill=0, desc="Requests to the RGWs through each Mimir VM's haproxy."), 8, 8)
 
-    # Grafana's database: the Patroni cluster on pg01-03 (postgres.tf), VIP 10.56.14.104 on the leader.
-    b.row("Postgres (Patroni, Grafana's database)")
-    pj, ej = 'job="patroni"', 'job="etcd"'
-    b.add(stat("Patroni / etcd / exporters", [q('up{job=~"patroni|etcd|postgres|haproxy-postgres"}', "{{job}} {{host}}", instant=True)],
-               text_mode="value_and_name", mappings=UP_MAP, thresholds=UP_STEPS,
-               desc="Patroni REST API, etcd, postgres_exporter and haproxy (S3 to the RGWs) on pg01-03."), 6, 7)
-    b.add(stat("Leader", [q(f"max by (host) (patroni_primary{{{pj}}}) == 1", "{{host}}", instant=True)],
-               text_mode="name", color_mode="value", thresholds=BLUE,
-               desc="The member that holds Patroni's leader key and the VIP 10.56.14.104 (keepalived checks /primary). "
-                    "None or two: alert PatroniNoLeader."), 3, 7)
-    b.add(stat("Members", [
-        q(f"sum(patroni_postgres_running{{{pj}}})", "Postgres running"),
-        q(f"sum(patroni_replica{{{pj}}} == 1 and on (host) patroni_postgres_streaming{{{pj}}} == 1) or vector(0)", "replicas streaming"),
-        q(f"count(etcd_server_has_leader{{{ej}}} == 1) or vector(0)", "etcd with leader"),
-        q('count(node_network_address_info{job="node", role="postgres", address="10.56.14.104"}) or vector(0)', "VIP held"),
-    ], text_mode="value_and_name", color_mode="value", decimals=0, thresholds=BLUE,
-        desc="3 / 2 / 3 / 1 when healthy."), 5, 7)
-    b.add(stat("Timeline / backups", [
-        q(f"max(patroni_postgres_timeline{{{pj}}})", "timeline"),
-        q('max(pg_stat_archiver_last_archive_age{job="postgres"} and on (host) patroni_primary{job="patroni"} == 1)', "WAL archive age (s)"),
-        q('(time() - max(pgbackrest_backup_last_success_timestamp_seconds{job="node"})) / 3600', "hours since backup"),
-        q('sum(increase(pg_stat_archiver_failed_count{job="postgres"}[$__range])) or vector(0)', "archive failures"),
-    ], text_mode="value_and_name", color_mode="value", decimals=0, thresholds=BLUE,
-        desc="The timeline grows by one per failover/switchover. WAL is archived to S3 (pgBackRest) at least every "
-             "archive_timeout (300 s) when Grafana writes; a full backup runs daily on the leader (PITR 14 days)."), 6, 7)
-    b.add(stat("etcd leader changes", [q(f"sum(increase(etcd_server_leader_changes_seen_total{{{ej}}}[$__range])) or vector(0)")],
-               decimals=0, color_mode="value", thresholds=BLUE, desc="In the time range, summed over the members."), 4, 7)
-    b.add(state_timeline("Role", [
-        q(f"patroni_primary{{{pj}}} * 2 + patroni_replica{{{pj}}}", "{{host}}")],
-        mappings=mapping(**{"2": ("leader", "green"), "1": ("replica", "blue"), "0": ("down", "red")}),
-        desc="Which member led when: a failover shows up as the green bar moving."), 8, 8)
-    b.add(timeseries("Replication lag", [
-        q(f"scalar(max(patroni_xlog_location{{{pj}}} and on (host) patroni_primary{{{pj}}} == 1)) - "
-          f"(patroni_xlog_replayed_location{{{pj}}} and on (host) patroni_replica{{{pj}}} == 1)", "{{host}}")],
-        unit="bytes", fill=0, desc="WAL bytes each replica has not replayed yet. Past maximum_lag_on_failover (1 MiB) "
-                                   "it can't become leader (alert PatroniReplicaLag)."), 8, 8)
-    b.add(timeseries("Transactions and connections", [
-        q('sum by (host) (rate(pg_stat_database_xact_commit{job="postgres", datname="grafana"}[$__rate_interval]))', "{{host}} commits/s"),
-        q('sum by (host) (pg_stat_database_numbackends{job="postgres", datname="grafana"})', "{{host}} connections"),
-    ], fill=0, desc="Grafana's database: only the leader takes writes; replicas show 0 commits."), 8, 8)
-    b.add(timeseries("WAL archiving", [
-        q('rate(pg_stat_archiver_archived_count{job="postgres"}[$__rate_interval]) * 300 > 0', "{{host}} segments / 5 min"),
-        q('increase(pg_stat_archiver_failed_count{job="postgres"}[$__rate_interval]) > 0', "{{host}} failed"),
-    ], fill=0, desc="Only the leader archives. Failures mean pgBackRest can't reach S3 (alert PostgresWALArchiveFailing)."), 8, 8)
-    b.add(timeseries("etcd", [
-        q(f"histogram_quantile(0.99, sum by (le, host) (rate(etcd_disk_wal_fsync_duration_seconds_bucket{{{ej}}}[$__rate_interval])))", "{{host}} WAL fsync p99"),
-        q(f"histogram_quantile(0.99, sum by (le, host) (rate(etcd_network_peer_round_trip_time_seconds_bucket{{{ej}}}[$__rate_interval])))", "{{host}} peer RTT p99"),
-    ], unit="s", fill=0, desc="Slow fsyncs or peer round trips cause leader elections (Ceph RBD latency shows up here)."), 8, 8)
-    b.add(timeseries("Database size", [
-        q('pg_database_size_bytes{job="postgres", datname="grafana"}', "{{host}}")], unit="bytes", fill=0), 8, 8)
-
     b.row("Alertmanager")
     b.add(stat("Alerts", [q("max by (state) (alertmanager_alerts)", "{{state}}")], text_mode="value_and_name", color_mode="value",
                thresholds=BLUE, desc="The cluster members share alerts and silences: the highest member's count."), 4, 7)
@@ -1099,7 +1041,7 @@ def stack():
         q("max(grafana_stat_active_users)", "Active users"), q("max(grafana_stat_totals_alert_rules)", "Alert rules"),
         q("max(grafana_stat_totals_datasource)", "Datasources"),
     ], text_mode="value_and_name", color_mode="value", thresholds=BLUE,
-        desc="Both Grafanas share one Postgres database, so these are the same on each."), 8, 8)
+        desc="Both Grafanas share one Postgres database (CNPG on lylat-k8s), so these are the same on each."), 8, 8)
     b.add(timeseries("HTTP requests by status", [
         q("sum by (host, status_code) (rate(grafana_http_request_duration_seconds_count[$__rate_interval]))",
           "{{host}} {{status_code}}")], unit="reqps", fill=0), 8, 8)
@@ -1112,8 +1054,8 @@ def stack():
         desc="Queries Grafana sends to its datasources (only while someone views a dashboard)."), 8, 8)
     b.add(timeseries("Database connections", [
         q("grafana_database_conn_in_use", "{{host}} in use"), q("grafana_database_conn_open", "{{host}} open"),
-    ], fill=0, decimals=0, desc="Connections from each Grafana to its Postgres (Patroni on pg01-03, through the VIP "
-                                  "10.56.14.104 on the leader)."), 8, 8)
+    ], fill=0, decimals=0, desc="Connections from each Grafana to its Postgres (CNPG on lylat-k8s, "
+                                  "postgres.lylat.space)."), 8, 8)
     b.add(timeseries("Grafana alerting", [
         q("grafana_alerting_active_alerts", "{{host}} active alerts"),
         q("rate(grafana_alerting_execution_time_milliseconds_count[$__rate_interval])", "{{host}} evaluations/s"),
@@ -1213,7 +1155,7 @@ def stack():
                      "backends mon01/mon02 (Prometheus HA pair, Alertmanager cluster), "
                      "and the logging stack (Loki rings, ingest, S3 flushes, Alloy).",
                      b, tags=["prometheus", "alertmanager", "grafana", "loki"],
-                     # Deep dives per store: Databases/{prometheus,mimir,loki,telegraf}.json (and Postgres).
+                     # Deep dives per store: Databases/{prometheus,mimir,loki,telegraf}.json.
                      extra_links=[DB_LINK])
 
 
@@ -2063,7 +2005,6 @@ DASHBOARDS = {
 
 def main():
     sys.modules.setdefault("custom", sys.modules[__name__])  # for the other builders' "from custom import ..."
-    import databases
     import dns
     import fwwan
     import logs
@@ -2080,7 +2021,7 @@ def main():
     import zfs
     for rel, build in {**DASHBOARDS, **pve.DASHBOARDS, **fwwan.DASHBOARDS, **logs.DASHBOARDS,
                        **wireless.DASHBOARDS, **rgw.DASHBOARDS, **snmp.DASHBOARDS, **triage.DASHBOARDS,
-                       **databases.DASHBOARDS, **nginx.DASHBOARDS, **dns.DASHBOARDS, **promtsdb.DASHBOARDS,
+                       **nginx.DASHBOARDS, **dns.DASHBOARDS, **promtsdb.DASHBOARDS,
                        **mimir.DASHBOARDS, **loki.DASHBOARDS, **telegraf.DASHBOARDS,
                        **zfs.DASHBOARDS}.items():
         out = HERE / rel

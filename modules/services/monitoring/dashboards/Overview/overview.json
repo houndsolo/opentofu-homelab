@@ -802,7 +802,7 @@
     {
       "type": "stat",
       "title": "HA services",
-      "description": "Each service's members that answer, as a share: OK = all, DEGRADED = some (the service still runs on the others), DOWN = none. Postgres also needs exactly one leader. DNS: the SOA probes of dns01/02. Click a tile for its dashboard.",
+      "description": "Each service's members that answer, as a share: OK = all, DEGRADED = some (the service still runs on the others), DOWN = none. DNS: the SOA probes of dns01/02. Click a tile for its dashboard.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -886,35 +886,11 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "(avg(up{job=\"patroni\"}) * (sum(patroni_primary{job=\"patroni\"}) == bool 1)) or vector(0)",
-          "legendFormat": "Postgres",
-          "range": false,
-          "instant": true,
-          "refId": "G"
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "editorMode": "code",
-          "expr": "(avg(up{job=\"etcd\"})) or vector(0)",
-          "legendFormat": "etcd",
-          "range": false,
-          "instant": true,
-          "refId": "H"
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "editorMode": "code",
           "expr": "(avg(probe_success{job=\"blackbox-dns_soa\"})) or vector(0)",
           "legendFormat": "DNS",
           "range": false,
           "instant": true,
-          "refId": "I"
+          "refId": "G"
         },
         {
           "datasource": {
@@ -926,7 +902,7 @@
           "legendFormat": "nginx proxy",
           "range": false,
           "instant": true,
-          "refId": "J"
+          "refId": "H"
         }
       ],
       "fieldConfig": {
@@ -1079,40 +1055,6 @@
                   {
                     "title": "Alloy (logs)",
                     "url": "/d/monitoring-stack/monitoring-stack?${__url_time_range}"
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Postgres"
-            },
-            "properties": [
-              {
-                "id": "links",
-                "value": [
-                  {
-                    "title": "Postgres",
-                    "url": "/d/postgres-cluster/postgres-cluster?${__url_time_range}"
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "etcd"
-            },
-            "properties": [
-              {
-                "id": "links",
-                "value": [
-                  {
-                    "title": "etcd",
-                    "url": "/d/postgres-cluster/postgres-cluster?${__url_time_range}"
                   }
                 ]
               }
@@ -1461,7 +1403,7 @@
     },
     {
       "type": "row",
-      "title": "Databases",
+      "title": "Ceph storage",
       "collapsed": false,
       "id": 13,
       "gridPos": {
@@ -1469,311 +1411,6 @@
         "w": 24,
         "x": 0,
         "y": 15
-      },
-      "panels": []
-    },
-    {
-      "type": "stat",
-      "title": "Postgres leader",
-      "description": "Patroni's leader (takes the writes and holds postgres-vip). FreeRADIUS keeps its data here.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "editorMode": "code",
-          "expr": "max by (host) (patroni_primary{job=\"patroni\"}) == 1",
-          "legendFormat": "{{host}}",
-          "range": false,
-          "instant": true,
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "thresholds"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "#6870ff",
-                "value": null
-              }
-            ]
-          },
-          "mappings": [],
-          "noValue": "NO LEADER"
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "none",
-        "textMode": "name",
-        "justifyMode": "auto",
-        "orientation": "auto",
-        "wideLayout": true,
-        "showPercentChange": false,
-        "text": {
-          "titleSize": 12,
-          "valueSize": 26
-        }
-      },
-      "links": [
-        {
-          "title": "Postgres cluster (Patroni)",
-          "url": "/d/postgres-cluster/postgres-cluster?${__url_time_range}",
-          "targetBlank": false
-        }
-      ],
-      "id": 14,
-      "gridPos": {
-        "h": 5,
-        "w": 8,
-        "x": 0,
-        "y": 16
-      }
-    },
-    {
-      "type": "stat",
-      "title": "Postgres members",
-      "description": "Replicas streaming from the leader (2 of 2 expected) and the largest replay lag. Over 1 MiB a replica can't take over (maximum_lag_on_failover).",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "editorMode": "code",
-          "expr": "count(patroni_replica{job=\"patroni\"} == 1 and on (host) patroni_postgres_streaming{job=\"patroni\"} == 1) or vector(0)",
-          "legendFormat": "replicas streaming",
-          "range": false,
-          "instant": true,
-          "refId": "A"
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "editorMode": "code",
-          "expr": "max(patroni_xlog_location{job=\"patroni\"}) - min(patroni_xlog_replayed_location{job=\"patroni\"} and on (host) patroni_replica{job=\"patroni\"} == 1)",
-          "legendFormat": "max lag",
-          "range": false,
-          "instant": true,
-          "refId": "B"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "thresholds"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "#6870ff",
-                "value": null
-              }
-            ]
-          },
-          "mappings": []
-        },
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "max lag"
-            },
-            "properties": [
-              {
-                "id": "unit",
-                "value": "bytes"
-              },
-              {
-                "id": "thresholds",
-                "value": {
-                  "mode": "absolute",
-                  "steps": [
-                    {
-                      "color": "#02E5A8",
-                      "value": null
-                    },
-                    {
-                      "color": "#ffa352",
-                      "value": 1048576
-                    }
-                  ]
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "replicas streaming"
-            },
-            "properties": [
-              {
-                "id": "thresholds",
-                "value": {
-                  "mode": "absolute",
-                  "steps": [
-                    {
-                      "color": "#ff6188",
-                      "value": null
-                    },
-                    {
-                      "color": "#ffa352",
-                      "value": 1
-                    },
-                    {
-                      "color": "#02E5A8",
-                      "value": 2
-                    }
-                  ]
-                }
-              }
-            ]
-          }
-        ]
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "none",
-        "textMode": "value_and_name",
-        "justifyMode": "auto",
-        "orientation": "auto",
-        "wideLayout": true,
-        "showPercentChange": false,
-        "text": {
-          "titleSize": 11,
-          "valueSize": 18
-        }
-      },
-      "links": [
-        {
-          "title": "Postgres cluster (Patroni)",
-          "url": "/d/postgres-cluster/postgres-cluster?${__url_time_range}",
-          "targetBlank": false
-        }
-      ],
-      "id": 15,
-      "gridPos": {
-        "h": 5,
-        "w": 8,
-        "x": 8,
-        "y": 16
-      }
-    },
-    {
-      "type": "stat",
-      "title": "Postgres transactions/s",
-      "description": "Commits per second on the leader, all databases.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "editorMode": "code",
-          "expr": "sum(rate(pg_stat_database_xact_commit{job=\"postgres\"}[$__rate_interval]) and on (host) (patroni_primary{job=\"patroni\"} == 1))",
-          "legendFormat": "commits",
-          "range": true,
-          "instant": false,
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "thresholds"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "#6870ff",
-                "value": null
-              }
-            ]
-          },
-          "mappings": [],
-          "decimals": 1
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "area",
-        "textMode": "auto",
-        "justifyMode": "auto",
-        "orientation": "auto",
-        "wideLayout": true,
-        "showPercentChange": false
-      },
-      "links": [
-        {
-          "title": "Postgres cluster (Patroni)",
-          "url": "/d/postgres-cluster/postgres-cluster?${__url_time_range}",
-          "targetBlank": false
-        }
-      ],
-      "id": 16,
-      "gridPos": {
-        "h": 5,
-        "w": 8,
-        "x": 16,
-        "y": 16
-      }
-    },
-    {
-      "type": "row",
-      "title": "Ceph storage",
-      "collapsed": false,
-      "id": 17,
-      "gridPos": {
-        "h": 1,
-        "w": 24,
-        "x": 0,
-        "y": 21
       },
       "panels": []
     },
@@ -1870,12 +1507,12 @@
           "targetBlank": false
         }
       ],
-      "id": 18,
+      "id": 14,
       "gridPos": {
         "h": 5,
         "w": 4,
         "x": 0,
-        "y": 22
+        "y": 16
       }
     },
     {
@@ -1955,12 +1592,12 @@
           "targetBlank": false
         }
       ],
-      "id": 19,
+      "id": 15,
       "gridPos": {
         "h": 5,
         "w": 4,
         "x": 4,
-        "y": 22
+        "y": 16
       }
     },
     {
@@ -2071,12 +1708,12 @@
           "targetBlank": false
         }
       ],
-      "id": 20,
+      "id": 16,
       "gridPos": {
         "h": 5,
         "w": 6,
         "x": 8,
-        "y": 22
+        "y": 16
       }
     },
     {
@@ -2186,12 +1823,12 @@
           "targetBlank": false
         }
       ],
-      "id": 21,
+      "id": 17,
       "gridPos": {
         "h": 5,
         "w": 6,
         "x": 14,
-        "y": 22
+        "y": 16
       }
     },
     {
@@ -2298,24 +1935,24 @@
           "targetBlank": false
         }
       ],
-      "id": 22,
+      "id": 18,
       "gridPos": {
         "h": 5,
         "w": 4,
         "x": 20,
-        "y": 22
+        "y": 16
       }
     },
     {
       "type": "row",
       "title": "Proxmox",
       "collapsed": false,
-      "id": 23,
+      "id": 19,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 27
+        "y": 21
       },
       "panels": []
     },
@@ -2442,12 +2079,12 @@
           "targetBlank": false
         }
       ],
-      "id": 24,
+      "id": 20,
       "gridPos": {
         "h": 5,
         "w": 4,
         "x": 0,
-        "y": 28
+        "y": 22
       },
       "interval": "10s"
     },
@@ -2615,12 +2252,12 @@
           "targetBlank": false
         }
       ],
-      "id": 25,
+      "id": 21,
       "gridPos": {
         "h": 5,
         "w": 6,
         "x": 4,
-        "y": 28
+        "y": 22
       },
       "interval": "10s"
     },
@@ -2697,12 +2334,12 @@
           "targetBlank": false
         }
       ],
-      "id": 26,
+      "id": 22,
       "gridPos": {
         "h": 5,
         "w": 4,
         "x": 10,
-        "y": 28
+        "y": 22
       },
       "interval": "10s"
     },
@@ -2779,12 +2416,12 @@
           "targetBlank": false
         }
       ],
-      "id": 27,
+      "id": 23,
       "gridPos": {
         "h": 5,
         "w": 4,
         "x": 14,
-        "y": 28
+        "y": 22
       },
       "interval": "10s"
     },
@@ -2865,12 +2502,12 @@
           "targetBlank": false
         }
       ],
-      "id": 28,
+      "id": 24,
       "gridPos": {
         "h": 5,
         "w": 6,
         "x": 18,
-        "y": 28
+        "y": 22
       },
       "interval": "10s"
     },
@@ -2878,12 +2515,12 @@
       "type": "row",
       "title": "Edge (fw-wan)",
       "collapsed": false,
-      "id": 29,
+      "id": 25,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 33
+        "y": 27
       },
       "panels": []
     },
@@ -2970,12 +2607,12 @@
           "targetBlank": false
         }
       ],
-      "id": 30,
+      "id": 26,
       "gridPos": {
         "h": 5,
         "w": 3,
         "x": 0,
-        "y": 34
+        "y": 28
       }
     },
     {
@@ -3085,12 +2722,12 @@
           "targetBlank": false
         }
       ],
-      "id": 31,
+      "id": 27,
       "gridPos": {
         "h": 5,
         "w": 6,
         "x": 3,
-        "y": 34
+        "y": 28
       }
     },
     {
@@ -3188,12 +2825,12 @@
           "targetBlank": false
         }
       ],
-      "id": 32,
+      "id": 28,
       "gridPos": {
         "h": 5,
         "w": 6,
         "x": 9,
-        "y": 34
+        "y": 28
       }
     },
     {
@@ -3269,12 +2906,12 @@
           "targetBlank": false
         }
       ],
-      "id": 33,
+      "id": 29,
       "gridPos": {
         "h": 5,
         "w": 5,
         "x": 15,
-        "y": 34
+        "y": 28
       }
     },
     {
@@ -3351,24 +2988,24 @@
           "targetBlank": false
         }
       ],
-      "id": 34,
+      "id": 30,
       "gridPos": {
         "h": 5,
         "w": 4,
         "x": 20,
-        "y": 34
+        "y": 28
       }
     },
     {
       "type": "row",
       "title": "Targets and alerts",
       "collapsed": false,
-      "id": 35,
+      "id": 31,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 39
+        "y": 33
       },
       "panels": []
     },
@@ -3525,12 +3162,12 @@
           }
         }
       ],
-      "id": 36,
+      "id": 32,
       "gridPos": {
         "h": 10,
         "w": 7,
         "x": 0,
-        "y": 40
+        "y": 34
       }
     },
     {
@@ -3656,12 +3293,12 @@
           }
         }
       ],
-      "id": 37,
+      "id": 33,
       "gridPos": {
         "h": 10,
         "w": 9,
         "x": 7,
-        "y": 40
+        "y": 34
       }
     },
     {
@@ -3763,24 +3400,24 @@
           }
         }
       ],
-      "id": 38,
+      "id": 34,
       "gridPos": {
         "h": 10,
         "w": 8,
         "x": 16,
-        "y": 40
+        "y": 34
       }
     },
     {
       "type": "row",
       "title": "Probes and fabric",
       "collapsed": false,
-      "id": 39,
+      "id": 35,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 50
+        "y": 44
       },
       "panels": []
     },
@@ -3867,12 +3504,12 @@
           "targetBlank": false
         }
       ],
-      "id": 40,
+      "id": 36,
       "gridPos": {
         "h": 8,
         "w": 10,
         "x": 0,
-        "y": 51
+        "y": 45
       }
     },
     {
@@ -3995,12 +3632,12 @@
           "targetBlank": false
         }
       ],
-      "id": 41,
+      "id": 37,
       "gridPos": {
         "h": 8,
         "w": 7,
         "x": 10,
-        "y": 51
+        "y": 45
       }
     },
     {
@@ -4102,24 +3739,24 @@
           "targetBlank": false
         }
       ],
-      "id": 42,
+      "id": 38,
       "gridPos": {
         "h": 8,
         "w": 7,
         "x": 17,
-        "y": 51
+        "y": 45
       }
     },
     {
       "type": "row",
       "title": "Hosts and routers",
       "collapsed": false,
-      "id": 43,
+      "id": 39,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 59
+        "y": 53
       },
       "panels": []
     },
@@ -4652,24 +4289,24 @@
           }
         }
       ],
-      "id": 44,
+      "id": 40,
       "gridPos": {
         "h": 14,
         "w": 24,
         "x": 0,
-        "y": 60
+        "y": 54
       }
     },
     {
       "type": "row",
       "title": "Traffic",
       "collapsed": false,
-      "id": 45,
+      "id": 41,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 74
+        "y": 68
       },
       "panels": []
     },
@@ -4743,12 +4380,12 @@
           "sort": "desc"
         }
       },
-      "id": 46,
+      "id": 42,
       "gridPos": {
         "h": 9,
         "w": 12,
         "x": 0,
-        "y": 75
+        "y": 69
       }
     },
     {
@@ -4828,24 +4465,24 @@
           "targetBlank": false
         }
       ],
-      "id": 47,
+      "id": 43,
       "gridPos": {
         "h": 9,
         "w": 12,
         "x": 12,
-        "y": 75
+        "y": 69
       }
     },
     {
       "type": "row",
       "title": "Logs",
       "collapsed": false,
-      "id": 48,
+      "id": 44,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 84
+        "y": 78
       },
       "panels": []
     },
@@ -4928,12 +4565,12 @@
           "targetBlank": false
         }
       ],
-      "id": 49,
+      "id": 45,
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 85
+        "y": 79
       }
     },
     {
@@ -5002,12 +4639,12 @@
         "minVizWidth": 8,
         "maxVizHeight": 300
       },
-      "id": 50,
+      "id": 46,
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 85
+        "y": 79
       }
     }
   ]

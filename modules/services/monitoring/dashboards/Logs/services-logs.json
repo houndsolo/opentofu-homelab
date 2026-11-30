@@ -2,7 +2,7 @@
   "id": null,
   "uid": "logs-services",
   "title": "Services logs",
-  "description": "BIND (transfers, validation and resolution errors), Kea DHCP (leases, HA state), keepalived VIP moves, and the monitoring stack's containers (Grafana, Prometheus, Mimir, Loki, Alloy, haproxy, Telegraf, Postgres).",
+  "description": "BIND (transfers, validation and resolution errors), Kea DHCP (leases, HA state), keepalived VIP moves, and the monitoring stack's containers (Grafana, Prometheus, Mimir, Loki, Alloy, haproxy, Telegraf).",
   "tags": [
     "logs",
     "lylat",
@@ -97,9 +97,9 @@
         "includeAll": true,
         "options": [],
         "sort": 1,
-        "regex": "/^(grafana|prometheus|alertmanager|mimir|loki|alloy|haproxy|blackbox-exporter|node-exporter|snmp-exporter|telegraf|postgres|postgres-exporter)$/",
+        "regex": "/^(grafana|prometheus|alertmanager|mimir|loki|alloy|haproxy|blackbox-exporter|node-exporter|snmp-exporter|telegraf)$/",
         "hide": 0,
-        "allValue": "grafana|prometheus|alertmanager|mimir|loki|alloy|haproxy|blackbox-exporter|node-exporter|snmp-exporter|telegraf|postgres|postgres-exporter",
+        "allValue": "grafana|prometheus|alertmanager|mimir|loki|alloy|haproxy|blackbox-exporter|node-exporter|snmp-exporter|telegraf",
         "current": {
           "selected": true,
           "text": [
@@ -2384,7 +2384,7 @@
     {
       "type": "bargauge",
       "title": "Became MASTER (range)",
-      "description": "How often each VM took each VRRP instance's VIPs: dns (DNS VIP), grafana (10.2.11.100), logging (Loki/syslog VIP .101), monitoring (.102), mimir (.103), postgres (.104).",
+      "description": "How often each VM took each VRRP instance's VIPs: dns (DNS VIP), grafana (10.2.11.100), logging (Loki/syslog VIP .101), monitoring (.102), mimir (.103).",
       "datasource": {
         "type": "loki",
         "uid": "loki"
@@ -2518,7 +2518,7 @@
     {
       "type": "table",
       "title": "VRRP state changes",
-      "description": "keepalived's VRRP state changes on dns01/02, graf01/02, loki01-03, mon01/02, mim01-03 and pg01-03.",
+      "description": "keepalived's VRRP state changes on dns01/02, graf01/02, loki01-03, mon01/02 and mim01-03.",
       "datasource": {
         "type": "loki",
         "uid": "loki"
@@ -2924,7 +2924,7 @@
     {
       "type": "logs",
       "title": "haproxy (S3 to the RGWs)",
-      "description": "Backend state changes ('Server rgw/rgw1 is DOWN') on loki01-03, mim01-03 and pg01-03.",
+      "description": "Backend state changes ('Server rgw/rgw1 is DOWN') on loki01-03 and mim01-03.",
       "datasource": {
         "type": "loki",
         "uid": "loki"

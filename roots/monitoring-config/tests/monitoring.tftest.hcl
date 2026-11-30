@@ -83,8 +83,6 @@ run "inventory_targets" {
       strcontains(module.monitoring.dashboard_providers_config, "\"foldersFromFilesStructure\": true") &&
       strcontains(module.monitoring.dashboard_providers_config, "\"allowUiUpdates\": false") &&
       { for rel, content in module.monitoring.dashboards : rel => jsondecode(content).uid } == {
-        "Databases/postgres-cluster.json"                  = "postgres-cluster"
-        "Databases/postgres-instance.json"                 = "postgres-instance"
         "Databases/prometheus.json"                        = "prometheus-server"
         "Databases/mimir.json"                             = "mimir"
         "Databases/loki.json"                              = "loki"

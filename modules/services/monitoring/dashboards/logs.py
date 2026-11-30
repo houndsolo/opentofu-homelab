@@ -11,7 +11,7 @@ datasource (uid "loki", the VIP 10.54.18.101:3100), which holds:
   the Cisco-style %FAC-SEV-MNEMONIC instead), level (syslog severity: informational,
   warning, ...), facility.
 - source="journal": the journal of every Linux VM and PVE node (Alloy): the monitoring
-  stack's VMs, services-config's VMs (dns, proxy, radius, bao, ...) and the PVE
+  stack's VMs, services-config's VMs (dns, proxy, bao, ...) and the PVE
   nodes (rsyslog before 2026-11, as source="syslog"). Labels host, unit, app, level
   (journal priority: info, warning, ...) and container for Podman containers.
 - source="ceph": the PVE nodes' Alloy tailing the Ceph cluster log (app="ceph-cluster",
@@ -71,7 +71,7 @@ LEVEL_COLORS = {"error": "red", "warning": "orange", "notice": "blue", "info": "
 NET_HOSTS = "LEAF-[0-9]+|fw-wan|m3[0-9]+-[0-9]+|switch-[0-9]+|c9800-wlc-[0-9]+"
 PVE_HOSTS = "fichina|macbeth|titania|zoness|fortuna|eldarad|venom|greatfox"
 MON_CONTAINERS = ("grafana|prometheus|alertmanager|mimir|loki|alloy|haproxy|blackbox-exporter|node-exporter|"
-                  "snmp-exporter|telegraf|postgres|postgres-exporter")
+                  "snmp-exporter|telegraf")
 
 
 # --- building blocks -------------------------------------------------------------
@@ -835,7 +835,7 @@ def services():
     b.add(top("Became MASTER (range)", f'sum by (instance, host) ({count(states + " | state=`MASTER`", "$__range")})',
               "{{instance}} → {{host}}", n=20,
               desc="How often each VM took each VRRP instance's VIPs: dns (DNS VIP), grafana (10.2.11.100), "
-                   "logging (Loki/syslog VIP .101), monitoring (.102), mimir (.103), postgres (.104)."), 6, 12)
+                   "logging (Loki/syslog VIP .101), monitoring (.102), mimir (.103)."), 6, 12)
     b.add(history("VRRP transitions", [lq(f"sum by (instance, host, state) ({count(states)})",
                                           "{{instance}} {{host}} {{state}}")],
                   thresholds=steps(("blue", None)), desc="Every state change per instance, VM and new state."), 9, 12)
@@ -843,8 +843,8 @@ def services():
                     rename={"instance": "Instance", "host": "VM", "state": "State"},
                     widths={"instance": 90, "host": 80, "state": 90},
                     overrides=[override("State", {"mappings": VRRP_MAP, "custom.cellOptions": {"type": "color-text"}})],
-                    desc="keepalived's VRRP state changes on dns01/02, graf01/02, loki01-03, mon01/02, mim01-03 "
-                         "and pg01-03."), 9, 12)
+                    desc="keepalived's VRRP state changes on dns01/02, graf01/02, loki01-03, mon01/02 "
+                         "and mim01-03."), 9, 12)
 
     b.row("Monitoring and logging stack")
     mon = '{source="journal", container=~"$container"}' + search() + " " + LEVEL
@@ -857,7 +857,7 @@ def services():
     b.add(logs("Errors and warnings", mon + ' | level=~"error|warning"',
                desc="Warnings and errors of the selected containers."), 24, 10)
     b.add(logs("haproxy (S3 to the RGWs)", '{source="journal", container="haproxy"}' + search(),
-               desc="Backend state changes ('Server rgw/rgw1 is DOWN') on loki01-03, mim01-03 and pg01-03."), 8, 9)
+               desc="Backend state changes ('Server rgw/rgw1 is DOWN') on loki01-03 and mim01-03."), 8, 9)
     b.add(logs("Loki and Alloy (warnings, errors)",
                '{source="journal", container=~"loki|alloy"}' + search() + " " + LEVEL + ' | level=~"error|warning"',
                desc="Loki and Alloy on all VMs, warning or worse."), 8, 9)
@@ -872,7 +872,7 @@ def services():
     return logs_dashboard("services", "Services logs",
                           "BIND (transfers, validation and resolution errors), Kea DHCP (leases, HA state), keepalived "
                           "VIP moves, and the monitoring stack's containers (Grafana, Prometheus, Mimir, Loki, Alloy, "
-                          "haproxy, Telegraf, Postgres).",
+                          "haproxy, Telegraf).",
                           b, variables=[container_var, SEARCH],
                           extra_links=[url_link("Monitoring stack", STACK_DASH)])
 

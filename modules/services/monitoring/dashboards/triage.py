@@ -1,8 +1,8 @@
 """dark-triage helpdesk dashboard, built by custom.py (imported there).
 
-Ticket data comes straight from the app's Postgres database on the Patroni cluster through the
+Ticket data comes straight from the app's Postgres database on CNPG (lylat-k8s) through the
 read-only datasource uid "triage" (role triage_grafana: tickets, comments and the non-secret user
-columns; see roots/monitoring-config/postgres.tf postgres_app_grafana_grants). App health comes
+columns; grants in roots/talos/manifests/db). App health comes
 from the blackbox-https probe of /api/health (host "dark-triage", Prometheus).
 
 The app stores timestamps as ISO-8601 text, hence the ::timestamptz casts. It records no
