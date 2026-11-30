@@ -8,7 +8,7 @@ DNS records, software versions); independent **roots** read it and build one lay
 - **EVPN/VXLAN fabric**: one VyOS leaf VM (`vtep-<host>`) per Proxmox host, three physical VyOS
   leaves, and two MikroTik RouterOS spines (eBGP: underlay and EVPN on one session per link).
 - **Service VMs**: DNS (BIND in Podman), DHCP (VyOS, HA pair), monitoring (Prometheus,
-  Alertmanager, Grafana, Loki, Mimir), Patroni Postgres, FreeRADIUS, OpenBao, nginx
+  Alertmanager, Grafana, Loki, Mimir), OpenBao, nginx
   reverse proxy pair. Configured by `services-config` and `monitoring-config`.
 - **Workload VMs**: ordinary VMs from the same VM module.
 
@@ -28,7 +28,7 @@ DNS records, software versions); independent **roots** read it and build one lay
                vmbr4000        VLAN-aware bridge inside the Proxmox host
                    │
        ┌───────────┼───────────┐
-     dns01       dhcp01      pg01   ...    VMs; each NIC is tagged with a VLAN
+     dns01       dhcp01      mon01  ...    VMs; each NIC is tagged with a VLAN
 ```
 
 VM NICs plug into the host's `vmbr4000` with a VLAN tag. The host's leaf VM is the anycast
@@ -85,7 +85,7 @@ Source of truth: [`vnis.auto.tfvars`](inventory/auto.tfvars/vnis.auto.tfvars).
 | VRF | L3VNI | Leaf roles | L2VNIs (VLAN: subnet) |
 | --- | --- | --- | --- |
 | `lylat-edge` | 5100 | proxmox | 2: 10.2.0.0/16 (proxy VIP 10.2.11.107) |
-| `lylat-app` | 5200 | proxmox | 1201: 10.52.0.0/16 (Grafana, RADIUS, OpenBao, ...) |
+| `lylat-app` | 5200 | proxmox | 1201: 10.52.0.0/16 (Grafana, OpenBao, Hermes, ...) |
 | `lylat-dns` | 5300 | proxmox | 1301: 10.53.0.0/16; 8: 10.8.0.0/16 (DNS VIP 10.8.53.53, VMs .1/.2) |
 | `lylat-obs` | 5400 | proxmox | 1401: 10.54.0.0/16 (Prometheus, Loki, Mimir) |
 | `lylat-telemetry` | 5500 | proxmox | 1501: 10.55.0.0/16 (scrapes and log pushes; isolated) |
@@ -183,15 +183,14 @@ Roots don't read each other's state; the order is real-world readiness. It's the
 6. [fabric-leaves](roots/fabric-leaves/README.md): EVPN/VXLAN config on every leaf
 7. [services-vms](roots/services-vms/README.md): every service VM
 8. [certs](roots/certs/README.md): Let's Encrypt wildcard for the proxy VMs
-9. [services-config](roots/services-config/README.md): BIND + DNS records, DHCP, nginx, FreeRADIUS, OpenBao, ...
-10. [monitoring-config](roots/monitoring-config/README.md): Prometheus, Alertmanager, Grafana, Loki, Mimir, Patroni Postgres
+9. [services-config](roots/services-config/README.md): BIND + DNS records, DHCP, nginx, OpenBao, ...
+10. [monitoring-config](roots/monitoring-config/README.md): Prometheus, Alertmanager, Grafana, Loki, Mimir
 11. [workloads](roots/workloads/README.md): ordinary VMs
 
-[radius](roots/radius/README.md) (RADIUS users, groups, clients) is run by hand, not by the walk.
 Prerequisites per root: [roots/README.md](roots/README.md).
 
 ## Tests
 
 `tofu test` suites (`*.tftest.hcl`) in the modules and in `services-vms`, `services-config`,
-`monitoring-config`, `radius` and `proxmox-settings`; Python unit tests for the tooling. None touch real
+`monitoring-config` and `proxmox-settings`; Python unit tests for the tooling. None touch real
 infrastructure. See [modules/](modules/README.md#tests) and [tooling/](tooling/README.md#tests).

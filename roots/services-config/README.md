@@ -143,7 +143,7 @@ Redeploys on a change of any rendered file or the image, the VM's management add
 | --- | --- | --- |
 | `<vm>`, every service and workload VM | the NIC with the default gateway (the zone segment for most); no such NIC: the management address | `bao01` → `10.52.21.60`, `dhcp01` → `10.20.67.1` |
 | `<vm>.mgmt` | `management_address` | `bao01.mgmt` → `10.20.11.60` |
-| `<vip>`, every entry in [`vips.auto.tfvars`](../../inventory/auto.tfvars/vips.auto.tfvars) | the VIP | `grafana-vip` → `10.52.11.100`, `postgres-vip` → `10.56.14.104` |
+| `<vip>`, every entry in [`vips.auto.tfvars`](../../inventory/auto.tfvars/vips.auto.tfvars) | the VIP | `grafana-vip` → `10.52.11.100`, `mimir-vip` → `10.54.17.103` |
 | each Proxmox host and `<host>.mgmt` | `cidrhost(nodes.management_prefix, ID)` | `venom` → `10.20.7.17` |
 | `leaf-<ID>`(`.mgmt`), physical leaves and every Proxmox host | `cidrhost(fabric.settings.management_prefix, ID)` | `leaf-20` → `10.20.10.20` |
 | `spine-<ID>`(`.mgmt`) | the spine's `management_ip` | `spine-1` → `10.20.0.5` |

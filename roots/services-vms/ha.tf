@@ -1,11 +1,11 @@
 # Proxmox VE HA across VMs: every HA group (vms.<name>.ha.group) with 2..<cluster node count> VMs gets a
 # negative resource-affinity rule, so HA never places two of them on one node (a node failure
-# must not take out two Patroni members, both DNS servers, ...). A VM with `ha = {}` (no group) is
+# must not take out two Loki members, both DNS servers, ...). A VM with `ha = {}` (no group) is
 # an HA resource without any rule. There is no home node: HA may
 # run a VM anywhere else, and the VM resource ignores node_name after creation. The per-VM HA
 # resource is in modules/proxmox/vm/ha.tf.
 #
-# App-level HA (keepalived VIPs, Patroni, Kea HA) moves the *service* within seconds; Proxmox HA
+# App-level HA (keepalived VIPs, Kea HA) moves the *service* within seconds; Proxmox HA
 # brings the *dead member* back on another node within minutes (fencing + restart), so the
 # service is redundant again without anyone touching it.
 locals {

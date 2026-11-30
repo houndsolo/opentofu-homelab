@@ -33,17 +33,17 @@ replace a link with a copy (that root silently stops seeing changes).
 | File | Variable(s) | Describes | Linked into |
 | --- | --- | --- | --- |
 | `nodes.auto.tfvars` | `nodes` | Proxmox hosts, IDs, how to reach them | every root except certs |
-| `fabric.auto.tfvars` | `fabric` | AS numbers, addressing, physical leaves, spines, NTP/exporters/syslog | fabric-vms, fabric-spines, fabric-leaves, radius, services-config, monitoring-config |
+| `fabric.auto.tfvars` | `fabric` | AS numbers, addressing, physical leaves, spines, NTP/exporters/syslog | fabric-vms, fabric-spines, fabric-leaves, services-config, monitoring-config |
 | `fabric-vms.auto.tfvars` | `fabric_vms` | Leaf VM naming and NICs | fabric-vms |
 | `pve-network.auto.tfvars` | `pve_network` | Host NICs, bond, bridges, VLAN interfaces | proxmox-network, monitoring-config |
 | `vm-config.auto.tfvars` | `vm_config`, `vm_images` | Shared VM defaults, named images | fabric-vms, services-vms, workloads |
-| `vms.auto.tfvars` | `vms` | Every VM: owner, role, placement, NICs, overrides | proxmox-download-files, fabric-vms, services-vms, certs, radius, services-config, monitoring-config, workloads |
+| `vms.auto.tfvars` | `vms` | Every VM: owner, role, placement, NICs, overrides | proxmox-download-files, fabric-vms, services-vms, certs, services-config, monitoring-config, workloads |
 | `vnis.auto.tfvars` | `vnis` | VRFs (L3VNIs), VLANs (L2VNIs), route-targets, DHCP scopes | fabric-leaves, services-vms, services-config |
 | `l2vnis.auto.tfvars` | `l2vnis` | Standalone HA peer L2VNIs `ha_<svc>` (no VRF, gateway or DHCP): VLAN 10aa / VNI 50aa / `10.50.aa.0/24` | fabric-leaves, services-vms, services-config |
 | `dns-records.auto.tfvars` | `dns_hosts`, `dns_records` | Extra records in `lylat.space` (what isn't generated) | services-config |
 | `vips.auto.tfvars` | `vips` | Every keepalived VIP: DNS name, address, VRID, role | services-config, monitoring-config |
 | `proxmox-settings.auto.tfvars` | `proxmox_settings` | Datacenter options, DNS, time zone of the hosts | proxmox-settings |
-| `software-versions.auto.tfvars` | `containers`, `packages` | Every pinned software version | services-config, monitoring-config |
+| `software-versions.auto.tfvars` | `containers` | Every pinned container image | services-config, monitoring-config |
 | `talos.auto.tfvars` | `talos` | Talos cluster lylat-k8s: versions, schematic, API VIP, networks, Cilium LB pool and BGP | talos, talos-addons |
 
 ### nodes.auto.tfvars: Proxmox hosts
@@ -93,7 +93,6 @@ fabric = {
     leaf_ntp_vrf              = "mgmt"
     leaf_prometheus_exporters = { vrf = "mgmt" }
     leaf_syslog  = { hosts = ["10.20.11.34", "10.20.11.35", "10.20.11.36"], vrf = "mgmt" }
-    leaf_radius  = { vrf = "mgmt" }
     spine_syslog = { host = "10.5.11.101" }
     # vxlan_mtu = 9119   # default; tenant side
     # outer_mtu = 9189   # default; underlay side
@@ -131,7 +130,7 @@ rewrites none of them). It was called `overlay_as` until 2026-11: a local `fabri
 still sets `overlay_as` fails to plan (`route_target_as` is required); rename the key, same value.
 
 Optional settings (null/absent = don't manage; turning one off leaves the lines it set on the
-devices, except `leaf_radius`, see its row):
+devices):
 
 | Setting | Effect |
 | --- | --- |
@@ -139,7 +138,6 @@ devices, except `leaf_radius`, see its row):
 | `leaf_ntp_vrf` | VRF the leaf NTP client runs in (`mgmt`, to reach fw-wan). Spines ignore it. |
 | `leaf_prometheus_exporters` | VyOS node-exporter (9100) and frr-exporter (9342, with `bgp-l2-vpn` collector and peer-hostname labels) on each leaf's mgmt address in `vrf`. Scraped by monitoring-config (`vyos-node`, `vyos-frr`). |
 | `leaf_syslog` | Leaf syslog (facility `all`, level `info`+) to every host in `hosts` (loki01-03's own mgmt addresses; no VIP on mgmt), from `vrf`. TCP 514, RFC 5424 with timezone, octet-counted framing. Options: `port`, `protocol` (`tcp`/`udp`), `facility`, `level`. The DHCP VMs get the same commands from services-config's `dhcp_syslog`. |
-| `leaf_radius` | RADIUS login on the leaves (`system login radius`), reached from `vrf`. Servers and each leaf's secret come from [roots/radius](../roots/radius/README.md) (`radius-clients.secret.auto.tfvars`, linked into fabric-leaves). A leaf gets its own `<leaf>-radius` resource only when the setting is present, that file has a secret for it AND the server list is non-empty; otherwise it is left alone (first run: apply services-config (FreeRADIUS), then radius, then fabric-leaves). Unlike the other settings, removing it, the leaf's secret or every server from a leaf that had it destroys that resource, which deletes the managed `system login radius` lines from the leaf. |
 | `spine_syslog` | Spines' built-in `remote` action to the Loki/Alloy VIP (`logs-vip`): UDP 514, BSD syslog (RFC 3164), facility `daemon`, sent from the VLAN 5 address. One logging rule per `topics` entry (default `info`, `warning`, `error`, `critical`). Options: `port`, `facility`, `topics`. |
 
 ### fabric-vms.auto.tfvars: the leaf VMs
@@ -223,9 +221,7 @@ One `vms` map. `owner` decides which root creates the VM; service VMs also take 
 | `services-vms` | `grafana` | monitoring-config | `graf01`, `graf02` |
 | `services-vms` | `logging` | monitoring-config (Loki, Alloy) | `loki01`-`loki03` |
 | `services-vms` | `metrics` | monitoring-config (Mimir) | `mim01`-`mim03` |
-| `services-vms` | `postgres` | monitoring-config (Patroni + etcd + pgBackRest) | `pg01`-`pg03`; odd count >= 3; DB for FreeRADIUS |
 | `services-vms` | `proxy` | certs, services-config (nginx) | `proxy01`, `proxy02` |
-| `services-vms` | `radius` | services-config (FreeRADIUS), [radius](../roots/radius/README.md) (users, groups, clients) | `rad01`, `rad02` |
 | `services-vms` | `arr` | services-config | `arr01` |
 | `services-vms` | `bao` | certs, services-config (OpenBao) | `bao01`-`bao03` |
 | `services-vms` | none | nothing | any other service VM |
@@ -373,8 +369,7 @@ l2vnis = {
 }
 ```
 
-Unicast peer traffic only (keepalived adverts, Kea HA, memberlist/gRPC, gossip, Postgres
-replication, etcd); VIPs stay on the client-facing NICs. `prefix` isn't configured on the fabric:
+Unicast peer traffic only (keepalived adverts, Kea HA, memberlist/gRPC, gossip); VIPs stay on the client-facing NICs. `prefix` isn't configured on the fabric:
 it is the source of truth for host addresses (host octet = the VM's host octet).
 
 ### dns-records.auto.tfvars: your DNS records
@@ -402,7 +397,7 @@ vips = {
 ```
 
 services-config publishes A/PTR records; services-config and monitoring-config check each service's
-own VIP setting (`proxy.vip`, `grafana_vrrp`, `postgres_settings.vip`, ...) against it. Addresses
+own VIP setting (`proxy.vip`, `grafana_vrrp`, `metrics_settings.vip`, ...) against it. Addresses
 are unique; a VRID belongs to one role (it is the VMAC's last byte, `00:00:5e:00:01:<vrid>`), so
 one role may reuse its VRID across networks (e.g. `logs-vip`, `loki-vip`, `loki-telemetry-vip` = 101).
 
@@ -412,9 +407,6 @@ one role may reuse its VRID across networks (e.g. `logs-vip`, `loki-vip`, `loki-
 containers = {
   grafana = { image = "docker.io/grafana/grafana", version = "<tag>" }
   bind9   = { image = "docker.io/internetsystemsconsortium/bind9", version = "9.20", digest = "sha256:..." }
-}
-packages = {
-  postgresql = "<version>" # Patroni stack on pg01-03: postgresql, patroni, etcd, pgbackrest
 }
 ```
 
@@ -478,16 +470,13 @@ machine that runs OpenTofu. Git ignores the directory and any `*.secret.auto.tfv
 | `monitoring.secret.auto.tfvars` | `grafana_admin_password` (optional; else generated) and other optional monitoring-config secrets | monitoring-config |
 | `logging.secret.auto.tfvars` | `loki_s3` (RGW user) | monitoring-config |
 | `metrics.secret.auto.tfvars` | `mimir_s3` (RGW user) | monitoring-config |
-| `postgres.secret.auto.tfvars` | `postgres_s3` (RGW user for pgBackRest) | monitoring-config |
 | `app-db.secret.auto.tfvars` | `app_db_passwords` (app database passwords) | services-config, monitoring-config, talos-addons |
 | `netbox.secret.auto.tfvars` | `netbox_cephfs_key` (CephFS key for the media mount) | talos-addons |
 | `forgejo.secret.auto.tfvars` | `forgejo_cephfs_key` (CephFS key of client.forgejo, `/forgejo`) | talos-addons |
 | `nextcloud.secret.auto.tfvars` | `nextcloud_cephfs_key` | talos-addons |
 | `arr.secret.auto.tfvars` | `arr_cephfs_key` | services-config |
-| `radius.secret.auto.tfvars` | `password_hashes` (crypt hashes of chosen RADIUS passwords) | radius |
-| `radius-clients.secret.auto.tfvars` | `radius_servers`, `radius_client_secrets`; **written by roots/radius**, don't edit | fabric-leaves |
 | `cloudflare.secret.auto.tfvars` | `cloudflare` (API token per zone, DNS-01) | certs |
-| `state.secret.auto.tfvars` | `state_passphrase` (state/plan encryption, >= 32 chars) | certs, radius, services-config, talos, talos-addons |
+| `state.secret.auto.tfvars` | `state_passphrase` (state/plan encryption, >= 32 chars) | certs, services-config, talos, talos-addons |
 | `k8s.secret.auto.tfvars` | `k8s_ceph_key` (client.k8s), `k8s_cephfs_key` (optional), `k8s_s3` (RGW user k8s-apps) | talos-addons |
 | `ssh_keys.secret.auto.tfvars` | `ssh_keys` | nothing (no root reads it) |
 

@@ -171,7 +171,7 @@ vms = {
   }
   bao01 = {
     # OpenBao (secrets store) node, 3-node integrated-Raft cluster bao01-03 behind the proxy pair
-    # (https://bao.lylat.space). Data on this VM's own disk (no Patroni/Valkey/CephFS dependency), static-key
+    # (https://bao.lylat.space). Data on this VM's own disk (no database/CephFS dependency), static-key
     # auto-unseal. Quadlet deployed by services-config (openbao.tf); bao01 self-initializes the cluster.
     owner              = "services-vms"
     role               = "bao"

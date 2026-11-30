@@ -3,17 +3,17 @@
 Builds the service VMs (hardware, disks, NICs, cloud-init, Proxmox HA): every
 [`vms.auto.tfvars`](../../inventory/auto.tfvars/vms.auto.tfvars) entry with
 `owner = "services-vms"`, through the shared [VM module](../../modules/README.md#proxmoxvm). The
-software comes from [services-config](../services-config/README.md) (DNS, DHCP, proxy, RADIUS,
-OpenBao, draw.io, Hermes, arr) and [monitoring-config](../monitoring-config/README.md) (monitoring,
-Grafana, Loki, Mimir, Postgres). `role` is one of `dns`, `dhcp`, `monitoring`, `grafana`, `logging`,
-`metrics`, `postgres`, `proxy`, `radius`, `arr`, `bao`, `drawio`, `hermes`, or unset (list:
-`inventory/schema/vms.tf`). NetBox, dark-triage, Valkey, Nextcloud, Forgejo and Matrix moved to
-lylat-k8s on 2026-11-29; their VMs are gone.
+software comes from [services-config](../services-config/README.md) (DNS, DHCP, proxy, OpenBao,
+Hermes, arr) and [monitoring-config](../monitoring-config/README.md) (monitoring, Grafana, Loki,
+Mimir). `role` is one of `dns`, `dhcp`, `monitoring`, `grafana`, `logging`, `metrics`, `proxy`,
+`arr`, `bao`, `hermes`, or unset (list: `inventory/schema/vms.tf`). NetBox, dark-triage, Valkey,
+Nextcloud, Forgejo, Matrix and draw.io moved to lylat-k8s on 2026-11-29; FreeRADIUS (rad01/02) and
+Patroni (pg01-03) were retired on 2026-11-30. Their VMs are gone.
 
 ## The VMs
 
 VLAN = tag on `vmbr4000` unless a bridge is named. Zone VLANs: 1201 lylat-app, 1301 lylat-dns, 1401
-lylat-obs, 1601 lylat-data, 1501 lylat-telemetry; 10aa = the service's HA segment.
+lylat-obs, 1501 lylat-telemetry (1601 lylat-data has no VMs now); 10aa = the service's HA segment.
 
 | VM | Role | Node | VM ID | Image | Management (eth0) | Data NICs |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -26,12 +26,11 @@ lylat-obs, 1601 lylat-data, 1501 lylat-telemetry; 10aa = the service's HA segmen
 | `graf01`, `graf02` | `grafana` | venom, eldarad | 1132, 1133 | `debian13` | `10.20.11.32`, `.33/16` | eth1: VLAN 1201 `10.52.11.32`/`.33/16`, gateway `10.52.0.1`; eth2: VLAN 1011 `10.50.11.32`/`.33/24`; eth3: VLAN 1501 `10.55.11.32`/`.33/16` |
 | `loki01`–`loki03` | `logging` | zoness, titania, fortuna | 1134–1136 | `debian13` | `10.20.11.34`–`.36/16` | eth1: VLAN 1401 `10.54.18.34`–`.36/16`, gateway `10.54.0.1`; eth2: `vmbr100` `10.5.11.34`–`.36/16`; eth3: `vmbr27` (Ceph public) `10.27.11.34`–`.36/16`; eth4: VLAN 1018 `10.50.18.34`–`.36/24`; eth5: VLAN 1501 `10.55.18.34`–`.36/16` |
 | `mim01`–`mim03` | `metrics` | fichina, venom, eldarad | 1137–1139 | `debian13` | `10.20.11.37`–`.39/16` | eth1: VLAN 1401 `10.54.17.37`–`.39/16`, gateway `10.54.0.1`; eth2: `vmbr27` `10.27.11.37`–`.39/16`; eth3: VLAN 1017 `10.50.17.37`–`.39/24`; eth4: VLAN 1501 `10.55.17.37`–`.39/16` |
-| `pg01`–`pg03` | `postgres` | titania, fortuna, venom | 1140–1142 | `debian13` | `10.20.11.40`–`.42/16` | eth1: VLAN 1601 `10.56.14.40`–`.42/16`, gateway `10.56.0.1`; eth2: `vmbr27` `10.27.11.40`–`.42/16`; eth3: VLAN 1014 `10.50.14.40`–`.42/24`; eth4: VLAN 1501 `10.55.14.40`–`.42/16` |
 | `proxy01`, `proxy02` | `proxy` | macbeth, fichina | 1150, 1151 | `debian13` | `10.20.11.50`, `.51/16` | eth1: VLAN 2 `10.2.11.50`/`.51/16`, gateway `10.2.0.1`; eth2: VLAN 1201 `10.52.10.50`/`.51/16`; eth3: VLAN 1010 `10.50.10.50`/`.51/24`; eth4: VLAN 1501 `10.55.10.50`/`.51/16` |
 
 Sizes (`config`): 2 cores everywhere except mon/Loki/Mimir (4 cores, 8192 MB); memory 2048 MB
-(DHCP, proxy), 3072 (DNS), 4096 (Grafana, Postgres); disks 200 GB mon, 60 GB Loki/Mimir, 40 GB
-Postgres, otherwise the 10 GB default.
+(DHCP, proxy), 3072 (DNS), 4096 (Grafana); disks 200 GB mon, 60 GB Loki/Mimir, otherwise the 10 GB
+default.
 
 Layout rules (zone design DT-090):
 
@@ -41,11 +40,11 @@ Layout rules (zone design DT-090):
 - A lylat-telemetry NIC (VLAN 1501, 10.55.0.0/16): scrapes and Alloy's log pushes.
 - Per HA group a NIC on its L2VNI `ha_<svc>` (VLAN 10aa / VNI 50aa, `10.50.aa.0/24`, see
   [`l2vnis.auto.tfvars`](../../inventory/auto.tfvars/l2vnis.auto.tfvars)): keepalived, gossip,
-  Kea HA, Postgres replication, etcd.
+  Kea HA, Loki/Mimir rings.
 - Static IPv6 on zone and telemetry NICs `fd69:<VNI>::<aa>:<host>/64` (graf01 `fd69:5201::11:32`), on
   HA NICs `fd69:50aa::<host>/64` (keepalived VRRPv3 adverts).
-- Same host octet on every network: mon .30-.31, graf .32-.33, loki .34-.36, mim .37-.39, pg .40-.42,
-  proxy .50-.51 (.43-.49 were the moved apps' VMs); VIPs from .100, one octet per
+- Same host octet on every network: mon .30-.31, graf .32-.33, loki .34-.36, mim .37-.39,
+  proxy .50-.51 (.40-.49 were retired VMs); VIPs from .100, one octet per
   service = its VRID (DNS .53). VM IDs don't always match the octet.
 
 ## DNS VMs
@@ -74,7 +73,7 @@ it** (MACs stay): plan services-vms and services-config together, apply one afte
 
 ## Proxmox HA
 
-Every service VM is an HA resource (`ha = { group = "<role>" }`): app-level HA (keepalived, Patroni,
+Every service VM is an HA resource (`ha = { group = "<role>" }`): app-level HA (keepalived,
 Kea HA, Sentinel) moves the service in seconds, Proxmox HA restarts the dead member on another node
 within minutes (fencing, then a restart from Ceph RBD).
 
@@ -85,8 +84,8 @@ within minutes (fencing, then a restart from Ceph RBD).
 | `ignore_changes = [node_name]` | `modules/proxmox/vm/main.tf` | inventory `node` only places a new VM; a VM elsewhere is no diff, and changing `node` doesn't move it |
 | `migrate = true` for HA VMs | `modules/proxmox/vm/main.tf` | migrate instead of replace if `node_name` ever changes |
 
-Groups (`tofu output ha_groups`): one per role (13 today: arr, bao, dhcp, dns, drawio, grafana, hermes,
-logging, metrics, monitoring, postgres, proxy, radius). `ha = {}` = HA without a rule. A rule needs 2..<cluster nodes> VMs (7
+Groups (`tofu output ha_groups`): one per role (10 today: arr, bao, dhcp, dns, grafana, hermes,
+logging, metrics, monitoring, proxy). `ha = {}` = HA without a rule. A rule needs 2..<cluster nodes> VMs (7
 today); larger groups get none (PVE drops them as infeasible) and the `ha_group_size` check warns.
 
 - Stop one for longer than a reboot: `ha.state = "stopped"` + apply, or

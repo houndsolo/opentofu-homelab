@@ -2,8 +2,8 @@
 # through the proxy pair (any node answers: standbys forward to the active node). Design and the decisions behind
 # it: vault note planned-projects/openbao-plan.md; how to use it: Instructions/openbao/openbao.md.
 #
-# - Storage: Raft on each VM's own disk (/var/lib/openbao). Nothing shared: the store must come up when Patroni,
-#   Valkey or CephFS are broken. Never point two nodes at one data directory.
+# - Storage: Raft on each VM's own disk (/var/lib/openbao). Nothing shared: the store must come up when the databases
+#   or CephFS are broken. Never point two nodes at one data directory.
 # - Unseal: static key (seal "static"), 32 random bytes generated here, kept in this root's encrypted state,
 #   0400 on every node. Nodes unseal themselves after any restart; whoever has root on a bao VM (or this state)
 #   can decrypt the store (the owner's choice, see the plan note).

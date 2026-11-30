@@ -1,8 +1,9 @@
 # monitoring-config
 
 Deploys the monitoring stack onto VMs that [services-vms](../services-vms/README.md) creates, by role:
-`monitoring` (mon01 primary, mon02 replica), `grafana` (graf01/02), `logging` (loki01-03), `metrics`
-(mim01-03) and `postgres` (pg01-03). Same mechanism as BIND in
+`monitoring` (mon01 primary, mon02 replica), `grafana` (graf01/02), `logging` (loki01-03) and `metrics`
+(mim01-03). Grafana's database is CloudNativePG on lylat-k8s (`external_postgres`); the Patroni cluster
+(pg01-03) was retired on 2026-11-30. Same mechanism as BIND in
 [services-config](../services-config/README.md#how-bind-is-deployed): OpenTofu SSHes to each VM and runs a
 generated `deploy.sh` that installs **Podman Quadlet** units, so every container is a systemd service.
 
@@ -26,7 +27,6 @@ the VMs, derives the scrape targets from the inventory, generates the secrets an
 | | `keepalived`, `logging-guard` (nftables) | VRRPv3 vrid 101 on VLAN 1018; VIPs `10.54.18.101`, `10.5.11.101`, `10.55.18.101` |
 | mim01-03 | `mimir` ([Mimir HA](#metrics-mimir-ha)) | 8080 on every address (VIP `10.54.17.103`), limited by `metrics-guard`; ring (9095, 7946) on ha_mimir (VLAN 1017) |
 | | `haproxy`, `keepalived`, `metrics-guard` | as on the Loki VMs; VRRPv3 vrid 103 on VLAN 1017, VIP `10.54.17.103/16` on eth1 |
-| pg01-03 | see [Patroni](#postgres-ha-patroni) | |
 | every VM here | `node-exporter` :9100, `alloy` :12345 (metrics) | lylat-telemetry address. Alloy ships the journal to the Loki telemetry VIP `10.55.18.101` (log VMs: to their local Loki) |
 
 **Networks.** Each VM's backend NIC is its zone segment (`backend_vlan_ids`, DT-090): lylat-obs (VLAN 1401,
@@ -49,26 +49,23 @@ in `vips.tf`). All instances are VRRPv3 over IPv6 on their HA segment, no auth, 
 | `10.5.11.102` | wlc-telemetry-vip | 102 | mon01/02 | Alertmanager `/-/ready`, WLC Telegraf `:9273` | C9800 telemetry receiver |
 | `10.54.16.102` | monitoring-vip | 102 | mon01/02 | same instance | Grafana's Alertmanager datasource, `wlc` scrape |
 | `10.54.17.103` | mimir-vip | 103 | mim01-03 | Mimir `/ready`, eth1 | remote_write, Grafana's `prometheus` datasource |
-| `10.56.14.104` | postgres-vip | 104 | Patroni leader | Patroni `/primary` | FreeRADIUS (Grafana is on CNPG, `external_postgres`) |
 
 Who holds a VIP: `node_network_address_info{address="<vip>"}` in Prometheus, or `ip -br a | grep vrrp` on the VM.
 Each group has a `*VIPNotHeldOnce` alert.
 
 ## How a deployment works
 
-One `terraform_data` per VM: `backend`, `grafana`, `logging`, `metrics`, `postgres` (`["<vm>"]`). Order:
-backends, then logging, then metrics and postgres, then grafana (it needs Postgres and Mimir). Each uploads
+One `terraform_data` per VM: `backend`, `grafana`, `logging`, `metrics` (`["<vm>"]`). Order:
+backends, then logging, then metrics, then grafana (it needs Mimir). Each uploads
 `deploy.sh` (rendered by `modules/services/quadlet-deploy` from the role's file list) to a private `/tmp`
 directory, runs it with `sudo -n`, and deletes it. The script:
 
 1. Installs missing Debian packages (keepalived).
 2. Unpacks its embedded files into a private staging directory and pulls the images.
-3. **Validates** the staged files (in throwaway no-network containers, or on the host for nft/keepalived/patroni):
+3. **Validates** the staged files (in throwaway no-network containers, or on the host for nft/keepalived):
    `promtool check config` (and the Ceph rules), `amtool check-config`, blackbox `--config.check`, snmp_exporter
    `--dry-run`, `telegraf config check`, `alloy validate`, `loki -verify-config`, `mimir -modules`, `haproxy -c`,
-   `nft -c`, and once the packages exist `keepalived -t` and `patroni --validate-config`. On the Patroni members
-   the staged `pg-packages` runs first (PGDG apt files, then missing or out-of-pin packages, no service started
-   by package scripts). A broken config never gets installed.
+   `nft -c`, and once the packages exist `keepalived -t`. A broken config never gets installed.
 4. Creates the data directories (numeric owner = the user each image runs as: Prometheus/Alertmanager 65534,
    Grafana 472, Loki 10001; Alloy and Mimir root) and installs only files whose content changed; mode and owner
    are set on every run. Under the dashboards and Loki rules directories, files no longer in the module are deleted.
@@ -76,20 +73,20 @@ directory, runs it with `sudo -n`, and deletes it. The script:
    `/var/lib/tofu-deploy/<deployment>.units`, e.g. `pve-exporter` after removing the token).
 6. `systemctl daemon-reload`, then per unit in order: **restart** if its unit file or a restart-type file (env
    file, Loki/Mimir/haproxy config, sysctl) changed, or it isn't running; else **reload-or-restart** if another of
-   its files changed. Prometheus, Alertmanager, blackbox, both Telegrafs, Alloy, Patroni and keepalived reload
+   its files changed. Prometheus, Alertmanager, blackbox, both Telegrafs, Alloy and keepalived reload
    (ExecReload), so scrape-target edits don't restart Prometheus and keepalived edits restart nothing else.
-   Units with `HealthCmd=` + `Notify=healthy` (Prometheus, Alertmanager, Telegraf, pvestatd, Grafana,
-   postgres_exporter) make `systemctl restart` wait until the container is healthy (up to `TimeoutStartSec`,
+   Units with `HealthCmd=` + `Notify=healthy` (Prometheus, Alertmanager, Telegraf, pvestatd,
+   Grafana) make `systemctl restart` wait until the container is healthy (up to `TimeoutStartSec`,
    300 s); a failed start prints the unit's journal and exits non-zero.
 7. Checks from the host what the units can't (up to two minutes each): Alloy `/-/ready`, Grafana `/api/health`
-   (its database), Loki/Mimir `/ready` (the ring), haproxy -> RGW, etcd, Patroni `/health`, the nft tables.
+   (its database), Loki/Mimir `/ready` (the ring), haproxy -> RGW, the nft tables.
 
 A failed deploy fails the apply and taints the resource, so the next apply retries.
 
 **Redeploy triggers:** any rendered file or image, the VM's management address, VM ID, `ssh_username`, or
 `deploy_revision`. Secrets are rendered in, but generated once and kept in state.
 
-**Rolling restarts:** all VMs of a role deploy in parallel. For Loki, Mimir and Patroni use `-parallelism=1`
+**Rolling restarts:** all VMs of a role deploy in parallel. For Loki and Mimir use `-parallelism=1`
 so each VM waits for its checks before the next restarts; a parallel apply restarts all three Lokis or
 Mimirs at once (writes fail for a minute, clients retry).
 
@@ -109,8 +106,7 @@ Mimirs at once (writes fail for a minute, clients retry).
 | `/etc/{logging,metrics}/haproxy/haproxy.cfg` | haproxy (S3 -> RGWs) |
 | `/etc/{logging,metrics}/guard.nft` + `{logging,metrics}-guard.service` | nftables guards |
 | `/etc/keepalived/keepalived.conf` (0600), `/etc/sysctl.d/90-monitoring-vip.conf` (backends) | VRRP; `ip_nonlocal_bind` so containers can publish on VIPs |
-| `/etc/patroni/`, `/etc/etcd/etcd.yml`, `/etc/pgbackrest/`, `/etc/postgres-ha/` (`s3.env`, haproxy, guard), `/usr/local/sbin/{pgctl,pg-backup,pg-leader-setup,pg-packages}` | Patroni members; data in `/var/lib/postgresql/patroni/<major>` |
-| `/var/lib/tofu-deploy/<deployment>.units` | unit files the last deploy installed (`monitoring`, `grafana`, `logging`, `metrics`, `postgres`) |
+| `/var/lib/tofu-deploy/<deployment>.units` | unit files the last deploy installed (`monitoring`, `grafana`, `logging`, `metrics`) |
 
 Logs: `journalctl -u <unit>`.
 
@@ -123,7 +119,7 @@ jobs get `instance = <host>:<port>` (module `instance-labels.tf`), so address mo
 | --- | --- |
 | `prometheus`, `alertmanager`, `snmp-exporter`, `blackbox-exporter` | every backend on its backend address (label `host`): each replica scrapes both |
 | `node` | every service VM's lylat-telemetry address (label `role`), PVE nodes on `cidrhost(vmbr100 prefix, id)` (role `proxmox`), `node_extra_targets` |
-| `alloy` | every VM here plus services-config's VMs (dns, proxy, radius, bao, drawio, hermes, arr) |
+| `alloy` | every VM here plus services-config's VMs (dns, proxy, bao, hermes, arr) |
 | `vyos-node` (:9100), `vyos-frr` (:9342) | leaves and DHCP VMs (mgmt), `vyos_extra_targets` (fw-wan) |
 | `vyos-telegraf` (:9273) | `vyos_telegraf_targets` (fw-wan); `syslog_*` series dropped |
 | `snmp-<name>` | `snmp_targets` on their 10.5/16 addresses: `fs-switches`, `mikrotik-access` (CRS317), `spines`, `mikrotik-hr` (HOST-RESOURCES-MIB, own job because it's fast), `wlc` (SNMPv3, `snmp_v3_auths`). fs-switches, mikrotik-access and spines: 30 s interval, 20 s timeout |
@@ -133,11 +129,11 @@ jobs get `instance = <host>:<port>` (module `instance-labels.tf`), so address mo
 | `blackbox-icmp`, `-http_2xx`, `-https`, `-dns_soa` | `blackbox_*_targets`; `https` requires a valid cert (sites behind the proxy); `dns_soa` = each DNS VM's service address, `SOA lylat.space` |
 | `grafana` | each Grafana's backend address |
 | `telegraf`, `wlc` | WLC Telegraf's own metrics (each backend); the `wlc_*` series via the backend VIP :9275 |
-| `loki`, `haproxy`, `mimir`, `haproxy-mimir`, `patroni`, `etcd`, `postgres`, `haproxy-postgres` | the log, Mimir and Patroni VMs |
+| `loki`, `haproxy`, `mimir`, `haproxy-mimir` | the log and Mimir VMs |
 | `nginx`, `bind` | services-config's VMs (exporters there) |
 
 **Alert groups** (Prometheus, all in `rules/basic.yml`): `basic`, `storage-health`, `fabric`/`vpn`/`hosts`/
-`hardware` (`infra-alerts.tf`), `logging`, `metrics`, `monitoring-ha`, `wlc-telemetry`, `pvestatd`, `postgres`,
+`hardware` (`infra-alerts.tf`), `logging`, `metrics`, `monitoring-ha`, `wlc-telemetry`, `pvestatd`,
 `ceph-rgw-buckets`, `nginx`, `tls`, `bind`; plus the ceph-mixin groups in `rules/ceph.yml`. Loki's ruler
 has group `logging` (see [Loki](#loki)).
 
@@ -209,8 +205,6 @@ folder (tags `lylat-<folder>`).
 | Logs | fw-wan firewall & VPN logs (`logs-fw-wan`) | custom (Loki) | Parsed firewall log, strongSwan IKE events, config commits |
 | Logs | Proxmox & Ceph logs (`logs-proxmox`) | custom (Loki) | PVE errors, tasks, corosync, HA, auth; Ceph cluster log (pick one mon) and daemon logs |
 | Logs | Services logs (`logs-services`) | custom (Loki) | BIND, Kea (leases, HA), keepalived transitions, monitoring containers |
-| Databases | Postgres cluster (Patroni) (`postgres-cluster`) | custom | Leader, VIP, checks tile, members, failover history, replication, WAL/backups, etcd, hosts |
-| Databases | Postgres instance (`postgres-instance`) | custom | One member and database: backends, transactions, cache, checkpoints, locks, settings diff |
 | Databases | Prometheus (`prometheus-server`) | custom | mon01/02 (7 d / 20 GB local, remote_write to Mimir): checks tile, TSDB, scrapes, rules, remote write, notifications |
 | Databases | Mimir (`mimir`) | custom | mim01-03: checks, ingestion/dedup, series vs limits, blocks to S3, compactor, queries, rings |
 | Databases | Loki (`loki`) | custom | loki01-03 and the Alloy senders: checks, ingestion, chunks, WAL, ring, queries, retention, ruler |
@@ -292,7 +286,7 @@ Never edit the JSON by hand; regenerate it, review the diff, apply. File and fol
   query at the provisioned datasource (uid `prometheus`), drops import-time inputs, sets uid/tags/links.
 - **Custom:** run `python3 -I modules/services/monitoring/dashboards/custom.py` (offline). Builders:
   `custom.py` (overview, FRR, probes, monitoring stack, Ceph), `pve.py` (Proxmox), `fwwan.py`, `logs.py`,
-  `wireless.py` (its docstring lists the `wlc_*` names it relies on), `databases.py` (Postgres),
+  `wireless.py` (its docstring lists the `wlc_*` names it relies on), 
   `promtsdb.py`, `mimir.py`, `loki.py`, `telegraf.py`, `nginx.py`, `dns.py`, `rgw.py`, `zfs.py`, `snmp.py`, `triage.py`;
   `theme.py` is the palette pass both scripts apply.
 - **fw-wan snapshot:** after changing fw-wan's firewall, NAT, interfaces or VRFs, run
@@ -412,8 +406,8 @@ At most two `role = "monitoring"` VMs: `monitoring_primary` (mon01) and one repl
 - **keepalived** (`backend_vrrp`, vrid 102): see [VIPs](#what-runs-where). FAULT when Alertmanager `/-/ready` or
   the WLC Telegraf's `:9273/metrics` fails (the Telegraf check has no `init_fail`, so adding it by reload doesn't
   drop the VIPs). `net.ipv4.ip_nonlocal_bind = 1` lets containers publish on the VIPs.
-- **Grafana's database** is the [Patroni cluster](#postgres-ha-patroni). mon01's old Postgres container is gone;
-  its leftover `/var/lib/monitoring/postgres` can be deleted by hand.
+- **Grafana's database** is CloudNativePG on lylat-k8s (`external_postgres`, `postgres.lylat.space:5432`, role
+  `grafana` with `app_db_passwords["grafana"]`). mon01's leftover `/var/lib/monitoring/postgres` can be deleted by hand.
 
 ## Logging (Loki HA)
 
@@ -498,9 +492,9 @@ not a container.
 
 S3 is Ceph RGW (`radosgw` from the PVE Ceph repo, at the cluster version), one daemon each on macbeth, titania
 and venom (`client.rgw.<node>`, beast on `10.27.0.<id>:7480`, sections in `/etc/pve/ceph.conf`), not managed by
-OpenTofu. `logging_settings.rgw_endpoints` (and the Mimir/Postgres equivalents) list them. Users and buckets:
-`loki`, `mimir`, `postgres`; keys go in the git-ignored `logging.secret.auto.tfvars`, `metrics.secret.auto.tfvars`,
-`postgres.secret.auto.tfvars`:
+OpenTofu. `logging_settings.rgw_endpoints` (and the Mimir equivalent) list them. Users and buckets:
+`loki`, `mimir` (and `postgres`: the retired Patroni cluster's pgBackRest backups, kept); keys go in the git-ignored
+`logging.secret.auto.tfvars`, `metrics.secret.auto.tfvars` (`postgres.secret.auto.tfvars` is no longer linked):
 
 ```hcl
 loki_s3 = { bucket = "loki", access_key = "...", secret_key = "..." }
@@ -584,72 +578,13 @@ and Grafana's `prometheus` datasource points at the primary's Prometheus. RGW us
   `MimirCompactorNotRunning`, `MimirDiscardingSamples`, `PrometheusRemoteWriteFailing`,
   `PrometheusRemoteWriteBehind`, `MimirRGWBackendDown`, `MimirVIPNotHeldOnce`.
 
-## Postgres HA: Patroni
-
-FreeRADIUS' database (Grafana's moved to CNPG on lylat-k8s, `external_postgres`): a **Patroni cluster** on pg01-03 (titania/fortuna/venom;
-[`postgres.tf`](postgres.tf), module [`postgres.tf`](../../modules/services/monitoring/postgres.tf)). Live steps:
-`~/network_automation/mon-ha/runbook-postgres.md`.
-
-```
-rad01/02 --sslmode=require--> VIP 10.56.14.104:5432 (keepalived on the leader; check = Patroni /primary)
-  leader: Postgres <-- streaming replication (VLAN 1014) -- 2 replicas (pg_rewind, slots)
-  Patroni x3 <--> etcd x3 (DCS, VLAN 1014)   archive_command + daily full backup --> pgBackRest
-  --> https://127.0.0.1:7443 haproxy --> RGWs (bucket postgres, path /lylat-pg18, PITR 14 days)
-```
-
-| Network (iface) | pg01/02/03 | Used for |
-| --- | --- | --- |
-| mgmt (`eth0`) | 10.20.11.40-42 | SSH |
-| lylat-data, 1601 (`eth1`) | 10.56.14.40-42 | backend, default route: clients -> VIP `10.56.14.104`, scrapes (8008, 2381, 8405) |
-| vmbr27 (`eth2`) | 10.27.11.40-42 | Ceph public: haproxy -> RGWs |
-| 1014 (`eth3`, `ha_postgres`) | 10.50.14.40-42 | replication, etcd (2379/2380), Patroni REST (8008), VRRP (vrid 104, `fd69:5014::40-42`) |
-| lylat-telemetry, 1501 (`eth4`) | 10.55.14.40-42 | scrapes (9187, 9100, 12345), Alloy pushes |
-
-- **Packages, not containers**, for the database: Patroni starts/stops Postgres and `archive_command` needs
-  pgBackRest beside it; the only image with all of it is Spilo (Kubernetes-oriented). PostgreSQL, Patroni and
-  pgBackRest from PGDG (`trixie-pgdg`; Debian 13 has only 17), etcd from Debian. The deploy installs the PGDG
-  source, key and an apt pin first. Versions: `packages` in
-  [`software-versions.auto.tfvars`](../../inventory/auto.tfvars/software-versions.auto.tfvars) (`"18.6"` = any
-  Debian revision of 18.6; a full Debian version pins exactly). A package missing or outside its pin is installed
-  at the newest matching apt version; no match fails the deploy. `policy-rc.d` stops package scripts from
-  (re)starting services; unattended-upgrades skips the stack. haproxy, postgres_exporter, node_exporter and
-  Alloy are containers.
-- **A new major is a rebuild**, not pg_upgrade: the major gives its own Patroni scope and pgBackRest stanza
-  (`<cluster_name><major>`, now `lylat-pg18`) and data dir (`/var/lib/postgresql/patroni/<major>`); etcd keeps
-  `cluster_name`. Data moves by dump/restore (17 -> 18: DT-046 has steps and rollback).
-- **pgBackRest** only speaks HTTPS to S3, so haproxy terminates TLS on `127.0.0.1:7443` with the snakeoil cert.
-  S3 keys: `postgres_s3` (git-ignored `postgres.secret.auto.tfvars`), on the VMs in `/etc/postgres-ha/s3.env`.
-- **Passwords** (`random_password.pg_*`): superuser, replication, REST API, `pgmon`; Grafana reuses its DB
-  password; app passwords from `app-db.secret.auto.tfvars`. `pg-leader-setup` (every deploy, leader only)
-  creates roles, databases, the stanza and the first full backup.
-- **Deploys never restart Patroni** (it would stop Postgres and fail over the leader): config is SIGHUP-reloaded;
-  env/unit changes need a rolling restart. The **first** deploy must run all members together (etcd/Patroni
-  bootstrap); later ones with `-parallelism=1`. `sudo pgctl ...` on a member wraps patronictl.
-- **Grafana always uses the cluster** (VIP, TLS required); `terraform_data.grafana` fails its precondition
-  without it. `bootstrap_from_backup` (+ `restore_target_time`) rebuilds a lost cluster from the repository.
-- **Monitoring:** jobs `patroni`, `etcd`, `postgres`, `haproxy-postgres`; node targets `role=postgres`
-  (pgBackRest results via the textfile collector); alert group `postgres`; dashboards Postgres cluster/instance.
-
-### Minor upgrade (PostgreSQL, Patroni, etcd, pgBackRest)
-
-What apt offers: `apt-cache madison postgresql-18 patroni etcd-server pgbackrest` on a member.
-
-1. Set the new version in `packages` (e.g. `postgresql = "18.7"`). The plan changes only
-   `terraform_data.postgres["pg0N"]`.
-2. Apply with `-parallelism=1`. Each member installs the pinned version; nothing restarts, so the old binaries
-   keep running.
-3. Rolling restart, replicas first: `sudo systemctl restart etcd` (only after an etcd change),
-   `sudo systemctl restart patroni` (new Patroni) or `sudo pgctl restart lylat-pg18 <member>` (new PostgreSQL
-   only); wait for `sudo pgctl list` to show it `streaming`. Then `sudo pgctl switchover` and do the old leader.
-   pgBackRest needs no restart.
-
 ## Inputs
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `ssh_private_key_path` | `~/.ssh/id_rsa` | Key for `config.ssh_username` on the VMs (passwordless sudo) |
 | `deploy_revision` | `"1"` | Change to force a redeploy |
-| `backend_vlan_ids` | `[1201, 1401, 1601]` | Zone segments; each VM needs exactly one addressed NIC on one |
+| `backend_vlan_ids` | `[1201, 1401]` | Zone segments; each VM needs exactly one addressed NIC on one |
 | `telemetry_vlan_id` | `1501` | lylat-telemetry: exporters and Alloy listen there |
 | `monitoring_primary` | `"mon01"` | Primary backend (Grafana's fallback without Mimir, first VRRP priority) |
 | `monitoring_bridge`, `pve_monitoring_bridge` | `vmbr100`, `"100"` | Backends' monitoring NIC; `pve_network.bridges` key for the PVE nodes' scrape addresses |
@@ -659,9 +594,8 @@ What apt offers: `apt-cache madison postgresql-18 patroni etcd-server pgbackrest
 | `loki_s3` | `null` (required with logging VMs) | `logging.secret.auto.tfvars` |
 | `metrics_ha_vlan_id`, `metrics_settings` | `1017`; see `variables.tf` | Mimir: VIP, vrid 103, RGW endpoints, RF 3, retention 396d, HA labels, limits, block upload, allowed sources |
 | `mimir_s3` | `null` (Mimir off) | `metrics.secret.auto.tfvars` |
-| `postgres_ha_vlan_id`, `postgres_settings` | `1014`; see `variables.tf` | Patroni: VIP, vrid 104, cluster name, RGW endpoints, backups, Postgres parameters, etcd timings, `bootstrap_from_backup` |
-| `postgres_s3` | `null` (cluster off) | `postgres.secret.auto.tfvars` |
-| `app_db_passwords` | `{}` | App database passwords (`app-db.secret.auto.tfvars`, shared with services-config) |
+| `app_db_passwords` | `{}` | `grafana` (Grafana's CNPG role) and `<app>_grafana` for `grafana_pg_apps` (`app-db.secret.auto.tfvars`, shared with talos-addons) |
+| `external_postgres`, `grafana_pg_apps` | `postgres.lylat.space:5432`, `["triage"]` | Grafana's database (required) and the app databases it reads there |
 | `settings` | see `variables.tf` | Prometheus retention (7d / 20GB), Grafana root URL, DNS probe zone, Ceph cluster label |
 | `pve_api_token`, `greatfox_api_token` | required | PVE API tokens for the metric servers (linked `proxmox.secret.auto.tfvars`) |
 | `pve_api_node` | `null` (`nodes.cluster_api_node`) | Node whose API manages the cluster's metric servers |
@@ -685,7 +619,7 @@ tofu -chdir=roots/monitoring-config output -raw grafana_admin_password
 
 Grafana: https://grafana.lylat.space (directly: VIP `http://10.52.11.100:3000`, graf01/02 `10.52.11.32`/`.33`),
 user `admin`. Prometheus: `http://10.5.11.30:9090` / `.31`. Needs the `proxmox`, `monitoring`, `logging`,
-`metrics`, `postgres` and `app-db` `.secret.auto.tfvars`; the PVE token file is linked with
+`metrics` and `app-db` `.secret.auto.tfvars`; the PVE token file is linked with
 `ln -s ../../inventory/auto.tfvars.secret/proxmox.secret.auto.tfvars roots/monitoring-config/`.
 
 ### Optional: the PVE exporter token
@@ -708,8 +642,6 @@ Not set today: no `pve` job, so no VM/HA state from the PVE API (pvestatd covers
 
 - **Alertmanager routes everything to a `null` receiver.** Alerts show in Alertmanager and Grafana but go
   nowhere until a receiver is added. `CephHealthCheckWarn` inhibits the mixin's `CephHealthWarning`.
-- **Postgres (10.56.14.104) is in lylat-data**, which only lylat-app, lylat-dns and lylat-external import
-  (pg_hba and `postgres-guard` narrow the clients further).
 - **The Proxmox metric servers are managed here** ([`pve-metrics.tf`](pve-metrics.tf)): on the cluster and on
   standalone greatfox, one per backend (`pvestatd-mon01`, `pvestatd-mon02`, type `influxdb` because that's the
   protocol) pushing node, guest and storage stats every ~10 s to that backend's pvestatd Telegraf. Uses the bpg
@@ -740,6 +672,4 @@ nix-shell --run 'tofu -chdir=roots/monitoring-config test'
   dropdowns, datasources, no restart on JSON change, pruning).
 - `metrics.tftest.hcl`: Mimir config, HA tracker and limits, remote_write and datasource switch, keepalived,
   nothing Mimir without `mimir_s3`, HA NIC required.
-- `postgres.tftest.hcl`: Patroni/etcd on VLAN 1014, pg_hba, guard, keepalived on `/primary`, pgBackRest via TLS
-  haproxy, packages and order, scrapes/alerts, Grafana on the VIP, `bootstrap_from_backup`, major override/validation.
 - `rgw.tftest.hcl`: the `ceph-rgw-buckets` rules and thresholds.

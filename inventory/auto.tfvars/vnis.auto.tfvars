@@ -133,7 +133,7 @@ vnis = [
     }
   },
 
-  # lylat-app: Grafana and its VIP, RADIUS, OpenBao, the proxy's upstream leg. 10.52.0.0/16.
+  # lylat-app: Grafana and its VIP, OpenBao, Hermes, the proxy's upstream leg. 10.52.0.0/16.
   {
     vlan_id         = 1200
     vni             = 5200
@@ -258,7 +258,7 @@ vnis = [
     }
   },
 
-  # lylat-data: Postgres (VIP 10.56.14.104). 10.56.0.0/16.
+  # lylat-data: no VMs since Patroni (pg01-03) was retired 2026-11-30. 10.56.0.0/16.
   {
     vlan_id         = 1600
     vni             = 5600

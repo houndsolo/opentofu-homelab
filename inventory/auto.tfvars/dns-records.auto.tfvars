@@ -3,7 +3,7 @@
 #   <vm>         every service/workload VM's service address (the NIC with the default gateway)
 #   <vm>.mgmt    every VM's management address (also <node>.mgmt, leaf-<id>.mgmt, spine-<id>.mgmt)
 #   <vip>        every keepalived VIP in vips.auto.tfvars, all named <service>-vip (grafana-vip, logs-vip,
-#                loki-vip, wlc-telemetry-vip, monitoring-vip, mimir-vip, postgres-vip, proxy-vip, dns-vip)
+#                loki-vip, wlc-telemetry-vip, monitoring-vip, mimir-vip, proxy-vip, dns-vip)
 #   <web UI>     CNAME to proxy-vip.lylat.space for every reverse proxy host and alias (services-config
 #                var.proxy.hosts: grafana, bao, the arr apps)
 #   <node>, leaf-<id>, spine-<id>, and the DNS servers' own records
@@ -39,7 +39,7 @@ dns_hosts = {
   hubble   = { CNAME = "gateway.lylat.space." }
   homepage = { CNAME = "gateway.lylat.space." } # the page is roots/talos/manifests/homepage/site/index.html
   whoami   = { A = "10.101.0.12" }
-  drawio   = { CNAME = "gateway.lylat.space." } # roots/talos/manifests/drawio (drawio01 stopped)
+  drawio   = { CNAME = "gateway.lylat.space." } # roots/talos/manifests/drawio
   # Moved off the VMs 2026-11-29: HTTPRoutes on the Gateway (manifests/edge values routes).
   dark-triage = { CNAME = "gateway.lylat.space." }
   triage      = { CNAME = "gateway.lylat.space." }

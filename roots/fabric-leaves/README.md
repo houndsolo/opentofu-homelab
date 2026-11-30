@@ -4,9 +4,8 @@ Pushes the EVPN/VXLAN config to every leaf through the VyOS HTTPS API.
 [modules/fabric/leaf](../../modules/README.md#fabricleaf) renders plain VyOS `set` commands from
 the inventory, sent as one `vyoscmd_commands` resource per leaf (`<leaf>-system`, `save = true`:
 written to `/config/config.boot`, so a reboot keeps it). The plan shows the exact CLI. The excerpts
-below are from the leaf on venom (ID 17), 787 commands in total. RADIUS login
-(`fabric.settings.leaf_radius`) is a second, sensitive resource per leaf (`<leaf>-radius`: servers
-and the leaf's secret from [roots/radius](../radius/README.md)).
+below are from the leaf on venom (ID 17), 787 commands in total. (The RADIUS login resource `<leaf>-radius` was removed with FreeRADIUS on
+2026-11-30; the code is on branch `archive/radius`.)
 
 ## Which leaves
 
@@ -16,7 +15,7 @@ and the leaf's secret from [roots/radius](../radius/README.md)).
 | one per host in `nodes.proxmox`: IDs 11–17 and standalone greatfox (20) | `modules/fabric/leaves` | `proxmox` | `eth3` (spines + 1) |
 
 `modules/fabric/leaves` is shared with fabric-spines, the services-config DNS records,
-monitoring-config's scrape targets and the RADIUS clients of roots/radius, so they all see the same
+monitoring-config's scrape targets, so they all see the same
 leaves. API endpoint: host *ID* in
 `fabric.settings.management_prefix` (`https://10.20.10.17`), key from `vyos_api_key` or
 `VYOS_API_KEY` (linked `vyos.secret.auto.tfvars`), TLS unverified (self-signed).
