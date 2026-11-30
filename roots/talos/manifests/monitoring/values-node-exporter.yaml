@@ -10,8 +10,11 @@ resources:
     memory: 128Mi
 # Replaces the chart defaults (a flag given twice makes node_exporter refuse to start): the chart's two excludes,
 # plus containerd's and Talos' /system mounts. Pod volumes and container rootfs mounts would add a filesystem
-# series set per PVC/container; PVC usage comes from the kubelet (kubelet_volume_stats_*).
+# series set per PVC/container; PVC usage comes from the kubelet (kubelet_volume_stats_*). Cilium's per-pod veths
+# (lxc*) are left out of netdev/netclass: one short-lived series set per pod; cAdvisor has pod traffic.
 defaultArgs:
+  - --collector.netdev.device-exclude=^lxc.*$
+  - --collector.netclass.ignored-devices=^lxc.*$
   - --collector.filesystem.mount-points-exclude=^/(dev|proc|sys|run/containerd/.+|var/lib/docker/.+|var/lib/kubelet/.+|var/lib/containerd/.+|system/.+)($|/)
   - --collector.filesystem.fs-types-exclude=^(autofs|binfmt_misc|bpf|cgroup2?|configfs|debugfs|devpts|devtmpfs|fusectl|hugetlbfs|iso9660|mqueue|nsfs|overlay|proc|procfs|pstore|rpc_pipefs|securityfs|selinuxfs|squashfs|sysfs|tracefs|erofs)$
 prometheus:
