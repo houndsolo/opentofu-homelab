@@ -179,6 +179,8 @@ locals {
       syslog      = a.syslog
       syslog_port = 514
       raw_port    = 1514
+      # Talos nodes' JSON lines (machine.logging + KmsgLogConfig, roots/talos talos.log_endpoint), TCP.
+      talos_port = 5044
       # Senders' address => host label (wins over the hostname in the message, which is
       # missing in raw messages and generic on some switches).
       host_overrides = var.logging_settings.syslog_host_overrides

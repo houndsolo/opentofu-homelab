@@ -740,6 +740,11 @@ run "logging" {
     condition = (
       strcontains(module.monitoring.alloy_configs.loki01, "syslog_format          = \"raw\"") &&
       strcontains(module.monitoring.alloy_configs.loki01, "address                = \"0.0.0.0:1514\"") &&
+      # Talos JSON lines (TCP 5044), host from the node's telemetry address.
+      strcontains(module.monitoring.alloy_configs.loki01, "address       = \"0.0.0.0:5044\"") &&
+      strcontains(module.monitoring.alloy_configs.loki01, "regex         = \"10\\\\.55\\\\.100\\\\.21\"") &&
+      strcontains(module.monitoring.alloy_configs.loki01, "replacement   = \"k8s-w01\"") &&
+      strcontains(module.monitoring.alloy_configs.loki01, "forward_to    = [loki.process.talos.receiver]") &&
       strcontains(module.monitoring.alloy_configs.loki01, "url = \"http://127.0.0.1:3100/loki/api/v1/push\"") &&
       # Sender address => host, from snmp_targets (the same host label Prometheus uses).
       strcontains(module.monitoring.alloy_configs.loki01, "replacement   = \"c9800-wlc-1\"") && strcontains(module.monitoring.alloy_configs.loki01, "replacement   = \"m326-2\"") &&
@@ -752,7 +757,7 @@ run "logging" {
       strcontains(module.monitoring.units.graf02.alloy, "--server.http.listen-addr=10.55.11.33:12345") &&
       contains(module.monitoring.backend_services, "alloy")
     )
-    error_message = "Alloy: syslog (TCP/UDP 514, raw UDP 1514) on the logging VMs into the local Loki; journal-only on mon01/graf to the telemetry VIP."
+    error_message = "Alloy: syslog (TCP/UDP 514, raw UDP 1514) and Talos JSON lines (TCP 5044, host = k8s node) on the logging VMs into the local Loki; journal-only on mon01/graf to the telemetry VIP."
   }
 
   assert {

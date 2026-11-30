@@ -103,10 +103,17 @@ run "machine_config_patches" {
   }
   assert {
     condition = (
-      length(local.node_patches["k8s-w01"]) == length(local.common_documents) + length(local.lb_blackhole_documents) &&
-      length(local.node_patches["k8s-cp01"]) == length(local.common_documents) + length(local.lb_blackhole_documents) + length(local.controlplane_documents) + 1
+      length(local.node_patches["k8s-w01"]) == length(local.common_documents) + length(local.lb_blackhole_documents) + 2 &&
+      length(local.node_patches["k8s-cp01"]) == length(local.common_documents) + length(local.lb_blackhole_documents) + 2 + length(local.controlplane_documents) + 1
     )
-    error_message = "Workers get only the common documents + the LB blackhole (Talos rejects KubeProxyConfig on workers); control planes add theirs + Cilium."
+    error_message = "Workers get only the common documents + the LB blackhole + logging (Talos rejects KubeProxyConfig on workers); control planes add theirs + Cilium."
+  }
+  assert {
+    condition = (
+      yamldecode(local.logging_documents[0]).machine.logging.destinations == [{ endpoint = "tcp://10.55.18.101:5044/", format = "json_lines" }] &&
+      yamldecode(local.logging_documents[1]).kind == "KmsgLogConfig" && yamldecode(local.logging_documents[1]).url == "tcp://10.55.18.101:5044/"
+    )
+    error_message = "Every node sends its service logs (json_lines) and kernel log to the Alloy Talos listener 10.55.18.101:5044 (Loki telemetry VIP)."
   }
 }
 

@@ -19,10 +19,11 @@ talos = {
   endpoint_name = "k8s-api.lylat.space"
 
   node_subnet  = "10.100.0.0/16"
-  pod_cidr     = "10.102.0.0/16"  # per-node /24s; native routing on the node segment, masqueraded when leaving
-  service_cidr = "10.103.0.0/16"  # ClusterIPs (cluster DNS 10.103.0.10); never routed by the fabric
-  nameservers  = ["10.8.53.53"]   # lab DNS VIP (lylat-dns; lylat-k8s imports 700:5300)
-  time_servers = ["10.20.10.255"] # fw-wan, on-link on mgmt (what the leaves use)
+  pod_cidr     = "10.102.0.0/16"     # per-node /24s; native routing on the node segment, masqueraded when leaving
+  service_cidr = "10.103.0.0/16"     # ClusterIPs (cluster DNS 10.103.0.10); never routed by the fabric
+  nameservers  = ["10.8.53.53"]      # lab DNS VIP (lylat-dns; lylat-k8s imports 700:5300)
+  time_servers = ["10.20.10.255"]    # fw-wan, on-link on mgmt (what the leaves use)
+  log_endpoint = "10.55.18.101:5044" # loki-telemetry-vip (vips.auto.tfvars): Alloy Talos listener on loki01-03
 
   cilium = {
     version  = "1.20.5"

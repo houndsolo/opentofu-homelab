@@ -72,6 +72,14 @@ locals {
     }
   ]
 
+  # Logs off the node (they otherwise live only in the in-memory ring buffers, minutes of etcd under load):
+  # service logs as JSON lines (v1alpha1 machine.logging) and the kernel log (KmsgLogConfig), both to the Alloy
+  # Talos listener behind the Loki telemetry VIP. Applied live, no reboot; host = the sender's telemetry address.
+  logging_documents = var.talos.log_endpoint == null ? [] : [
+    yamlencode({ machine = { logging = { destinations = [{ endpoint = "tcp://${var.talos.log_endpoint}/", format = "json_lines" }] } } }),
+    yamlencode({ apiVersion = "v1alpha1", kind = "KmsgLogConfig", name = "loki", url = "tcp://${var.talos.log_endpoint}/" }),
+  ]
+
   controlplane_documents = [
     {
       # Cilium replaces kube-proxy (kubeProxyReplacement). A control-plane-only document.
@@ -127,7 +135,7 @@ locals {
   }))
 
   # YAML strings first: the document objects have different types, a conditional over them can't be typed.
-  common_yaml       = concat([for doc in local.common_documents : yamlencode(doc)], [for doc in local.lb_blackhole_documents : yamlencode(doc)])
+  common_yaml       = concat([for doc in local.common_documents : yamlencode(doc)], [for doc in local.lb_blackhole_documents : yamlencode(doc)], local.logging_documents)
   controlplane_yaml = concat([for doc in local.controlplane_documents : yamlencode(doc)], var.talos.allow_scheduling_on_control_planes ? [local.control_plane_scheduling_patch] : [], [local.cilium_patch])
   node_patches = {
     for name, vm in local.nodes : name => vm.role == "controlplane" ? concat(local.common_yaml, local.controlplane_yaml) : local.common_yaml

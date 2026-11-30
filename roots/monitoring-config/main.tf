@@ -35,6 +35,15 @@ locals {
   }
   mgmt = { for name, vm in local.service_vms : name => split("/", vm.management_address)[0] }
 
+  # lylat-k8s nodes (owner talos): their lylat-telemetry address, where they send logs from (on-link to the
+  # Loki telemetry VIP).
+  talos_vms = { for name, vm in var.vms : name => vm if vm.owner == "talos" }
+  talos_telemetry_address = {
+    for name, vm in local.talos_vms : name => try(split("/", one([
+      for nic in coalesce(vm.network_devices, []) : nic.ipv4_address if nic.vlan_id == var.telemetry_vlan_id && nic.ipv4_address != null
+    ]))[0], null)
+  }
+
   # Address on the backend NIC (the zone segment, backend_vlan_ids), and the backend VM's monitoring-network address.
   backend_address = {
     for name in keys(local.deploy_vms) : name => try(split("/", one([
@@ -105,6 +114,7 @@ locals {
   # logging_settings.syslog_host_overrides.
   syslog_host_overrides = merge(
     merge([for job in var.snmp_targets : { for host, address in job.targets : address => host }]...),
+    { for name, address in local.talos_telemetry_address : address => name if address != null },
     var.logging_settings.syslog_host_overrides,
   )
 

@@ -196,6 +196,64 @@ loki.process "syslog" {
 }
 %{ endif ~}
 
+// Talos nodes (lylat-k8s): machine.logging.destinations (service logs) and KmsgLogConfig (kernel log) send
+// JSON lines over TCP to the telemetry VIP (roots/talos). Talos pushes them itself, so they keep coming while
+// etcd or the API are down. Raw format (one JSON object per "\n" line, experimental like the raw UDP listener);
+// host from the sender's telemetry address (host_overrides).
+loki.source.syslog "talos" {
+  listener {
+    address       = "0.0.0.0:${talos_port}"
+    protocol      = "tcp"
+    syslog_format = "raw"
+    // Talos holds one connection per destination; quiet nodes must not be hung up on.
+    idle_timeout       = "24h"
+    max_message_length = 65536
+    labels             = { source = "talos" }
+  }
+  relabel_rules = loki.relabel.syslog.rules
+  forward_to    = [loki.process.talos.receiver]
+}
+
+// {"msg":..,"talos-level":..,"talos-service":..,"talos-time":..} (service logs) and
+// {"facility":..,"msg":..,"priority":..,"seq":..,"talos-level":..,"talos-time":..} (kernel). app = the Talos
+// service (etcd, kubelet, machined, apid, cri, ...), "kernel", or "unparsed" (not JSON); level in the journal's words; line = msg.
+loki.process "talos" {
+  stage.json {
+    expressions = {
+      msg           = "msg",
+      talos_level   = "\"talos-level\"",
+      talos_service = "\"talos-service\"",
+      talos_time    = "\"talos-time\"",
+      facility      = "facility",
+    }
+  }
+  stage.template {
+    source   = "app"
+    template = `{{ if .talos_service }}{{ .talos_service }}{{ else if .facility }}kernel{{ else }}unparsed{{ end }}`
+  }
+  stage.template {
+    source   = "level"
+    template = `{{ $l := ToLower .talos_level }}{{ if eq $l "warn" }}warning{{ else if or (eq $l "err") (eq $l "eror") }}error{{ else if or (eq $l "crit") (eq $l "fatal") (eq $l "panic") (eq $l "emerg") (eq $l "alert") }}critical{{ else if or (eq $l "dbug") (eq $l "trace") }}debug{{ else }}{{ $l }}{{ end }}`
+  }
+  stage.labels {
+    values = { app = "app", level = "level", facility = "facility" }
+  }
+  stage.timestamp {
+    source = "talos_time"
+    format = "RFC3339Nano"
+  }
+  // Fields beyond the standard ones (zap fields of Talos' own services: component, controller, error, ...) stay
+  // on the line as a JSON object after the message.
+  stage.template {
+    source   = "msg"
+    template = `{{ $rest := regexReplaceAll "\"(msg|talos-level|talos-service|talos-time|facility|priority|seq|clock)\":(\"(?:[^\"\\\\]|\\\\.)*\"|-?[0-9.]+),?" .Entry "" }}{{ $rest = regexReplaceAll ",\\s*}$" $rest "}" }}{{ TrimSpace .Value }}{{ if ne $rest "{}" }} {{ $rest }}{{ end }}`
+  }
+  stage.output {
+    source = "msg"
+  }
+  forward_to = [loki.write.loki.receiver]
+}
+
 loki.relabel "syslog" {
   forward_to = []
 

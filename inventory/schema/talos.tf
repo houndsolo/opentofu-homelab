@@ -45,6 +45,11 @@ variable "talos" {
 
     allow_scheduling_on_control_planes = optional(bool, false)
 
+    # Service logs (machine.logging, json_lines) and the kernel log (KmsgLogConfig) of every node, over TCP to
+    # this <ip>:<port>: the Alloy Talos listener on loki01-03 (monitoring-config, port 5044) behind the Loki
+    # telemetry VIP, on-link from the nodes' telemetry NIC. null = logs stay in the nodes' ring buffers.
+    log_endpoint = optional(string)
+
     # Cilium (CNI, kube-proxy replacement, LB-IPAM, BGP). The chart is rendered by roots/talos (helm_template) into
     # the control planes' inlineManifests; the LB pool and BGP CRs are roots/talos-addons.
     cilium = object({
