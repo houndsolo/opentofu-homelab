@@ -133,6 +133,8 @@ locals {
         for name, vm in local.service_vms : { host = name, address = coalesce(local.telemetry_address[name], local.mgmt[name]), labels = { role = role } } if vm.role == role
       ]]),
       [for name in keys(local.logging_vms) : { host = name, address = coalesce(local.telemetry_address[name], local.backend_address[name], "0.0.0.0"), labels = { role = "logging" } }],
+      # lylat-k8s nodes: node-exporter DaemonSet (roots/talos-addons) on the host network, telemetry address.
+      [for name, address in local.talos_telemetry_address : { host = name, address = address, labels = { role = "k8s-${local.talos_vms[name].role}", cluster = var.kubernetes.cluster } } if address != null && var.kubernetes != null],
       [for name, n in local.metrics_nic : { host = name, address = coalesce(local.telemetry_address[name], try(n.backend.address, "0.0.0.0")), labels = { role = "metrics" } } if local.mimir_enabled],
       [for name, address in local.pve_nodes : { host = name, address = address, labels = { role = "proxmox" } }],
       [for host, address in var.node_extra_targets : { host = host, address = address, labels = {} }],
@@ -226,7 +228,13 @@ module "monitoring" {
     grafana_secret_key     = random_password.grafana_secret_key.result
   }
   pve_exporter_token = var.pve_exporter_token
-  snmp_auths         = var.snmp_v3_auths
+
+  # lylat-k8s from outside (modules/services/monitoring/kubernetes.tf).
+  kubernetes = var.kubernetes == null ? null : merge(var.kubernetes, {
+    nodes = [for name in sort(keys(local.talos_vms)) : { host = name, address = local.talos_telemetry_address[name], role = local.talos_vms[name].role } if local.talos_telemetry_address[name] != null]
+  })
+  k8s_metrics = var.k8s_metrics
+  snmp_auths  = var.snmp_v3_auths
 
   # pve-metrics.tf: the PVE metric servers' writes into Prometheus.
   pvestatd       = var.pve_metrics.enabled ? { port = var.pve_metrics.pvestatd_port } : null

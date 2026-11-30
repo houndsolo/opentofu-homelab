@@ -1,0 +1,106 @@
+# kube-state-metrics: object state (pods, deployments, nodes, PVCs, jobs, ...) for mon01/02, which scrape it from
+# outside the cluster on its own LB IP (BGP /32, reached directly through the lylat-obs <-> lylat-k8s leak). Only
+# mon01/02 may connect (loadBalancerSourceRanges, enforced by Cilium). Plain HTTP, no auth: object metadata only.
+service:
+  type: LoadBalancer
+  annotations:
+    lbipam.cilium.io/ips: "10.101.0.30"
+  loadBalancerSourceRanges:
+    - 10.54.16.30/32 # mon01 (lylat-obs)
+    - 10.54.16.31/32 # mon02
+resources:
+  requests:
+    cpu: 20m
+    memory: 96Mi
+  limits:
+    memory: 256Mi
+# Pod labels for joins in dashboards (kube_pod_labels{label_app_kubernetes_io_name=...}).
+metricLabelsAllowlist:
+  - pods=[app,app.kubernetes.io/name]
+  - deployments=[app,app.kubernetes.io/name]
+prometheus:
+  monitor:
+    enabled: false
+
+# Custom resources: CNPG clusters and backups, cert-manager certificates (state, readiness, timestamps).
+rbac:
+  extraRules:
+    - apiGroups: ["postgresql.cnpg.io"]
+      resources: ["clusters", "backups", "scheduledbackups"]
+      verbs: ["list", "watch"]
+    - apiGroups: ["cert-manager.io"]
+      resources: ["certificates"]
+      verbs: ["list", "watch"]
+customResourceState:
+  enabled: true
+  config:
+    spec:
+      resources:
+        - groupVersionKind: { group: postgresql.cnpg.io, version: v1, kind: Cluster }
+          metricNamePrefix: cnpg_cluster
+          labelsFromPath:
+            cluster: [metadata, name]
+            namespace: [metadata, namespace]
+          metrics:
+            - name: instances
+              help: Instances requested (spec.instances).
+              each: { type: Gauge, gauge: { path: [spec, instances] } }
+            - name: ready_instances
+              help: Ready instances (status.readyInstances).
+              each: { type: Gauge, gauge: { path: [status, readyInstances] } }
+            - name: healthy
+              help: 1 when status.phase is "Cluster in healthy state".
+              each:
+                type: StateSet
+                stateSet:
+                  path: [status, phase]
+                  labelName: phase
+                  list: ["Cluster in healthy state"]
+            - name: condition
+              help: Status conditions (Ready, ContinuousArchiving, LastBackupSucceeded, ...), 1 = True.
+              each:
+                type: Gauge
+                gauge:
+                  path: [status, conditions]
+                  labelsFromPath:
+                    type: [type]
+                  valueFrom: [status]
+        - groupVersionKind: { group: postgresql.cnpg.io, version: v1, kind: Backup }
+          metricNamePrefix: cnpg_backup
+          labelsFromPath:
+            backup: [metadata, name]
+            namespace: [metadata, namespace]
+            cluster: [spec, cluster, name]
+          metrics:
+            - name: completed
+              help: 1 when the backup's phase is completed.
+              each:
+                type: StateSet
+                stateSet:
+                  path: [status, phase]
+                  labelName: phase
+                  list: ["completed", "failed", "running", "started", "pending"]
+            - name: stopped_timestamp_seconds
+              help: When the backup finished (status.stoppedAt).
+              each: { type: Gauge, gauge: { path: [status, stoppedAt] } }
+        - groupVersionKind: { group: cert-manager.io, version: v1, kind: Certificate }
+          metricNamePrefix: certmanager_certificate
+          labelsFromPath:
+            certificate: [metadata, name]
+            namespace: [metadata, namespace]
+          metrics:
+            - name: not_after_timestamp_seconds
+              help: Certificate expiry (status.notAfter).
+              each: { type: Gauge, gauge: { path: [status, notAfter] } }
+            - name: renewal_timestamp_seconds
+              help: Planned renewal (status.renewalTime).
+              each: { type: Gauge, gauge: { path: [status, renewalTime] } }
+            - name: ready
+              help: Ready condition, 1 = True.
+              each:
+                type: Gauge
+                gauge:
+                  path: [status, conditions]
+                  labelsFromPath:
+                    type: [type]
+                  valueFrom: [status]

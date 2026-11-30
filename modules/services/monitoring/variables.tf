@@ -113,6 +113,24 @@ variable "targets" {
   })
 }
 
+variable "kubernetes" {
+  description = "The Talos cluster to scrape from outside (kubernetes.tf): name, API server URL (pod discovery), kube-state-metrics host:port, and the nodes' lylat-telemetry addresses. null = no cluster jobs."
+  type = object({
+    cluster            = string
+    api_server         = string
+    kube_state_metrics = optional(string)
+    nodes              = list(object({ host = string, address = string, role = string })) # role: controlplane | worker
+  })
+  default = null
+}
+
+variable "k8s_metrics" {
+  description = "Read-only ServiceAccount token + cluster CA (PEM) for the kubelet/API/scheduler/controller-manager scrapes and pod discovery (roots/talos-addons writes it). null = those jobs are left out."
+  sensitive   = true
+  type        = object({ token = string, ca = string })
+  default     = null
+}
+
 variable "secrets" {
   description = "Generated credentials for Grafana: its database role's password (the role on external_postgres has the same one), the admin password and the secret key."
   sensitive   = true

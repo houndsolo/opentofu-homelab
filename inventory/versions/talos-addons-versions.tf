@@ -11,6 +11,10 @@ terraform {
       source  = "hashicorp/kubernetes"
       version = "3.5.0"
     }
+    local = {
+      source  = "hashicorp/local"
+      version = "~> 2.5" # local_sensitive_file: the scrape token for roots/monitoring-config
+    }
     random = {
       source  = "hashicorp/random"
       version = "~> 3.7" # as services-config

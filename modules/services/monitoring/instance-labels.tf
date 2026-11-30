@@ -7,6 +7,8 @@ locals {
   host_instance_jobs = [
     "prometheus", "alertmanager", "snmp-exporter", "blackbox-exporter", "node", "grafana", "alloy", "loki",
     "mimir", "haproxy", "haproxy-mimir", "nginx", "bind",
+    "k8s-etcd", "kube-apiserver", "kube-scheduler", "kube-controller-manager", "kubelet", "cadvisor",
+    "cilium-agent", "cilium-envoy", "hubble", "ceph-csi", "cilium-operator",
   ]
   host_instance_relabel = [{
     source_labels = ["host", "__address__"]

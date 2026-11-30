@@ -1,0 +1,19 @@
+# prometheus-node-exporter on every node (control planes too: the chart tolerates NoSchedule taints). Host network,
+# :9100 on all addresses; mon01/02 scrape each node's lylat-telemetry address as job "node" (monitoring-config), so
+# the existing node dashboards and rules cover the Talos nodes. Talos: read-only root, mounted HostToContainer (chart
+# default); the namespace is PSA privileged (roots/talos-addons monitoring.tf).
+resources:
+  requests:
+    cpu: 20m
+    memory: 32Mi
+  limits:
+    memory: 128Mi
+# Replaces the chart defaults (a flag given twice makes node_exporter refuse to start): the chart's two excludes,
+# plus containerd's and Talos' /system mounts. Pod volumes and container rootfs mounts would add a filesystem
+# series set per PVC/container; PVC usage comes from the kubelet (kubelet_volume_stats_*).
+defaultArgs:
+  - --collector.filesystem.mount-points-exclude=^/(dev|proc|sys|run/containerd/.+|var/lib/docker/.+|var/lib/kubelet/.+|var/lib/containerd/.+|system/.+)($|/)
+  - --collector.filesystem.fs-types-exclude=^(autofs|binfmt_misc|bpf|cgroup2?|configfs|debugfs|devpts|devtmpfs|fusectl|hugetlbfs|iso9660|mqueue|nsfs|overlay|proc|procfs|pstore|rpc_pipefs|securityfs|selinuxfs|squashfs|sysfs|tracefs|erofs)$
+prometheus:
+  monitor:
+    enabled: false

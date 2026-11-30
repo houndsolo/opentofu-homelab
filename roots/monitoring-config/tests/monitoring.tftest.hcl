@@ -1130,3 +1130,34 @@ run "service_vm_alloy" {
     error_message = "No mgmt senders left: logging-guard lets only 10.52.0.0/16, 10.54.0.0/16, 10.55.0.0/16 and the PVE nodes' 10.5.1.x reach Loki's port 3100."
   }
 }
+
+# lylat-k8s from outside (modules/services/monitoring/kubernetes.tf): without the token only etcd, node, Cilium and
+# kube-state-metrics; with it the kubelet/API/scheduler/controller-manager jobs and pod discovery.
+run "kubernetes_scrapes" {
+  command = plan
+  assert {
+    condition = (
+      contains([for j in yamldecode(module.monitoring.prometheus_config).scrape_configs : j.job_name], "k8s-etcd") &&
+      contains(flatten([for j in yamldecode(module.monitoring.prometheus_config).scrape_configs : [for s in j.static_configs : s.targets] if j.job_name == "k8s-etcd"]), "10.55.100.12:2381") &&
+      contains(flatten([for j in yamldecode(module.monitoring.prometheus_config).scrape_configs : [for s in j.static_configs : s.targets] if j.job_name == "node"]), "10.55.100.23:9100") &&
+      contains(flatten([for j in yamldecode(module.monitoring.prometheus_config).scrape_configs : [for s in j.static_configs : s.targets] if j.job_name == "kube-state-metrics"]), "10.101.0.30:8080") &&
+      !contains([for j in yamldecode(module.monitoring.prometheus_config).scrape_configs : j.job_name], "kubelet")
+    )
+    error_message = "Without k8s_metrics: etcd on the CPs' telemetry IPs, node-exporter on every node, kube-state-metrics on 10.101.0.30; no token jobs."
+  }
+}
+
+run "kubernetes_scrapes_with_token" {
+  command = plan
+  variables {
+    k8s_metrics = { token = "mock-token", ca = "mock-ca" }
+  }
+  assert {
+    condition = (
+      length(setsubtract(["kubelet", "cadvisor", "kube-apiserver", "kube-scheduler", "kube-controller-manager", "ceph-csi", "cilium-operator"], [for j in yamldecode(module.monitoring.prometheus_config).scrape_configs : j.job_name])) == 0 &&
+      one([for j in yamldecode(module.monitoring.prometheus_config).scrape_configs : j.tls_config.server_name if j.job_name == "kube-apiserver"]) == "kubernetes" &&
+      one([for j in yamldecode(module.monitoring.prometheus_config).scrape_configs : j.kubernetes_sd_configs[0].api_server if j.job_name == "ceph-csi"]) == "https://10.20.100.10:6443"
+    )
+    error_message = "With k8s_metrics: kubelet/cAdvisor/API/scheduler/controller-manager jobs, API cert checked as kubernetes, pod discovery against the API VIP."
+  }
+}

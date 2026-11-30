@@ -364,6 +364,24 @@ variable "app_db_passwords" {
   default     = {}
 }
 
+variable "kubernetes" {
+  description = "lylat-k8s, scraped from mon01/02 (nodes from the inventory: owner talos, their telemetry NIC). api_server: pod discovery (the mgmt API VIP, on-link); kube_state_metrics: its LB IP (roots/talos/manifests/monitoring). null = no cluster jobs."
+  type = object({
+    cluster            = optional(string, "lylat-k8s")
+    api_server         = optional(string, "https://10.20.100.10:6443")
+    kube_state_metrics = optional(string, "10.101.0.30:8080")
+  })
+  default = {}
+}
+
+# k8s-metrics.secret.auto.tfvars.json (written by roots/talos-addons, linked from inventory/auto.tfvars.secret/).
+variable "k8s_metrics" {
+  description = "Scrape token + cluster CA for lylat-k8s (kubelet, API server, scheduler, controller-manager, pod discovery). null = those jobs are left out."
+  sensitive   = true
+  type        = object({ token = string, ca = string })
+  default     = null
+}
+
 variable "telemetry_vlan_id" {
   description = "VLAN of lylat-telemetry (VNI 5501, flat 10.55.0.0/16; zone design in the Obsidian vault): every service VM's scrape and log-push NIC."
   type        = number

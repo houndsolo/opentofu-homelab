@@ -176,6 +176,7 @@ locals {
     local.mimir_scrape_configs,    # metrics.tf
     local.nginx_scrape_configs,    # nginx.tf
     local.bind_scrape_configs,     # bind.tf
+    local.k8s_scrape_configs,      # kubernetes.tf
   )
 
   # One per backend: the same scrapes and rules, only __replica__ differs. Mimir's HA
@@ -498,6 +499,7 @@ locals {
       local.wlc_files[host],        # telemetry.tf
       local.pvestatd_files[host],   # pvestatd.tf
       local.backend_ha_files[host], # backends.tf
+      local.k8s_files,              # kubernetes.tf
     )
   }
 

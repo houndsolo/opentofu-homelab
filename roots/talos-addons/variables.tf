@@ -14,6 +14,9 @@ variable "versions" {
     cert_manager        = optional(string, "v1.21.3") # charts.jetstack.io (2026-11-28)
     cnpg                = optional(string, "0.29.2")  # cloudnative-pg.github.io/charts, operator 1.30.2 (2026-11-29)
     barman_cloud        = optional(string, "0.9.0")   # plugin-barman-cloud, app v0.16.0 (2026-11-29)
+    # prometheus-community.github.io/helm-charts (2026-11-30)
+    node_exporter      = optional(string, "6.0.0") # prometheus-node-exporter, app 1.13.1
+    kube_state_metrics = optional(string, "9.1.0") # app 2.20.0
   })
   default = {}
 }
