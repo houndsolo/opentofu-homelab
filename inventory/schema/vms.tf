@@ -3,7 +3,7 @@ variable "vms" {
   type = map(object({
     image              = optional(string)
     owner              = string           # fabric-vms, services-vms, workloads or talos.
-    role               = optional(string) # services-vms: dns, dhcp, monitoring, grafana, logging, metrics, postgres, proxy, radius, arr, bao, drawio or hermes; talos (required): controlplane or worker.
+    role               = optional(string) # services-vms: dns, dhcp, monitoring, grafana, logging, metrics, proxy, arr, bao or hermes; talos (required): controlplane or worker.
     node               = optional(string)
     vm_id              = optional(number)
     management_address = optional(string) # IPv4 CIDR, required (validation below); no DHCP for now
@@ -92,9 +92,9 @@ variable "vms" {
       for vm in values(var.vms) :
       contains(["fabric-vms", "services-vms", "workloads", "talos"], vm.owner) &&
       (vm.owner == "talos" ? contains(["controlplane", "worker"], coalesce(vm.role, "none")) :
-      (vm.role == null || (vm.owner == "services-vms" && contains(["dns", "dhcp", "monitoring", "grafana", "logging", "metrics", "postgres", "proxy", "radius", "arr", "bao", "drawio", "hermes"], vm.role))))
+      (vm.role == null || (vm.owner == "services-vms" && contains(["dns", "dhcp", "monitoring", "grafana", "logging", "metrics", "proxy", "arr", "bao", "hermes"], vm.role))))
     ])
-    error_message = "owner must be fabric-vms, services-vms, workloads or talos; role (dns, dhcp, monitoring, grafana, logging, metrics, postgres, proxy, radius, arr, bao, drawio or hermes) applies only to services-vms; talos VMs need role controlplane or worker."
+    error_message = "owner must be fabric-vms, services-vms, workloads or talos; role (dns, dhcp, monitoring, grafana, logging, metrics, proxy, arr, bao or hermes) applies only to services-vms; talos VMs need role controlplane or worker."
   }
 
   validation {
