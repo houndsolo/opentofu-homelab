@@ -238,6 +238,19 @@ loki.process "talos" {
   stage.labels {
     values = { app = "app", level = "level", facility = "facility" }
   }
+  // Dropped (counted in loki_process_dropped_lines_total{reason}): machined's access line for every poll of the
+  // node console dashboard (~1 line/s per node), and etcd's per-request detail lines ("trace", "request stats",
+  // ~10k/10 min while etcd is slow). etcd's "took too long" / "slow fdatasync" / heartbeat warnings stay.
+  stage.match {
+    selector            = "{source=\"talos\", app=\"machined\"} |= \"unary Success\" |= \"dashboard\""
+    action              = "drop"
+    drop_counter_reason = "talos_dashboard_polls"
+  }
+  stage.match {
+    selector            = "{source=\"talos\", app=\"etcd\"} |~ \"\\\"msg\\\":\\\"(trace|request stats)\\\"\""
+    action              = "drop"
+    drop_counter_reason = "etcd_request_traces"
+  }
   stage.timestamp {
     source = "talos_time"
     format = "RFC3339Nano"
