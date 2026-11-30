@@ -1,0 +1,22 @@
+# Grafana Alloy, one per node (DaemonSet, control planes included): pod logs -> Loki. Config: alloy-logs.alloy (set
+# as alloy.configMap.content by roots/talos-addons monitoring.tf). /var/log is mounted read-only.
+alloy:
+  enableReporting: false
+  mounts:
+    varlog: true
+  resources:
+    requests:
+      cpu: 20m
+      memory: 96Mi
+    limits:
+      memory: 384Mi
+controller:
+  type: daemonset
+  tolerations:
+    - operator: Exists
+      effect: NoSchedule
+configReloader:
+  resources:
+    requests:
+      cpu: 5m
+      memory: 16Mi

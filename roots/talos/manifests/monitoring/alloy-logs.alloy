@@ -1,0 +1,117 @@
+// Managed by OpenTofu (roots/talos-addons, manifests/monitoring/alloy-logs.alloy). In-cluster Alloy, one per node
+// (DaemonSet): this node's pod logs (/var/log/pods, CRI format) -> Loki behind its lylat-telemetry VIP (on-link from
+// the node; the pod's traffic leaves masqueraded to the node's 10.55.100.x). Labels like the VMs' journal:
+// source="k8s", host = node, app, level, plus namespace, container, stream; pod is structured metadata.
+
+discovery.kubernetes "pods" {
+  role = "pod"
+  selectors {
+    role  = "pod"
+    field = "spec.nodeName=" + sys.env("HOSTNAME")
+  }
+}
+
+discovery.relabel "pods" {
+  targets = discovery.kubernetes.pods.targets
+  rule {
+    source_labels = ["__meta_kubernetes_namespace"]
+    target_label  = "namespace"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_pod_container_name"]
+    target_label  = "container"
+  }
+  // app: app.kubernetes.io/name, else app, else k8s-app, else the container name.
+  rule {
+    source_labels = ["__meta_kubernetes_pod_label_app_kubernetes_io_name", "__meta_kubernetes_pod_label_app", "__meta_kubernetes_pod_label_k8s_app", "__meta_kubernetes_pod_container_name"]
+    separator     = ";"
+    regex         = ";*([^;]+).*"
+    target_label  = "app"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_pod_node_name"]
+    target_label  = "host"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_pod_name"]
+    target_label  = "pod"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_pod_uid", "__meta_kubernetes_pod_container_name"]
+    separator     = "/"
+    target_label  = "__path__"
+    replacement   = "/var/log/pods/*$1/*.log"
+  }
+}
+
+local.file_match "pods" {
+  path_targets = discovery.relabel.pods.output
+}
+
+loki.source.file "pods" {
+  targets    = local.file_match.pods.targets
+  forward_to = [loki.process.pods.receiver]
+}
+
+// Pod logs (CRI files) -> Loki: level from the line, pod as structured metadata, successful probe hits dropped.
+loki.process "pods" {
+  stage.cri { }
+  stage.static_labels {
+    values = { source = "k8s" }
+  }
+  // level: JSON "level"/"lvl"/"severity", logfmt level=..., klog's I/W/E/F prefix, or a leading level word
+  // ("[ts] WARNING ...", "ERROR ..."). Lines without one get no level (stderr alone is not an error).
+  stage.match {
+    selector = "{source=\"k8s\"} |~ \"^\\\\{.*\\\"(level|lvl|severity)\\\":\\\"\""
+    stage.json {
+      expressions = { line_level = "level || lvl || severity" }
+    }
+  }
+  stage.match {
+    selector = "{source=\"k8s\"} |~ \"(^|\\\\s)level=\\\"?[A-Za-z]+\""
+    stage.regex {
+      expression = `(?:^|\s)level="?(?P<line_level>[A-Za-z]+)`
+    }
+  }
+  stage.match {
+    selector = "{source=\"k8s\"} |~ \"^[IWEF][0-9]{4} \""
+    stage.regex {
+      expression = `^(?P<klog>[IWEF])[0-9]{4} `
+    }
+    stage.template {
+      source   = "line_level"
+      template = `{{ if eq .klog "I" }}info{{ else if eq .klog "W" }}warning{{ else if eq .klog "E" }}error{{ else }}critical{{ end }}`
+    }
+  }
+  stage.match {
+    selector = "{source=\"k8s\"} |~ \"^(\\\\[[^\\\\]]*\\\\] *)?(DEBUG|INFO|NOTICE|WARN|WARNING|ERROR|CRITICAL|FATAL)\\\\b\""
+    stage.regex {
+      expression = `^(?:\[[^\]]*\] *)?(?P<line_level>DEBUG|INFO|NOTICE|WARN|WARNING|ERROR|CRITICAL|FATAL)\b`
+    }
+  }
+  stage.template {
+    source   = "line_level"
+    template = `{{ $l := ToLower .Value }}{{ if eq $l "" }}{{ else if eq $l "warn" }}warning{{ else if or (eq $l "err") (eq $l "eror") }}error{{ else if or (eq $l "crit") (eq $l "fatal") (eq $l "panic") }}critical{{ else if or (eq $l "dbug") (eq $l "trace") }}debug{{ else }}{{ $l }}{{ end }}`
+  }
+  stage.labels {
+    values = { level = "line_level" }
+  }
+  // Successful health/readiness probe hits in the apps' access logs (kubelet probes every few seconds).
+  stage.drop {
+    expression          = `"(GET|HEAD) /(healthz|readyz|livez|-/(ready|healthy)|api/healthz?|v1/health|status\.php|ping)[ ?"][^"]*" [23][0-9][0-9] `
+    drop_counter_reason = "k8s_probe_access"
+  }
+  stage.structured_metadata {
+    values = { pod = "" }
+  }
+  stage.label_drop {
+    values = ["pod", "filename"]
+  }
+  forward_to = [loki.write.loki.receiver]
+}
+
+loki.write "loki" {
+  endpoint {
+    url = "http://10.55.18.101:3100/loki/api/v1/push"
+  }
+}

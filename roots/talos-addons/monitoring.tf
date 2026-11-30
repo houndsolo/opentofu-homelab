@@ -104,3 +104,36 @@ resource "local_sensitive_file" "k8s_metrics" {
     }
   })
 }
+
+# In-cluster Alloy (only what can't be collected from outside): pod logs per node, Kubernetes events and pod-IP
+# metrics. Pushes to Loki / Mimir behind their lylat-telemetry VIPs (10.55.18.101, 10.55.17.103). The config files'
+# hash goes on the pod template, so a config change shows in the plan and rolls the pods.
+resource "helm_release" "alloy_logs" {
+  name       = "alloy-logs"
+  namespace  = kubernetes_namespace_v1.monitoring.metadata[0].name
+  repository = "https://grafana.github.io/helm-charts"
+  chart      = "alloy"
+  version    = var.versions.alloy
+  values = [
+    file("${local.manifests}/monitoring/values-alloy-logs.yaml"),
+    yamlencode({
+      alloy      = { configMap = { content = file("${local.manifests}/monitoring/alloy-logs.alloy") } }
+      controller = { podAnnotations = { "lylat.space/config-sha256" = sha256(file("${local.manifests}/monitoring/alloy-logs.alloy")) } }
+    }),
+  ]
+}
+
+resource "helm_release" "alloy_cluster" {
+  name       = "alloy-cluster"
+  namespace  = kubernetes_namespace_v1.monitoring.metadata[0].name
+  repository = "https://grafana.github.io/helm-charts"
+  chart      = "alloy"
+  version    = var.versions.alloy
+  values = [
+    file("${local.manifests}/monitoring/values-alloy-cluster.yaml"),
+    yamlencode({
+      alloy      = { configMap = { content = file("${local.manifests}/monitoring/alloy-cluster.alloy") } }
+      controller = { podAnnotations = { "lylat.space/config-sha256" = sha256(file("${local.manifests}/monitoring/alloy-cluster.alloy")) } }
+    }),
+  ]
+}

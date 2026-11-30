@@ -1,0 +1,18 @@
+# Grafana Alloy, one replica (Deployment): Kubernetes events -> Loki, pod-IP metrics (CNPG, cert-manager, CoreDNS,
+# NetBox, the Alloys) -> Mimir. Config: alloy-cluster.alloy (set by roots/talos-addons monitoring.tf).
+alloy:
+  enableReporting: false
+  resources:
+    requests:
+      cpu: 20m
+      memory: 128Mi
+    limits:
+      memory: 512Mi
+controller:
+  type: deployment
+  replicas: 1
+configReloader:
+  resources:
+    requests:
+      cpu: 5m
+      memory: 16Mi
