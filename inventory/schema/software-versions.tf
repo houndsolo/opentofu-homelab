@@ -21,25 +21,6 @@ variable "containers" {
   }
 }
 
-variable "packages" {
-  description = <<-EOT
-    Debian packages the roots install at a pinned version: name => version. Give the upstream version ("18.6":
-    any Debian revision of it, e.g. 18.6-1.pgdg13+2) or a full Debian version ("18.6-1.pgdg13+2"). Today the
-    Patroni stack (monitoring-config): postgresql (its major also names the cluster), patroni, etcd, pgbackrest.
-  EOT
-  type        = map(string)
-
-  validation {
-    condition     = alltrue([for k, v in var.packages : can(regex("^[a-z0-9][a-z0-9.+-]*$", k)) && can(regex("^[0-9][A-Za-z0-9.+~:-]*$", v))])
-    error_message = "packages: name => version, e.g. postgresql = \"18.6\" or \"18.6-1.pgdg13+2\" (no globs)."
-  }
-
-  validation {
-    condition     = !contains(keys(var.packages), "postgresql") || try(tonumber(split(".", var.packages["postgresql"])[0]) >= 17, false)
-    error_message = "packages.postgresql: the major (before the first dot) must be 17 or later (PGDG on Debian 13)."
-  }
-}
-
 locals {
   # key => full reference ("repo:tag", "repo:tag@sha256:..." or "repo@sha256:...") as the templates use it.
   container_images = {
