@@ -106,34 +106,43 @@ resource "local_sensitive_file" "k8s_metrics" {
 }
 
 # In-cluster Alloy (only what can't be collected from outside): pod logs per node, Kubernetes events and pod-IP
-# metrics. Pushes to Loki / Mimir behind their lylat-telemetry VIPs (10.55.18.101, 10.55.17.103). The config files'
-# hash goes on the pod template, so a config change shows in the plan and rolls the pods.
-resource "helm_release" "alloy_logs" {
-  name       = "alloy-logs"
+# metrics. Pushes to Loki / Mimir behind their lylat-telemetry VIPs (10.55.18.101, 10.55.17.103). The configs live in
+# our own ConfigMaps: the chart's configMap.content goes through Helm's tpl, which would eat the Alloy configs' Go
+# templates ({{ ... }} in stage.template). The config's hash goes on the pod template, so a change shows in the
+# plan and rolls the pods (the chart's config-reloader would also pick it up).
+locals {
+  alloy_configs = {
+    alloy-logs    = file("${local.manifests}/monitoring/alloy-logs.alloy")
+    alloy-cluster = file("${local.manifests}/monitoring/alloy-cluster.alloy")
+  }
+}
+
+resource "kubernetes_config_map_v1" "alloy" {
+  for_each = local.alloy_configs
+  metadata {
+    name      = "${each.key}-config"
+    namespace = kubernetes_namespace_v1.monitoring.metadata[0].name
+  }
+  data = { "config.alloy" = each.value }
+}
+
+resource "helm_release" "alloy" {
+  for_each   = local.alloy_configs
+  name       = each.key
   namespace  = kubernetes_namespace_v1.monitoring.metadata[0].name
   repository = "https://grafana.github.io/helm-charts"
   chart      = "alloy"
   version    = var.versions.alloy
   values = [
-    file("${local.manifests}/monitoring/values-alloy-logs.yaml"),
+    file("${local.manifests}/monitoring/values-${each.key}.yaml"),
     yamlencode({
-      alloy      = { configMap = { content = file("${local.manifests}/monitoring/alloy-logs.alloy") } }
-      controller = { podAnnotations = { "lylat.space/config-sha256" = sha256(file("${local.manifests}/monitoring/alloy-logs.alloy")) } }
+      alloy      = { configMap = { create = false, name = kubernetes_config_map_v1.alloy[each.key].metadata[0].name, key = "config.alloy" } }
+      controller = { podAnnotations = { "lylat.space/config-sha256" = sha256(each.value) } }
     }),
   ]
 }
 
-resource "helm_release" "alloy_cluster" {
-  name       = "alloy-cluster"
-  namespace  = kubernetes_namespace_v1.monitoring.metadata[0].name
-  repository = "https://grafana.github.io/helm-charts"
-  chart      = "alloy"
-  version    = var.versions.alloy
-  values = [
-    file("${local.manifests}/monitoring/values-alloy-cluster.yaml"),
-    yamlencode({
-      alloy      = { configMap = { content = file("${local.manifests}/monitoring/alloy-cluster.alloy") } }
-      controller = { podAnnotations = { "lylat.space/config-sha256" = sha256(file("${local.manifests}/monitoring/alloy-cluster.alloy")) } }
-    }),
-  ]
+moved {
+  from = helm_release.alloy_cluster
+  to   = helm_release.alloy["alloy-cluster"]
 }
