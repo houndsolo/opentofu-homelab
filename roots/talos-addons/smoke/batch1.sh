@@ -89,7 +89,7 @@ EOF
   kubectl -n $ns wait --for=jsonpath='{.status.phase}'=Succeeded pod/smoke-reader --timeout=180s >/dev/null || true
   got=$(kubectl -n $ns logs smoke-reader 2>/dev/null | head -1)
   [ -n "$got" ] && [ "$got" -ge 1 ] && ok "restored volume has $got lines (source had $lines)" || fail "restore: $(kubectl -n $ns get pod smoke-reader -o jsonpath='{.status.phase}')"
-  echo "  Ceph side while it exists: lylat run macbeth 'rbd ls -l haypool'"
+  echo "  Ceph side while it exists: lylat run macbeth 'rbd ls -l lylat-k8s'"
   kubectl -n $ns delete pod smoke-reader --wait >/dev/null; kubectl -n $ns delete pvc smoke-restore --wait >/dev/null
   kubectl -n $ns delete volumesnapshot smoke-snap --wait >/dev/null && ok "cleaned up (snapshot, restored PVC, reader pod)"
 }

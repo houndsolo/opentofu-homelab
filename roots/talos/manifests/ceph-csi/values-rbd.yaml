@@ -15,7 +15,10 @@ storageClass:
   annotations:
     storageclass.kubernetes.io/is-default-class: "true"
   clusterID: 3bf61670-e425-4e28-9566-caedf6962e35
-  pool: haypool # own pool (3 TiB quota), not Proxmox's ceph_rbd (README.md#ceph)
+  # Own pool lylat-k8s (3 TiB quota), not Proxmox's ceph_rbd and not haypool (the friend's hay-k8s cluster's).
+  # Moved from haypool 2026-11-30. StorageClass parameters are immutable: changing the pool means deleting the
+  # StorageClass before the apply (existing PVs keep their own pool in volumeAttributes). README.md#ceph.
+  pool: lylat-k8s
   imageFeatures: layering,exclusive-lock,object-map,fast-diff # all supported by the Talos 6.18 kernel rbd client
   reclaimPolicy: Delete
   allowVolumeExpansion: true

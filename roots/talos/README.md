@@ -50,8 +50,9 @@ needs a running API server is the next root, [talos-addons](../talos-addons/READ
 3. **Ceph** (by hand, on a Proxmox node), only for talos-addons:
 
    ```sh
-   ceph osd pool create haypool 32 && ceph osd pool application enable haypool rbd && rbd pool init haypool && ceph osd pool set-quota haypool max_bytes 3298534883328 && ceph osd pool set haypool target_size_bytes 3298534883328  # 3 TiB, done 2026-11-27
-   ceph auth get-or-create client.k8s mon 'profile rbd' osd 'profile rbd pool=haypool' mgr 'profile rbd pool=haypool'
+   ceph osd pool create lylat-k8s 32 && ceph osd pool application enable lylat-k8s rbd && rbd pool init lylat-k8s && ceph osd pool set-quota lylat-k8s max_bytes 3298534883328 && ceph osd pool set lylat-k8s target_size_bytes 3298534883328  # 3 TiB, done 2026-11-30
+   ceph auth get-or-create client.k8s mon 'profile rbd' osd 'profile rbd pool=lylat-k8s' mgr 'profile rbd pool=lylat-k8s'
+   # haypool belongs to the friend's cluster (hay-k8s); lylat-k8s used it until 2026-11-30, then moved here.
    radosgw-admin user create --uid=k8s-apps --display-name="lylat-k8s apps"   # S3 example
    ```
 
