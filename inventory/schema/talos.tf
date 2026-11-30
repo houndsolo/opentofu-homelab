@@ -50,6 +50,14 @@ variable "talos" {
     # telemetry VIP, on-link from the nodes' telemetry NIC. null = logs stay in the nodes' ring buffers.
     log_endpoint = optional(string)
 
+    # lylat-telemetry (flat, on-link from mon01/02): etcd's metrics listener (:2381, plain http) binds each control
+    # plane's address in it, so the scrape needs no route and the port isn't on the zone or mgmt address.
+    telemetry_subnet = optional(string, "10.55.0.0/16")
+    # etcd Raft timers in ms (etcd defaults 100 / 1000). Raised for the Ceph RBD disks: fsync latency of tens of ms
+    # and 1-2 s stalls cost leader elections at the defaults. Keep election >= 10 x heartbeat; same on every member.
+    etcd_heartbeat_ms = optional(number, 300)
+    etcd_election_ms  = optional(number, 3000)
+
     # Cilium (CNI, kube-proxy replacement, LB-IPAM, BGP). The chart is rendered by roots/talos (helm_template) into
     # the control planes' inlineManifests; the LB pool and BGP CRs are roots/talos-addons.
     cilium = object({
@@ -100,5 +108,9 @@ variable "talos" {
   validation {
     condition     = contains(["workers", "all"], var.talos.cilium.bgp.speakers) && var.talos.cilium.bgp.local_asn != var.talos.cilium.bgp.peer_asn
     error_message = "cilium.bgp.speakers is workers or all; local_asn and peer_asn differ (eBGP)."
+  }
+  validation {
+    condition     = var.talos.etcd_election_ms >= 10 * var.talos.etcd_heartbeat_ms && var.talos.etcd_election_ms <= 50000 && can(cidrhost(var.talos.telemetry_subnet, 0))
+    error_message = "etcd_election_ms must be >= 10 x etcd_heartbeat_ms and <= 50000 (etcd's limit); telemetry_subnet is an IPv4 CIDR."
   }
 }

@@ -18,6 +18,13 @@ locals {
     ]))[0]
   }
   management_ip = { for name, vm in local.nodes : name => split("/", vm.management_address)[0] }
+  # The node's lylat-telemetry address (metrics listeners, log pushes); null when the VM has no NIC there.
+  telemetry_ip = {
+    for name, vm in local.nodes : name => try(split("/", one([
+      for nic in vm.network_devices : nic.ipv4_address
+      if nic.ipv4_address != null && cidrsubnet("${split("/", coalesce(nic.ipv4_address, "0.0.0.0/32"))[0]}/${split("/", var.talos.telemetry_subnet)[1]}", 0, 0) == var.talos.telemetry_subnet
+    ]))[0], null)
+  }
 
   first_control_plane = sort(keys(local.control_plane))[0] # bootstraps etcd
   cluster_endpoint    = "https://${var.talos.endpoint_vip}:6443"
@@ -46,6 +53,10 @@ check "talos_inventory" {
   assert {
     condition     = alltrue([for vm in values(local.nodes) : length(try(vm.config.ssh_pubkeys, [])) == 0])
     error_message = "Talos has no ssh and ignores cloud-init users: leave config.ssh_pubkeys empty."
+  }
+  assert {
+    condition     = alltrue([for name in keys(local.control_plane) : local.telemetry_ip[name] != null])
+    error_message = "Every control plane needs a NIC in talos.telemetry_subnet (${var.talos.telemetry_subnet}): etcd's metrics listener binds it."
   }
   assert {
     condition     = !contains(values(local.management_ip), var.talos.endpoint_vip) && !contains(values(local.node_ip), var.talos.endpoint_vip)

@@ -109,6 +109,28 @@ locals {
       url        = "https://github.com/kubernetes-sigs/gateway-api/releases/download/${var.talos.cilium.gateway_api}/standard-install.yaml"
     },
     {
+      # Metrics for mon01/02 (outside the cluster). Talos binds scheduler and controller-manager to 127.0.0.1;
+      # their kubelet liveness probes call https://localhost:10259/10257, so the bind is 0.0.0.0, not the telemetry
+      # IP (/metrics needs a bearer token; only /healthz-style paths are anonymous). Leader election with slack
+      # (lease 60 s, renew 40 s instead of 15/10 s): an etcd/API stall of 10-30 s no longer makes every
+      # controller give up its lease and restart at once (2026-11-30 02:15:46Z). Failover takes up to 60 s.
+      # kube-scheduler reads leader election from its config file (flags are ignored with --config).
+      apiVersion = "v1alpha1"
+      kind       = "KubeSchedulerConfig"
+      extraArgs  = { "bind-address" = "0.0.0.0" }
+      config     = { leaderElection = { leaseDuration = "60s", renewDeadline = "40s", retryPeriod = "5s" } }
+    },
+    {
+      apiVersion = "v1alpha1"
+      kind       = "KubeControllerManagerConfig"
+      extraArgs = {
+        "bind-address"                = "0.0.0.0"
+        "leader-elect-lease-duration" = "60s"
+        "leader-elect-renew-deadline" = "40s"
+        "leader-elect-retry-period"   = "5s"
+      }
+    },
+    {
       # Layer-2 VIP for the Kubernetes API on the management NIC (eth0 with net.ifnames=0): gratuitous ARP from
       # the etcd-elected holder. mgmt is flat, switched L2 (10.20/16), so it follows the VIP wherever HA moves a VM.
       apiVersion = "v1alpha1"
@@ -137,8 +159,17 @@ locals {
   # YAML strings first: the document objects have different types, a conditional over them can't be typed.
   common_yaml       = concat([for doc in local.common_documents : yamlencode(doc)], [for doc in local.lb_blackhole_documents : yamlencode(doc)], local.logging_documents)
   controlplane_yaml = concat([for doc in local.controlplane_documents : yamlencode(doc)], var.talos.allow_scheduling_on_control_planes ? [local.control_plane_scheduling_patch] : [], [local.cilium_patch])
+  # Per control plane: etcd's metrics listener on its own telemetry address (plain http :2381, the client port
+  # stays mTLS) and the Raft timers (talos.etcd_*_ms).
+  etcd_yaml = {
+    for name in keys(local.control_plane) : name => yamlencode({ cluster = { etcd = { extraArgs = {
+      "listen-metrics-urls" = "http://${local.telemetry_ip[name]}:2381"
+      "heartbeat-interval"  = tostring(var.talos.etcd_heartbeat_ms)
+      "election-timeout"    = tostring(var.talos.etcd_election_ms)
+    } } } })
+  }
   node_patches = {
-    for name, vm in local.nodes : name => vm.role == "controlplane" ? concat(local.common_yaml, local.controlplane_yaml) : local.common_yaml
+    for name, vm in local.nodes : name => vm.role == "controlplane" ? concat(local.common_yaml, local.controlplane_yaml, [local.etcd_yaml[name]]) : local.common_yaml
   }
 }
 

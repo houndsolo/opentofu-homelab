@@ -92,8 +92,8 @@ run "machine_config_patches" {
       contains(local.controlplane_documents[2].certExtraSANs, "k8s-api.lylat.space") &&
       local.controlplane_documents[3].kind == "KubeExternalManifestConfig" &&
       local.controlplane_documents[3].url == "https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.6.3/standard-install.yaml" &&
-      local.controlplane_documents[4].kind == "Layer2VIPConfig" &&
-      local.controlplane_documents[4].link == "eth0" && local.controlplane_documents[4].name == "10.20.100.10"
+      local.controlplane_documents[6].kind == "Layer2VIPConfig" &&
+      local.controlplane_documents[6].link == "eth0" && local.controlplane_documents[6].name == "10.20.100.10"
     )
     error_message = "Control planes: kube-proxy off, etcd on the zone, API cert for k8s-api.lylat.space, Gateway API v1.6.3 CRDs, VIP 10.20.100.10 on eth0."
   }
@@ -104,7 +104,7 @@ run "machine_config_patches" {
   assert {
     condition = (
       length(local.node_patches["k8s-w01"]) == length(local.common_documents) + length(local.lb_blackhole_documents) + 2 &&
-      length(local.node_patches["k8s-cp01"]) == length(local.common_documents) + length(local.lb_blackhole_documents) + 2 + length(local.controlplane_documents) + 1
+      length(local.node_patches["k8s-cp01"]) == length(local.common_documents) + length(local.lb_blackhole_documents) + 2 + length(local.controlplane_documents) + 2
     )
     error_message = "Workers get only the common documents + the LB blackhole + logging (Talos rejects KubeProxyConfig on workers); control planes add theirs + Cilium."
   }
@@ -114,6 +114,16 @@ run "machine_config_patches" {
       yamldecode(local.logging_documents[1]).kind == "KmsgLogConfig" && yamldecode(local.logging_documents[1]).url == "tcp://10.55.18.101:5044/"
     )
     error_message = "Every node sends its service logs (json_lines) and kernel log to the Alloy Talos listener 10.55.18.101:5044 (Loki telemetry VIP)."
+  }
+  assert {
+    condition = (
+      yamldecode(local.etcd_yaml["k8s-cp02"]).cluster.etcd.extraArgs == { "listen-metrics-urls" = "http://10.55.100.12:2381", "heartbeat-interval" = "300", "election-timeout" = "3000" } &&
+      local.telemetry_ip["k8s-w03"] == "10.55.100.23" &&
+      local.controlplane_documents[4].kind == "KubeSchedulerConfig" && local.controlplane_documents[4].extraArgs["bind-address"] == "0.0.0.0" &&
+      local.controlplane_documents[4].config.leaderElection.leaseDuration == "60s" &&
+      local.controlplane_documents[5].kind == "KubeControllerManagerConfig" && local.controlplane_documents[5].extraArgs["leader-elect-renew-deadline"] == "40s"
+    )
+    error_message = "Control planes: etcd metrics on the telemetry IP :2381 + Raft timers 300/3000 ms; scheduler/controller-manager on 0.0.0.0 with 60 s/40 s leases."
   }
 }
 

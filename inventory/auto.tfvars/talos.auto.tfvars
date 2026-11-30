@@ -25,6 +25,11 @@ talos = {
   time_servers = ["10.20.10.255"]    # fw-wan, on-link on mgmt (what the leaves use)
   log_endpoint = "10.55.18.101:5044" # loki-telemetry-vip (vips.auto.tfvars): Alloy Talos listener on loki01-03
 
+  # etcd on Ceph RBD: write latency ~30 ms average, stalls of 1-15 s (2026-11-29/30). 300/3000 ms rides out
+  # the short ones without a leader election (owner's decision 2026-11-30); the disks are the real fix.
+  etcd_heartbeat_ms = 300
+  etcd_election_ms  = 3000
+
   cilium = {
     version  = "1.20.5"
     lb_pools = { default = "10.101.0.0/16" } # its own /16, outside the node segment (= bgp_listen.accept_prefixes)

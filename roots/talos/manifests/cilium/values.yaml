@@ -33,8 +33,21 @@ bpf:
 bgpControlPlane:
   enabled: true
 
+# Agents restart one node at a time (chart default 2): a values change (e.g. metrics) rolls every agent, and
+# with 2 at once two of the three workers' BGP sessions (the LB IPs) dropped together.
+updateStrategy:
+  rollingUpdate:
+    maxUnavailable: 1
+
+# Metrics for mon01/02 (scraped over lylat-telemetry; the agent, operator and envoy run on the host network and
+# listen on all addresses): agent :9962, operator :9963, envoy :9964 (chart default on), Hubble :9965.
+prometheus:
+  enabled: true
+
 operator:
   replicas: 2
+  prometheus:
+    enabled: true
 
 # Gateway API (Envoy, which cilium-envoy already runs): the Gateway in talos-addons (manifests/edge) terminates
 # HTTPS for the cluster's sites. Needs the Gateway API CRDs first (roots/talos KubeExternalManifestConfig).
@@ -55,6 +68,16 @@ hubble:
       method: cronJob
   # Relay aggregates every node's flows; the UI (service map, flow table) sits behind it. The UI has no login:
   # it's exposed on the LAN only through manifests/cilium/hubble-ui-lb.yaml (10.101.0.11).
+  # Flow metrics on :9965 (every agent). Contexts at namespace level only: pod-level labels multiply series.
+  metrics:
+    enabled:
+      - dns
+      - drop
+      - tcp
+      - flow
+      - port-distribution
+      - icmp
+      - "httpV2:exemplars=false;labelsContext=source_namespace,destination_namespace"
   relay:
     enabled: true
   ui:
