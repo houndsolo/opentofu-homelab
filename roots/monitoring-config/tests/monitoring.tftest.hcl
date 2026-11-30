@@ -84,6 +84,18 @@ run "inventory_targets" {
       strcontains(module.monitoring.dashboard_providers_config, "\"allowUiUpdates\": false") &&
       { for rel, content in module.monitoring.dashboards : rel => jsondecode(content).uid } == {
         "Databases/prometheus.json"                        = "prometheus-server"
+        "Databases/cloudnative-pg.json"                    = "cloudnative-pg"
+        "Kubernetes/k8s-overview.json"                     = "k8s-overview"
+        "Kubernetes/k8s-control-plane.json"                = "k8s-control-plane"
+        "Kubernetes/k8s-network.json"                      = "k8s-network"
+        "Kubernetes/k8s-global.json"                       = "k8s-global"
+        "Kubernetes/k8s-namespaces.json"                   = "k8s-namespaces"
+        "Kubernetes/k8s-nodes.json"                        = "k8s-nodes"
+        "Kubernetes/k8s-pods.json"                         = "k8s-pods"
+        "Kubernetes/k8s-apiserver.json"                    = "k8s-apiserver"
+        "Kubernetes/k8s-coredns.json"                      = "k8s-coredns"
+        "Kubernetes/k8s-etcd-community.json"               = "k8s-etcd-community"
+        "Kubernetes/cilium-agent.json"                     = "cilium-agent"
         "Databases/mimir.json"                             = "mimir"
         "Databases/loki.json"                              = "loki"
         "Databases/telegraf.json"                          = "telegraf"
@@ -1135,6 +1147,9 @@ run "service_vm_alloy" {
 # kube-state-metrics; with it the kubelet/API/scheduler/controller-manager jobs and pod discovery.
 run "kubernetes_scrapes" {
   command = plan
+  variables {
+    k8s_metrics = null # a checkout with the scrape token linked (k8s-metrics.secret.auto.tfvars.json) would set it
+  }
   assert {
     condition = (
       contains([for j in yamldecode(module.monitoring.prometheus_config).scrape_configs : j.job_name], "k8s-etcd") &&

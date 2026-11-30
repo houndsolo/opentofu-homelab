@@ -23,7 +23,8 @@ locals {
   }
   k8s_all = {
     for name, port in { kubelet = 10250, cilium_agent = 9962, cilium_envoy = 9964, hubble = 9965 } :
-    name => [for n in local.k8s.nodes : { targets = ["${n.address}:${port}"], labels = merge(local.k8s_labels, { host = n.host, role = n.role }) }]
+    # Cilium agent: also node + k8s_app="cilium", the labels Cilium's own dashboards (and its ServiceMonitor) use.
+    name => [for n in local.k8s.nodes : { targets = ["${n.address}:${port}"], labels = merge(local.k8s_labels, { host = n.host, role = n.role }, name == "cilium_agent" ? { node = n.host, k8s_app = "cilium" } : {}) }]
   }
   k8s_tls_insecure = { insecure_skip_verify = true } # kubelet, scheduler, controller-manager: self-signed serving certs
   # API server: its cert carries the SAN "kubernetes" (always) and is signed by the cluster CA.

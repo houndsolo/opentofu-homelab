@@ -169,6 +169,13 @@ folder (tags `lylat-<folder>`).
 | Folder | Dashboard (uid) | Source | Shows |
 | --- | --- | --- | --- |
 | Overview | lylat.space overview (`lylat-overview`) | custom | Targets, firing alerts, probes, BGP/BFD; HA service tiles (OK/DEGRADED/DOWN, click through); VIP holders; HTTPS sites and cert lifetime; Postgres; Ceph, Proxmox, Edge summaries; host/router table (links to Node Exporter Full and logs); top interfaces; log volume |
+| Kubernetes | lylat-k8s (`k8s-overview`) | custom (k8s.py) | Health checks (API, etcd quorum, nodes, Cilium, BGP, Postgres, certificates), nodes table, CPU/memory/network/disk per node, workloads by namespace, restarts, OOM kills, PVCs, CNPG roles/backup/WAL/lag, certificates, Warning events, pod and Talos errors |
+| Kubernetes | lylat-k8s control plane (`k8s-control-plane`) | custom (k8s.py) | etcd leader timeline, WAL fsync/commit/RTT, proposals, slow applies, "took too long" counts; API requests/latency/in flight; scheduler and controller-manager lease holders, pending pods, work queues; Talos logs |
+| Kubernetes | lylat-k8s network (`k8s-network`) | custom (k8s.py) | Cilium agents, BGP sessions/routes to the leaves, endpoints, controllers, BPF map pressure, forwarded traffic, drops; Hubble flows, drops, TCP flags, ports; Gateway (Envoy) requests, latency, upstreams |
+| Kubernetes | Kubernetes / Global, Namespaces, Nodes, Pods, API server, CoreDNS (`k8s-global`, `k8s-namespaces`, `k8s-nodes`, `k8s-pods`, `k8s-apiserver`, `k8s-coredns`) | [grafana.com 15757](https://grafana.com/grafana/dashboards/15757) rev 46, [15758](https://grafana.com/grafana/dashboards/15758) rev 47, [15759](https://grafana.com/grafana/dashboards/15759) rev 40, [15760](https://grafana.com/grafana/dashboards/15760) rev 42, [15761](https://grafana.com/grafana/dashboards/15761) rev 21, [15762](https://grafana.com/grafana/dashboards/15762) rev 22 (dotdc) | kube-state-metrics, cAdvisor, kubelet, node-exporter views; panels on kube_*_labels / kube_pod_resource_* stay empty (not collected) |
+| Kubernetes | Kubernetes / etcd (`k8s-etcd-community`) | [grafana.com 15308](https://grafana.com/grafana/dashboards/15308) rev 1 | etcd members, Raft, disk, gRPC, keys |
+| Kubernetes | Kubernetes / Cilium agent (`cilium-agent`) | [grafana.com 21431](https://grafana.com/grafana/dashboards/21431) rev 6 | Cilium agent internals per node (needs the node/k8s_app target labels, kubernetes.tf) |
+| Databases | CloudNativePG (`cloudnative-pg`) | [grafana.com 20417](https://grafana.com/grafana/dashboards/20417) rev 4 | The CNPG cluster pg (ns db): instances, replication, WAL/archiving, backups, checkpoints (cnpg_* via the in-cluster Alloy, Mimir only) |
 | Hosts | Node Exporter Full (`node-exporter-full`) | [grafana.com 1860](https://grafana.com/grafana/dashboards/1860) rev 46 | One host; pick job `node` (VMs) or `vyos-node` (VyOS), then host |
 | Network | FRR / EVPN fabric (`frr-evpn-fabric`) | custom | BGP peer table, session timeline, flaps, BFD, EVPN VTEPs/MACs/ARP-ND per router and L2VNI, routes per VRF, RIB vs FIB |
 | Network | SNMP Device Summary (`snmp-device-summary`) | [grafana.com 12489](https://grafana.com/grafana/dashboards/12489) rev 5 | Per device: interfaces up/down, top talkers, traffic, interface table |
@@ -287,7 +294,8 @@ Never edit the JSON by hand; regenerate it, review the diff, apply. File and fol
 - **Custom:** run `python3 -I modules/services/monitoring/dashboards/custom.py` (offline). Builders:
   `custom.py` (overview, FRR, probes, monitoring stack, Ceph), `pve.py` (Proxmox), `fwwan.py`, `logs.py`,
   `wireless.py` (its docstring lists the `wlc_*` names it relies on), 
-  `promtsdb.py`, `mimir.py`, `loki.py`, `telegraf.py`, `nginx.py`, `dns.py`, `rgw.py`, `zfs.py`, `snmp.py`, `triage.py`;
+  `promtsdb.py`, `mimir.py`, `loki.py`, `telegraf.py`, `nginx.py`, `dns.py`, `rgw.py`, `zfs.py`, `snmp.py`, `triage.py`,
+  `k8s.py` (lylat-k8s);
   `theme.py` is the palette pass both scripts apply.
 - **fw-wan snapshot:** after changing fw-wan's firewall, NAT, interfaces or VRFs, run
   `python3 -I modules/services/monitoring/dashboards/fwwan_config.py` (reads the config over

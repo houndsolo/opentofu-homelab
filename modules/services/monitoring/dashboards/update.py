@@ -571,6 +571,60 @@ DASHBOARDS = {
             **{pid: defaults(thresholds=steps(("green", None), ("orange", 0.7), ("red", 0.8))) for pid in (44, 50)},
         },
     },
+    # lylat-k8s (Talos), scraped from outside by mon01/02 (kubernetes.tf) plus the in-cluster Alloy's pod-IP jobs
+    # (CoreDNS, CNPG; Mimir only). dotdc's "Kubernetes Views/System" set (github.com/dotdc/grafana-dashboards-
+    # kubernetes) reads kube-state-metrics, cAdvisor, kubelet, node-exporter and the API server as they are here; its
+    # $cluster picker lists lylat-k8s. Panels on kube_*_labels / kube_pod_resource_* stay empty (kube-state-metrics'
+    # label allowlist is off; the resource metrics are the scheduler's /metrics/resources, not scraped).
+    "Kubernetes/k8s-global.json": {
+        "gnet_id": 15757, "revision": 46, "uid": "k8s-global", "title": "Kubernetes / Global (community)",
+        "group": "k8s", "reset_vars": ["cluster", "job"],
+    },
+    "Kubernetes/k8s-namespaces.json": {
+        "gnet_id": 15758, "revision": 47, "uid": "k8s-namespaces", "title": "Kubernetes / Namespaces (community)",
+        "group": "k8s", "reset_vars": ["cluster", "namespace", "created_by"],
+    },
+    "Kubernetes/k8s-nodes.json": {
+        "gnet_id": 15759, "revision": 40, "uid": "k8s-nodes", "title": "Kubernetes / Nodes (community)",
+        "group": "k8s", "reset_vars": ["cluster", "node", "instance"],
+    },
+    "Kubernetes/k8s-pods.json": {
+        "gnet_id": 15760, "revision": 42, "uid": "k8s-pods", "title": "Kubernetes / Pods (community)",
+        "group": "k8s", "reset_vars": ["cluster", "namespace", "pod", "job"],
+    },
+    "Kubernetes/k8s-apiserver.json": {
+        "gnet_id": 15761, "revision": 21, "uid": "k8s-apiserver", "title": "Kubernetes / API server (community)",
+        "group": "k8s", "reset_vars": ["cluster", "job"],
+    },
+    "Kubernetes/k8s-coredns.json": {
+        "gnet_id": 15762, "revision": 22, "uid": "k8s-coredns", "title": "Kubernetes / CoreDNS (community)",
+        "group": "k8s", "reset_vars": ["cluster", "instance", "protocol", "job"],
+    },
+    # etcd on the three control planes (job k8s-etcd, :2381 on their telemetry addresses).
+    "Kubernetes/k8s-etcd-community.json": {
+        "gnet_id": 15308, "revision": 1, "uid": "k8s-etcd-community", "title": "Kubernetes / etcd (community)",
+        "group": "k8s", "reset_vars": ["instance"],
+        # Upstream lists every job with etcd_cluster_version: Mimir still has the retired Patroni etcd VMs' job.
+        "var_patches": {"job": {
+            "definition": 'label_values(etcd_cluster_version{cluster="lylat-k8s"}, job)',
+            "query": {"query": 'label_values(etcd_cluster_version{cluster="lylat-k8s"}, job)', "refId": "StandardVariableQuery"},
+            "current": {"selected": True, "text": "k8s-etcd", "value": "k8s-etcd"}, "options": []}},
+    },
+    # Cilium agent (job cilium-agent, :9962) on every node. (Hubble: grafana.com 16613 is all legacy graph panels;
+    # the Hubble flows are in the custom k8s dashboards instead.)
+    "Kubernetes/cilium-agent.json": {
+        "gnet_id": 21431, "revision": 6, "uid": "cilium-agent", "title": "Kubernetes / Cilium agent (community)",
+        "group": "k8s", "reset_vars": ["node"],
+    },
+    # CloudNativePG's own dashboard (cnpg_* from the instances' :9187, scraped by the in-cluster Alloy: Mimir only).
+    "Databases/cloudnative-pg.json": {
+        "gnet_id": 20417, "revision": 4, "uid": "cloudnative-pg", "title": "CloudNativePG (community)",
+        "group": "databases", "reset_vars": ["operatorNamespace", "namespace", "cluster", "instances"],
+        # The reconcile-errors tile sums its queries in a server-side expression; upstream left the import-time
+        # placeholder as its datasource. Grafana's built-in expression datasource has the fixed uid __expr__.
+        "panel_patches": {655: lambda p: [t.update(datasource={"type": "__expr__", "uid": "__expr__"})
+                                          for t in p["targets"] if t.get("datasource", {}).get("type") == "__expr__"]},
+    },
 }
 
 NAV_LINK = {
@@ -588,7 +642,18 @@ CEPH_LINK = {
     "includeVars": False, "keepTime": True, "icon": "external link", "targetBlank": False,
     "tooltip": "", "url": "",
 }
-GROUP_LINKS = {"snmp": SNMP_LINK, "ceph": CEPH_LINK}
+K8S_LINK = {
+    "type": "dashboards", "tags": ["k8s"], "asDropdown": True, "title": "Kubernetes dashboards",
+    "includeVars": False, "keepTime": True, "icon": "external link", "targetBlank": False,
+    "tooltip": "", "url": "",
+}
+# Same dropdown as custom.DB_LINK (the Databases folder's custom dashboards).
+DB_LINK = {
+    "type": "dashboards", "tags": ["databases"], "asDropdown": True, "title": "Database dashboards",
+    "includeVars": False, "keepTime": True, "icon": "external link", "targetBlank": False,
+    "tooltip": "", "url": "",
+}
+GROUP_LINKS = {"snmp": SNMP_LINK, "ceph": CEPH_LINK, "k8s": K8S_LINK, "databases": DB_LINK}
 
 PROMETHEUS = {"type": "prometheus", "uid": "prometheus"}
 UPSTREAM_DS_UIDS = {"${DS_MAYA}", "${DS_PROMETHEUS}", "$DS_PROMETHEUS", "$source", "${source}", "PBFA97CFB590B2093",

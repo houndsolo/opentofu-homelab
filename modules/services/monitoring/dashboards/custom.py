@@ -2007,6 +2007,7 @@ def main():
     sys.modules.setdefault("custom", sys.modules[__name__])  # for the other builders' "from custom import ..."
     import dns
     import fwwan
+    import k8s
     import logs
     import loki
     import mimir
@@ -2023,7 +2024,7 @@ def main():
                        **wireless.DASHBOARDS, **rgw.DASHBOARDS, **snmp.DASHBOARDS, **triage.DASHBOARDS,
                        **nginx.DASHBOARDS, **dns.DASHBOARDS, **promtsdb.DASHBOARDS,
                        **mimir.DASHBOARDS, **loki.DASHBOARDS, **telegraf.DASHBOARDS,
-                       **zfs.DASHBOARDS}.items():
+                       **zfs.DASHBOARDS, **k8s.DASHBOARDS}.items():
         out = HERE / rel
         out.parent.mkdir(parents=True, exist_ok=True)
         dash = theme.apply_theme(theme.categorize(build(), rel))

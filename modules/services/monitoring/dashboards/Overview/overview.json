@@ -56,6 +56,20 @@
     {
       "type": "dashboards",
       "tags": [
+        "lylat-kubernetes"
+      ],
+      "asDropdown": true,
+      "title": "Kubernetes",
+      "includeVars": false,
+      "keepTime": true,
+      "icon": "external link",
+      "targetBlank": false,
+      "tooltip": "",
+      "url": ""
+    },
+    {
+      "type": "dashboards",
+      "tags": [
         "lylat-storage"
       ],
       "asDropdown": true,
