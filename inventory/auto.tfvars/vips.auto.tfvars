@@ -46,6 +46,12 @@ vips = {
     role        = "metrics"
     description = "Mimir in lylat-obs (mim01-03), monitoring-config metrics_settings.vip"
   }
+  mimir-telemetry-vip = {
+    address     = "10.55.17.103/16"
+    vrid        = 103
+    role        = "metrics"
+    description = "Mimir in lylat-telemetry (mim01-03): remote_write from the in-cluster Alloy on lylat-k8s (on-link from the nodes), monitoring-config metrics_settings.telemetry_vip"
+  }
   proxy-vip = {
     address     = "10.2.11.107/16"
     vrid        = 107

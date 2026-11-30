@@ -33,13 +33,22 @@ locals {
   # it), admission and flow-control latencies.
   k8s_apiserver_drop = [{
     source_labels = ["__name__"]
-    regex         = "apiserver_(request_body_size_bytes|response_sizes|watch_events_sizes|watch_list_duration_seconds|admission_.*_seconds|flowcontrol_.*_seconds|storage_.*_seconds)_bucket|etcd_request_duration_seconds_bucket|etcd_request_objects_count_bucket|apiserver_watch_cache_.*_bucket"
+    regex         = "apiserver_(request_body_size_bytes|response_sizes|watch_events_sizes|watch_events_dispatch_duration_seconds|watch_list_duration_seconds|request_sli_duration_seconds|admission_.*_seconds|flowcontrol_.*_seconds|storage_.*_seconds)_bucket|etcd_request_duration_seconds_bucket|etcd_request_objects_count_bucket|apiserver_watch_cache_.*_bucket|informer_processing_latency_seconds_bucket|kubernetes_feature_enabled"
     action        = "drop"
   }]
   # cAdvisor: keep CPU, memory, network, OOM and throttling; drop per-device/fs/tasks detail.
   k8s_cadvisor_drop = [{
     source_labels = ["__name__"]
     regex         = "container_(tasks_state|memory_failures_total|blkio_.*|fs_.*|file_descriptors|sockets|threads|threads_max|ulimits_soft|last_seen|start_time_seconds|spec_cpu_period|spec_cpu_shares|spec_memory_swap_limit_bytes|spec_memory_reservation_limit_bytes|memory_mapped_file|memory_kernel_usage|pressure_.*)"
+    action        = "drop"
+  }]
+
+  # Every component: one series per feature gate (~750 each).
+  k8s_common_drop = [{ source_labels = ["__name__"], regex = "kubernetes_feature_enabled", action = "drop" }]
+  # Envoy (Gateway): connection-level histograms per upstream cluster; request time and counters stay.
+  k8s_envoy_drop = [{
+    source_labels = ["__name__"]
+    regex         = "envoy_cluster_(upstream_cx_length_ms|upstream_cx_connect_ms|upstream_rq_per_cx|update_duration)_bucket|envoy_http_downstream_cx_length_ms_bucket"
     action        = "drop"
   }]
 
@@ -62,7 +71,7 @@ locals {
     [
       { job_name = "k8s-etcd", static_configs = local.k8s_static.etcd },
       { job_name = "cilium-agent", static_configs = local.k8s_all.cilium_agent },
-      { job_name = "cilium-envoy", static_configs = local.k8s_all.cilium_envoy },
+      { job_name = "cilium-envoy", static_configs = local.k8s_all.cilium_envoy, metric_relabel_configs = local.k8s_envoy_drop },
       { job_name = "hubble", static_configs = local.k8s_all.hubble },
     ],
     [for job in [{
@@ -80,9 +89,9 @@ locals {
         static_configs         = local.k8s_static.apiserver
         metric_relabel_configs = local.k8s_apiserver_drop
       },
-      { job_name = "kube-scheduler", scheme = "https", authorization = local.k8s_token_auth, tls_config = local.k8s_tls_insecure, static_configs = local.k8s_static.scheduler },
-      { job_name = "kube-controller-manager", scheme = "https", authorization = local.k8s_token_auth, tls_config = local.k8s_tls_insecure, static_configs = local.k8s_static.controller_manager },
-      { job_name = "kubelet", scheme = "https", authorization = local.k8s_token_auth, tls_config = local.k8s_tls_insecure, static_configs = local.k8s_all.kubelet },
+      { job_name = "kube-scheduler", scheme = "https", authorization = local.k8s_token_auth, tls_config = local.k8s_tls_insecure, static_configs = local.k8s_static.scheduler, metric_relabel_configs = local.k8s_common_drop },
+      { job_name = "kube-controller-manager", scheme = "https", authorization = local.k8s_token_auth, tls_config = local.k8s_tls_insecure, static_configs = local.k8s_static.controller_manager, metric_relabel_configs = local.k8s_common_drop },
+      { job_name = "kubelet", scheme = "https", authorization = local.k8s_token_auth, tls_config = local.k8s_tls_insecure, static_configs = local.k8s_all.kubelet, metric_relabel_configs = local.k8s_common_drop },
       {
         job_name               = "cadvisor"
         scheme                 = "https"

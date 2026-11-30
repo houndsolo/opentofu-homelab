@@ -1,6 +1,7 @@
 # Managed by OpenTofu (monitoring-config). Local edits are overwritten.
 # VRRP for the Mimir VIP on ${host}: adverts go unicast over the HA VLAN (${ha_interface}),
-# the VIP sits on the backend VLAN NIC (${vip_interface}), where Prometheus and Grafana reach it.
+# the VIPs sit on the backend VLAN NIC (Prometheus, Grafana) and, when set, the lylat-telemetry NIC (pushes
+# from the in-cluster Alloy on lylat-k8s).
 
 global_defs {
   router_id ${host}
@@ -46,11 +47,15 @@ vrrp_instance mimir {
     ${format("fd69:50%02d::%d/64", tonumber(split(".", ha_address)[2]), router_id)} dev ${ha_interface}
   }
   virtual_ipaddress_excluded {
-    ${vip} dev ${vip_interface} use_vmac
+%{ for v in vips ~}
+    ${v.cidr} dev ${v.interface} use_vmac
+%{ endfor ~}
   }
-  # The backend NIC going down is a FAULT too: the VIP would be unreachable here.
+  # A VIP NIC going down is a FAULT too: that VIP would be unreachable here.
   track_interface {
-    ${vip_interface}
+%{ for nic in distinct([for v in vips : v.interface]) ~}
+    ${nic}
+%{ endfor ~}
   }
   track_script {
     chk_mimir

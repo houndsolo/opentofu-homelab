@@ -10,6 +10,7 @@ locals {
     { name = "wlc-telemetry-vip", vip = try(var.backend_vrrp.vips.monitoring, null), vrid = try(var.backend_vrrp.router_id, null), role = "monitoring" },
     { name = "monitoring-vip", vip = try(var.backend_vrrp.vips.backend, null), vrid = try(var.backend_vrrp.router_id, null), role = "monitoring" },
     { name = "mimir-vip", vip = try(var.metrics_settings.vip, null), vrid = try(var.metrics_settings.vrrp_router_id, null), role = "metrics" },
+    { name = "mimir-telemetry-vip", vip = try(var.metrics_settings.telemetry_vip, null), vrid = try(var.metrics_settings.vrrp_router_id, null), role = "metrics" },
   ]
   vip_inventory_mismatches = [
     for c in local.vip_inventory_checks : c.name

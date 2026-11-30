@@ -311,6 +311,7 @@ variable "metrics_settings" {
   description = "Mimir (role = \"metrics\" VMs): VIP, VRRP router id, RGW endpoints, replication, retention, HA tracker labels, limits. See modules/services/monitoring (variable metrics_settings)."
   type = object({
     vip                = optional(string, "10.54.17.103/16")
+    telemetry_vip      = optional(string, "10.55.17.103/16") # lylat-telemetry: remote_write from the in-cluster Alloy (lylat-k8s), on-link
     vrrp_router_id     = optional(number, 103)
     rgw_endpoints      = optional(list(string), ["10.27.0.12:7480", "10.27.0.13:7480", "10.27.0.17:7480"]) # macbeth, titania, venom
     replication_factor = optional(number, 3)
@@ -324,8 +325,8 @@ variable "metrics_settings" {
     ingestion_burst_size       = optional(number, 2000000) # per distributor
     max_label_names_per_series = optional(number, 40)
     out_of_order_time_window   = optional(string, "10m")
-    block_upload_enabled       = optional(bool, false)                                    # true only for a mimirtool backfill
-    allowed_sources            = optional(list(string), ["10.54.0.0/16", "10.52.0.0/16"]) # lylat-obs (remote_write), lylat-app (Grafana)
+    block_upload_enabled       = optional(bool, false)                                                    # true only for a mimirtool backfill
+    allowed_sources            = optional(list(string), ["10.54.0.0/16", "10.52.0.0/16", "10.55.0.0/16"]) # lylat-obs (remote_write), lylat-app (Grafana), lylat-telemetry (in-cluster Alloy)
   })
   default = {}
 }

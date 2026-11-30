@@ -280,7 +280,7 @@ module "monitoring" {
       ha_address        = try(n.ha.address, "0.0.0.0")
       backend_address   = try(n.backend.address, "0.0.0.0")
       telemetry_address = local.telemetry_address[name]
-      interfaces        = { ha = try(n.ha.interface, "none"), backend = try(n.backend.interface, "none") }
+      interfaces        = { ha = try(n.ha.interface, "none"), backend = try(n.backend.interface, "none"), telemetry = local.telemetry_interface[name] }
     }
   }
   metrics_settings = var.metrics_settings

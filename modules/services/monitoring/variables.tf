@@ -273,8 +273,9 @@ variable "metrics" {
     telemetry_address = optional(string) # lylat-telemetry (VLAN 1501): node_exporter, Alloy and other exporters listen here; null = the old address
     ha_address        = string           # Mimir HA VLAN: memberlist, gRPC, VRRP adverts
     interfaces = object({                # NIC names for VRRP
-      ha      = string
-      backend = string
+      ha        = string
+      backend   = string
+      telemetry = optional(string) # carries metrics_settings.telemetry_vip
     })
   }))
   default = {}
@@ -284,6 +285,7 @@ variable "metrics_settings" {
   description = "Mimir: VIP (CIDR on the backend VLAN NIC), VRRP router id, the RGWs behind each VM's haproxy, replication, retention, HA tracker labels and per-tenant limits, and which sources may reach Mimir's HTTP port."
   type = object({
     vip                        = optional(string, "10.54.17.103/16")
+    telemetry_vip              = optional(string) # second VIP on the lylat-telemetry NIC (in-cluster Alloy pushes); null = none
     vrrp_router_id             = optional(number, 103)
     rgw_endpoints              = optional(list(string), ["10.27.0.12:7480", "10.27.0.13:7480", "10.27.0.17:7480"])
     replication_factor         = optional(number, 3)

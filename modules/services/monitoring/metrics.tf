@@ -159,15 +159,17 @@ locals {
 
   metrics_keepalived_conf = {
     for name, vm in var.metrics : name => templatefile("${path.module}/templates/metrics-keepalived.conf.tftpl", {
-      host          = name
-      router_id     = local.ms.vrrp_router_id
-      priority      = local.metrics_priority[name]
-      mimir_port    = local.mimir_http_port
-      ha_interface  = vm.interfaces.ha
-      ha_address    = vm.ha_address
-      peers         = [for peer in local.metrics_names : var.metrics[peer].ha_address if peer != name]
-      vip           = local.ms.vip
-      vip_interface = vm.interfaces.backend
+      host         = name
+      router_id    = local.ms.vrrp_router_id
+      priority     = local.metrics_priority[name]
+      mimir_port   = local.mimir_http_port
+      ha_interface = vm.interfaces.ha
+      ha_address   = vm.ha_address
+      peers        = [for peer in local.metrics_names : var.metrics[peer].ha_address if peer != name]
+      vips = concat(
+        [{ cidr = local.ms.vip, interface = vm.interfaces.backend }],
+        local.ms.telemetry_vip == null || vm.interfaces.telemetry == null ? [] : [{ cidr = local.ms.telemetry_vip, interface = vm.interfaces.telemetry }],
+      )
     })
   }
 
