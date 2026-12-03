@@ -76,6 +76,7 @@ variable "images" {
     node_exporter     = string
     snmp_exporter     = string
     blackbox_exporter = string
+    json_exporter     = string
     pve_exporter      = string
     grafana           = string
     loki              = string
@@ -355,4 +356,13 @@ variable "grafana_pg_passwords" {
   sensitive   = true
   type        = map(string)
   default     = {}
+}
+
+variable "supportxmr" {
+  description = "Monero mining stats from the SupportXMR pool API (xmr.tf): the wallet and the worker names (= the miner VMs' hostnames). null = off."
+  type = object({
+    wallet  = string
+    workers = list(string)
+  })
+  default = null
 }

@@ -620,7 +620,7 @@ run "wlc_telemetry" {
   assert {
     condition = (
       output.wlc_telemetry_receiver == { address = "10.5.11.102", receivers = { mon01 = "10.5.11.30", mon02 = "10.5.11.31" }, port = 57500 } &&
-      module.monitoring.backend_services == ["monitoring-network", "telegraf", "pvestatd", "snmp-exporter", "blackbox-exporter", "alertmanager", "prometheus", "node-exporter", "alloy", "keepalived"]
+      module.monitoring.backend_services == ["monitoring-network", "telegraf", "pvestatd", "snmp-exporter", "blackbox-exporter", "json-exporter", "alertmanager", "prometheus", "node-exporter", "alloy", "keepalived"]
     )
     error_message = "The WLCs send to the monitoring VIP; Telegraf runs on both backends and starts first."
   }
@@ -981,7 +981,7 @@ run "backend_ha" {
       !contains(keys(module.monitoring.units.mon02), "postgres") &&
       !strcontains(nonsensitive(module.monitoring.backend_deployments.mon02), "/var/lib/monitoring/postgres") &&
       !strcontains(nonsensitive(module.monitoring.backend_deployments.mon02), "pg_isready") &&
-      module.monitoring.backend_services_by_host.mon02 == ["monitoring-network", "telegraf", "pvestatd", "snmp-exporter", "blackbox-exporter", "alertmanager", "prometheus", "node-exporter", "alloy", "keepalived"] &&
+      module.monitoring.backend_services_by_host.mon02 == ["monitoring-network", "telegraf", "pvestatd", "snmp-exporter", "blackbox-exporter", "json-exporter", "alertmanager", "prometheus", "node-exporter", "alloy", "keepalived"] &&
       strcontains(module.monitoring.units.graf01.grafana, "GF_DATABASE_HOST=postgres.lylat.space:5432")
     )
     error_message = "No Postgres on the backends (Grafana uses CNPG on lylat-k8s); mon02 gets the rest, keepalived last."
@@ -1174,5 +1174,19 @@ run "kubernetes_scrapes_with_token" {
       one([for j in yamldecode(module.monitoring.prometheus_config).scrape_configs : j.kubernetes_sd_configs[0].api_server if j.job_name == "ceph-csi"]) == "https://10.20.100.10:6443"
     )
     error_message = "With k8s_metrics: kubelet/cAdvisor/API/scheduler/controller-manager jobs, API cert checked as kubernetes, pod discovery against the API VIP."
+  }
+}
+
+run "supportxmr" {
+  command = plan
+  assert {
+    condition = (
+      contains(keys(module.monitoring.units.mon01), "json-exporter") &&
+      strcontains(module.monitoring.prometheus_config, "supportxmr.com/api/miner/") &&
+      strcontains(module.monitoring.prometheus_config, "json-exporter:7979") &&
+      strcontains(module.monitoring.prometheus_rules, "XmrWorkerNoShares") &&
+      length(local.supportxmr.workers) == length(var.nodes.proxmox)
+    )
+    error_message = "SupportXMR stats: json-exporter on the backends, job supportxmr (one target per miner VM) and the Xmr alerts."
   }
 }

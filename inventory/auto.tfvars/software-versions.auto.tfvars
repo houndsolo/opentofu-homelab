@@ -15,6 +15,7 @@ containers = {
   alertmanager      = { image = "docker.io/prom/alertmanager", version = "v0.35.0" }
   blackbox_exporter = { image = "docker.io/prom/blackbox-exporter", version = "v0.29.1" }
   snmp_exporter     = { image = "docker.io/prom/snmp-exporter", version = "v0.31.0" }
+  json_exporter     = { image = "docker.io/prometheuscommunity/json-exporter", version = "v0.8.0" } # SupportXMR API (xmr.tf)
   pve_exporter      = { image = "docker.io/prompve/prometheus-pve-exporter", version = "3.11.0" }
   telegraf          = { image = "docker.io/library/telegraf", version = "1.40.3" }
 

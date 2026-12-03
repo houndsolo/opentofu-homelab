@@ -216,7 +216,7 @@ module "monitoring" {
   # From inventory/auto.tfvars/software-versions.auto.tfvars (the module needs exactly these keys).
   images = { for k in [
     "prometheus", "alertmanager", "node_exporter", "snmp_exporter", "blackbox_exporter", "pve_exporter",
-    "grafana", "loki", "alloy", "haproxy", "telegraf", "mimir",
+    "grafana", "loki", "alloy", "haproxy", "telegraf", "mimir", "json_exporter",
   ] : k => local.container_images[k] }
   targets  = local.targets
   settings = var.settings
@@ -228,6 +228,7 @@ module "monitoring" {
     grafana_secret_key     = random_password.grafana_secret_key.result
   }
   pve_exporter_token = var.pve_exporter_token
+  supportxmr         = local.supportxmr # xmr.tf
 
   # lylat-k8s from outside (modules/services/monitoring/kubernetes.tf).
   kubernetes = var.kubernetes == null ? null : merge(var.kubernetes, {

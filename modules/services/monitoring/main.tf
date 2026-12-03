@@ -177,6 +177,7 @@ locals {
     local.nginx_scrape_configs,    # nginx.tf
     local.bind_scrape_configs,     # bind.tf
     local.k8s_scrape_configs,      # kubernetes.tf
+    local.xmr_scrape_configs,      # xmr.tf
   )
 
   # One per backend: the same scrapes and rules, only __replica__ differs. Mimir's HA
@@ -226,7 +227,7 @@ locals {
           annotations = { summary = "{{ $labels.instance }} {{ $labels.mountpoint }} has under 10% free" }
         },
       ]
-    }], local.storage_health_rules, local.infra_rules, local.logging_rules, local.wlc_rules, local.pvestatd_rules, local.mimir_rules, local.backend_rules, local.rgw_rules, local.nginx_rules, local.bind_rules) # infra-alerts.tf, logging.tf, telemetry.tf, pvestatd.tf, metrics.tf, backends.tf, rgw.tf, nginx.tf, bind.tf
+    }], local.storage_health_rules, local.infra_rules, local.logging_rules, local.wlc_rules, local.pvestatd_rules, local.mimir_rules, local.backend_rules, local.rgw_rules, local.nginx_rules, local.bind_rules, local.xmr_rules) # infra-alerts.tf, logging.tf, telemetry.tf, pvestatd.tf, metrics.tf, backends.tf, rgw.tf, nginx.tf, bind.tf, xmr.tf
   })
 
   # Per-OSD BlueStore stalls (the mixin only has the cluster-wide BLUESTORE_SLOW_OP_ALERT health
@@ -438,7 +439,8 @@ locals {
         image           = var.images.blackbox_exporter
         backend_address = b.backend_address
       })
-      pve-exporter = local.pve_enabled ? templatefile("${path.module}/templates/pve-exporter.container.tftpl", { image = var.images.pve_exporter }) : null
+      json-exporter = local.xmr_unit # xmr.tf
+      pve-exporter  = local.pve_enabled ? templatefile("${path.module}/templates/pve-exporter.container.tftpl", { image = var.images.pve_exporter }) : null
       alertmanager = templatefile("${path.module}/templates/alertmanager.container.tftpl", {
         image              = var.images.alertmanager
         monitoring_address = b.monitoring_address
@@ -466,7 +468,7 @@ locals {
   # Start order on each backend.
   backend_order = {
     for host in local.backend_names : host => [
-      for name in ["telegraf", "pvestatd", "snmp-exporter", "blackbox-exporter", "pve-exporter", "alertmanager", "prometheus", "node-exporter"] : name
+      for name in ["telegraf", "pvestatd", "snmp-exporter", "blackbox-exporter", "json-exporter", "pve-exporter", "alertmanager", "prometheus", "node-exporter"] : name
       if contains(keys(local.backend_units[host]), name)
     ]
   }
@@ -500,6 +502,7 @@ locals {
       local.pvestatd_files[host],   # pvestatd.tf
       local.backend_ha_files[host], # backends.tf
       local.k8s_files,              # kubernetes.tf
+      local.xmr_files,              # xmr.tf
     )
   }
 
@@ -538,6 +541,7 @@ locals {
     for host in local.backend_names : host => distinct(concat(
       [var.images.prometheus, var.images.alertmanager, var.images.snmp_exporter, var.images.blackbox_exporter, var.images.node_exporter, var.images.alloy],
       local.pve_enabled ? [var.images.pve_exporter] : [],
+      local.xmr_enabled ? [var.images.json_exporter] : [],
       contains(local.wlc_backends, host) || local.pvestatd_enabled ? [var.images.telegraf] : [],
     ))
   }
