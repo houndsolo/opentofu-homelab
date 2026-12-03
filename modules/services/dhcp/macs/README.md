@@ -52,8 +52,9 @@ module "dhcp_macs" {
 ## Adding or removing a DHCP VLAN
 
 Each VLAN keeps its MAC, but `ethN` numbers shift (adding VLAN 4 moves VLAN 8 from `eth2` to
-`eth3`, and everything above up one). VyOS binds by MAC, so interfaces follow, but plan and apply
-`services-vms` and `services-config` together and check for stale interface addresses afterwards
+`eth3`, and everything above up one). VyOS names NICs by slot (no `hw-id`), so the addresses and pools
+move with the shift: plan and apply `services-vms` and `services-config` together and check for stale
+interface addresses afterwards
 ([services-config](../../../../roots/services-config/README.md#things-to-know)). HA settings and
 pools live in the parent [services/dhcp](../../../README.md#servicesdhcp) module.
 
