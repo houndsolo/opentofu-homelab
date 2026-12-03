@@ -4,8 +4,8 @@ Fixed MACs for the data NICs of the leaf VMs (`vtep-<node>`). Creates nothing. C
 [fabric-vms](../../../roots/fabric-vms/README.md) for the Proxmox NICs (`network_devices`).
 
 Why: a recreated NIC keeps its MAC, so a leaf port always shows the same address. The interface
-*name* no longer depends on it: current VyOS (2026-11 rolling) dropped `hw-id` and names `ethN` by
-slot at boot, and the Proxmox NIC order (net1..net3) is fixed.
+*name* doesn't depend on it: VyOS names `ethN` by slot at boot (no `hw-id`), and the Proxmox NIC
+order (net1..net3) is fixed.
 
 ## Format
 

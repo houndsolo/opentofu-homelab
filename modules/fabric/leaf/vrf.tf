@@ -25,7 +25,7 @@ locals {
       "set vrf name ${vrf.vrf} protocols bgp system-as '${local.leaf_as}'",
     ]
   ])
-  # IPv6 (zone design step 8) in VRFs with an IPv6 anycast gateway: connected subnets into BGP, type-5/type-2
+  # IPv6 in VRFs with an IPv6 anycast gateway: connected subnets into BGP, type-5/type-2
   # into EVPN with the same RTs as IPv4, and the same local VPN leaking as IPv4.
   vrf_bgp6_commands = flatten([
     for vrf in local.role_vrfs : [

@@ -1,8 +1,7 @@
 locals {
-  # No `hw-id` lines: current VyOS rolling (2026-11 builds) dropped the node and names ethN by slot at boot
-  # (vyos.dev T3871), and the Proxmox NIC order is fixed (net0..net3).
-  # Same gate as BGP and VXLAN (vnis.tf has_vnis): a leaf with only standalone L2VNIs needs the
-  # loopback, the spine links and the access port too.
+  # No `hw-id` lines: VyOS names ethN by slot at boot (vyos.dev T3871) and the Proxmox NIC order is fixed.
+  # Same has_vnis gate as BGP and VXLAN: a leaf with only standalone L2VNIs still needs the loopback, the
+  # spine links and the access port.
   interface_commands = local.has_vnis ? flatten([
     [for name, spine in var.fabric.spines : [
       "set interfaces ethernet ${local.spine_ports[name]} description 'p2p-spine-${spine.id}'",

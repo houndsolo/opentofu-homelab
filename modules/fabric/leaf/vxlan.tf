@@ -24,10 +24,10 @@ locals {
     # entries zebra installs from type-2 MAC+IP routes instead of flooding them to every VTEP.
     # VyOS applies it as `bridge link set dev vxlan0 neigh_suppress on learning off` when the
     # vxlan interface is configured (after the bridge, priority 460 > 319), which also re-asserts
-    # learning off at boot: br0's `disable-learning` alone was lost on LEAF-20 after a reboot.
-    # Any change under `vxlan0 parameters` rebuilds vxlan0 live (VyOS interfaces_vxlan.py). On
-    # 2026-11-11 that left routed (L3VNI) traffic broken on the rebuilt leaves until they were
-    # rebooted: after changing these parameters, reboot the leaf (one at a time).
+    # learning off at boot: br0's `disable-learning` alone can be lost after a reboot.
+    # Any change under `vxlan0 parameters` rebuilds vxlan0 live (VyOS interfaces_vxlan.py), which
+    # has left routed (L3VNI) traffic broken until a reboot: after changing these parameters,
+    # reboot the leaf (one at a time).
     "set interfaces vxlan vxlan0 parameters neighbor-suppress",
     "set interfaces vxlan vxlan0 parameters nolearning",
     "set interfaces vxlan vxlan0 parameters vni-filter",
@@ -66,17 +66,16 @@ locals {
     ]),
     # A host answers a leaf's neighbour solicitation (sent from the shared anycast link-local) to the anycast MAC,
     # so the NA lands on the host's LOCAL leaf, which never asked: Linux ignores such untracked NAs, the leaf never
-    # learns the host, no type-2 MAC+IPv6 route exists and the asking leaf solicits forever (IPv6 between zones
-    # failed until this, 2026-11-14). accept_untracked_na is the IPv6 twin of the gateways' arp_accept. Set as the
-    # default: system sysctl (priority 318) runs before pseudo-ethernet (321), so every peth inherits it at boot.
+    # learns the host, no type-2 MAC+IPv6 route exists and the asking leaf solicits forever.
+    # accept_untracked_na is the IPv6 twin of the gateways' arp_accept. Set as the default: system sysctl
+    # (priority 318) runs before pseudo-ethernet (321), so every peth inherits it at boot.
     length(local.ipv6_l2vnis) == 0 ? [] : [
       "set system sysctl parameter net.ipv6.conf.default.accept_untracked_na value '1'",
       "set system sysctl parameter net.ipv6.conf.all.accept_untracked_na value '1'",
     ],
     # Router advertisements: on-link prefix (no SLAAC: hosts have static addresses from cloud-init, no
     # DHCPv6) and an RFC 4191 route for the fabric's ULA space via the anycast link-local. Router lifetime 0:
-    # the zones have no IPv6 egress, so no IPv6 default route (the mgmt network sends no RAs either since
-    # 2026-11-14: switch-3/switch-4 mgmt-br ND disabled, the owner wants no IPv6 on eth0).
+    # the zones have no IPv6 egress, so hosts get no IPv6 default route.
     flatten([
       for vni in local.ipv6_l2vnis : [
         "set service router-advert interface peth${vni.vni} prefix '${cidrsubnet(vni.anycast_gw_ipv6, 0, 0)}' no-autonomous-flag",
@@ -90,9 +89,9 @@ locals {
   # VyOS adds the vxlan0 bridge VLAN, tunnel mapping and VNI filter from vlan-to-vni.
   # The SVI carries no IPv4 and no IPv6 link-local and sits in the default VRF; it
   # exists only for FRR: zebra (10.6.1) sets an L2VNI's VLAN on VNI add only when it
-  # finds an SVI, otherwise the VNI shows "Vlan: 0" and local MACs aren't advertised
-  # (seen on 9214, the last VNI added). Bridge (priority 319) commits before vxlan (460),
-  # so at boot the SVI exists before the mapping.
+  # finds an SVI, otherwise the VNI shows "Vlan: 0" and local MACs aren't advertised.
+  # Bridge (priority 319) commits before vxlan (460), so at boot the SVI exists before
+  # the mapping.
   l2only_vni_commands = flatten([
     for vni in local.role_l2only_vnis : [
       "set interfaces vxlan vxlan0 vlan-to-vni ${vni.vlan_id} vni '${vni.vni}'",
