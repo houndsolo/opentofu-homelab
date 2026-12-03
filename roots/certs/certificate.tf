@@ -12,8 +12,8 @@ resource "acme_certificate" "svc" {
   key_type        = var.certificate.key_type
 
   # Renewal: Let's Encrypt's renewal window (ARI) when it publishes one, else when a third of the
-  # lifetime is left (90-day certs now, 64 days from 2027-02-10, 45 days from 2028-02-16). Only
-  # checked during plan/apply, hence the daily scheduled apply.
+  # lifetime is left, so shorter certificate lifetimes need no change here. Only checked during
+  # plan/apply.
   use_renewal_info = true
   min_days_dynamic = true
 

@@ -10,7 +10,7 @@ variable "acme_server" {
 }
 
 variable "certificate" {
-  description = "The wildcard certificate for the reverse proxy and where it lands on each proxy VM."
+  description = "The wildcard certificate and where it lands on each proxy and OpenBao VM."
   type = object({
     common_name = optional(string, "*.lylat.space") # covers every proxied name (one level deep)
     key_type    = optional(string, "EC256")
@@ -29,7 +29,7 @@ variable "cloudflare" {
 }
 
 variable "ssh_private_key_path" {
-  description = "Local private key authorized for the proxy VMs' config.ssh_username."
+  description = "Local private key authorized for the proxy and OpenBao VMs' config.ssh_username."
   type        = string
   default     = "~/.ssh/id_rsa"
 }
