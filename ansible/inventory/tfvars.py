@@ -8,8 +8,8 @@ inventory can't drift from the repo. Groups:
   cluster     hosts without standalone = true (id order = reboot.yml order)
   ceph        same as cluster (every cluster node runs Ceph)
   standalone  hosts with standalone = true (greatfox)
-  miners      one xmr-<node> VM per host (roots/miner-vms), address = cidrhost(miner_vms.management_prefix, id),
-              user from miner_vms.ssh_username (inventory/auto.tfvars/miner-vms.auto.tfvars; group empty without it)
+  miners      one xmr-<host> VM per host (roots/miner-vms), address from miner_vms.management_address
+              in inventory/auto.tfvars/miner-vms.auto.tfvars, user mechanic
 Hosts that aren't Proxmox nodes (gf.pbs) live in static.yml next to this script.
 
   ./tfvars.py --list          JSON for Ansible (what ansible-playbook calls)
@@ -55,18 +55,14 @@ def load_nodes(path=NODES_TFVARS):
 
 
 def load_miners(hosts, path=MINERS_TFVARS):
-    """The miner VMs roots/miner-vms creates: same defaults as inventory/schema/miner-vms.tf."""
+    """xmr-<host> per Proxmox host, address = miner_vms.management_address % node id (as in roots/miner-vms)."""
     if not Path(path).exists():
         return []
     import hcl2
     with open(path) as source:
-        cfg = hcl2.load(source)["miner_vms"]
-    prefix = ipaddress.ip_network(unquote(cfg["management_prefix"]))
-    name_prefix = unquote(cfg.get("hostname_prefix", "xmr-"))
-    offset = int(cfg.get("vm_id_offset", 9900))
-    user = unquote(cfg.get("ssh_username", "mechanic"))
-    return [{"name": f"{name_prefix}{h['name']}", "address": str(prefix[h["id"]]), "user": user,
-             "node": h["name"], "vm_id": offset + h["id"]} for h in hosts]
+        address = unquote(hcl2.load(source)["miner_vms"]["management_address"])  # "10.20.99.%d/16"
+    return [{"name": f"xmr-{h['name']}", "address": (address % h["id"]).split("/")[0], "user": "mechanic",
+             "node": h["name"], "vm_id": 9900 + h["id"]} for h in hosts]
 
 
 def build(hosts, miners=()):

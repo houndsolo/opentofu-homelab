@@ -7,7 +7,7 @@ variable "nodes" {
       id = number
       # Outside the cluster; managed through the greatfox provider alias.
       standalone = optional(bool, false)
-      # Physical CPU cores (not threads). miner-vms sizes each host's miner VM from it.
+      # Physical CPU cores (not threads); roots/miner-vms gives its VM half of them.
       cpus = optional(number)
     }))
   })

@@ -35,11 +35,11 @@ replace a link with a copy (that root silently stops seeing changes).
 | `nodes.auto.tfvars` | `nodes` | Proxmox hosts, IDs, physical cores (`cpus`), how to reach them | every root except certs |
 | `fabric.auto.tfvars` | `fabric` | AS numbers, addressing, physical leaves, spines, NTP/exporters/syslog | fabric-vms, fabric-spines, fabric-leaves, services-config, monitoring-config |
 | `fabric-vms.auto.tfvars` | `fabric_vms` | Leaf VM naming and NICs | fabric-vms |
-| `miner-vms.auto.tfvars` | `miner_vms` | Miner VM naming, IDs, addressing, VLAN, vCPU fraction | miner-vms |
+| `miner-vms.auto.tfvars` | `miner_vms` | Miner VM addresses (`%d` = node id) and VLAN | miner-vms, ansible inventory |
 | `pve-network.auto.tfvars` | `pve_network` | Host NICs, bond, bridges, VLAN interfaces | proxmox-network, monitoring-config |
 | `vm-config.auto.tfvars` | `vm_config`, `vm_images` | Shared VM defaults, named images | fabric-vms, services-vms, workloads, miner-vms |
 | `vms.auto.tfvars` | `vms` | Every VM: owner, role, placement, NICs, overrides | proxmox-download-files, fabric-vms, services-vms, certs, services-config, monitoring-config, workloads |
-| `vnis.auto.tfvars` | `vnis` | VRFs (L3VNIs), VLANs (L2VNIs), route-targets, DHCP scopes | fabric-leaves, services-vms, services-config, miner-vms |
+| `vnis.auto.tfvars` | `vnis` | VRFs (L3VNIs), VLANs (L2VNIs), route-targets, DHCP scopes | fabric-leaves, services-vms, services-config |
 | `l2vnis.auto.tfvars` | `l2vnis` | Standalone HA peer L2VNIs `ha_<svc>` (no VRF, gateway or DHCP): VLAN 10aa / VNI 50aa / `10.50.aa.0/24` | fabric-leaves, services-vms, services-config |
 | `dns-records.auto.tfvars` | `dns_hosts`, `dns_records` | Extra records in `lylat.space` (what isn't generated) | services-config |
 | `vips.auto.tfvars` | `vips` | Every keepalived VIP: DNS name, address, VRID, role | services-config, monitoring-config |

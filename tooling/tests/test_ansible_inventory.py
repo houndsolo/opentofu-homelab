@@ -61,13 +61,13 @@ class AnsibleInventoryTests(unittest.TestCase):
             nodes = hcl2.load(source)["nodes"]
         with (REPO / "inventory/auto.tfvars/miner-vms.auto.tfvars").open() as source:
             cfg = hcl2.load(source)["miner_vms"]
-        prefix = ipaddress.ip_network(cfg["management_prefix"])
         inventory = json.loads(run("--list"))
         hostvars = inventory["_meta"]["hostvars"]
         self.assertEqual(len(inventory["miners"]["hosts"]), len(nodes["proxmox"]))
+        self.assertEqual(hostvars["xmr-venom"]["ansible_host"], "10.20.99.17")
         for name, node in nodes["proxmox"].items():
             vars_ = hostvars[f"xmr-{name}"]
-            self.assertEqual(vars_["ansible_host"], str(prefix[node["id"]]))
+            self.assertEqual(vars_["ansible_host"], (cfg["management_address"] % node["id"]).split("/")[0])
             self.assertEqual(vars_["vm_id"], 9900 + node["id"])
             self.assertEqual(vars_["ansible_user"], "mechanic")
 

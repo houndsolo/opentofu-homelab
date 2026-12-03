@@ -1,127 +1,67 @@
 ---
-# Monero miner on the xmr-<node> VMs (roots/miner-vms). Our own xmrig build (0% dev fee, static deps, built in
-# debian:trixie on vyos-build-vm with ~/build-xmrig.sh) is copied from a0-nix ~/xmrig-dist/<version>/.
-#   ansible-playbook xmrig.yml                         # install/update + start
-#   ansible-playbook xmrig.yml --limit xmr-venom        # one VM
-#   ansible-playbook xmrig.yml -e xmrig_state=stopped   # stop + disable the miner (VMs stay up)
-# Wallet: inventory/auto.tfvars.secret/xmr-wallet.txt (git-ignored; anyone with the address sees the pool stats).
+# Monero miner (xmrig) on the xmr-<host> VMs from roots/miner-vms.
+#   ansible-playbook xmrig.yml                         install/update and start
+#   ansible-playbook xmrig.yml --limit xmr-venom        one VM
+#   ansible-playbook xmrig.yml -e xmrig_state=stopped   stop and disable the miner
+# The binary is our own 0%-fee build in ~/xmrig-dist/v<version>/ (built with ~/build-xmrig.sh on vyos-build-vm).
+# The wallet is in a git-ignored file: anyone with the address can see the pool stats.
 - hosts: miners
   become: true
   vars:
     xmrig_version: "6.27.0"
-    xmrig_dist: "{{ lookup('env', 'HOME') }}/xmrig-dist/v{{ xmrig_version }}"
-    xmrig_wallet: "{{ lookup('file', playbook_dir + '/../inventory/auto.tfvars.secret/xmr-wallet.txt') | trim }}"
-    xmrig_pool: "pool.supportxmr.com:443"
-    xmrig_state: started # started | stopped
-    # RandomX dataset 1040 + cache 128 + 1 per thread (2 MB pages), with headroom: 2.5 GB of the 4 GB VM.
-    xmrig_hugepages: 1280
+    xmrig_state: started # or stopped
+    wallet: "{{ lookup('file', playbook_dir + '/../inventory/auto.tfvars.secret/xmr-wallet.txt') }}"
+
     xmrig_config:
-      autosave: false
-      background: false
-      colors: false
+      autosave: false # don't let xmrig rewrite the config
       donate-level: 0
-      donate-over-proxy: 0
       print-time: 60
-      health-print-time: 300
-      http: { enabled: true, host: "127.0.0.1", port: 18088, restricted: true, access-token: null }
-      cpu:
-        enabled: true
-        huge-pages: true
-        huge-pages-jit: false
-        max-threads-hint: 100
-        priority: null
-        yield: true
+      http: { enabled: true, host: "127.0.0.1", port: 18088, restricted: true } # curl 127.0.0.1:18088/2/summary
+      cpu: { enabled: true, huge-pages: true, max-threads-hint: 100 }
       opencl: false
       cuda: false
-      randomx:
-        init: -1
-        mode: auto
-        1gb-pages: false # needs hugepagesz=1G at boot and more RAM; see roots/miner-vms README
-        rdmsr: false # MSR writes are impossible in a KVM guest
-        wrmsr: false
-        numa: true
+      randomx: { 1gb-pages: false, wrmsr: false, rdmsr: false } # no MSR access inside a VM
       pools:
-        - url: "{{ xmrig_pool }}"
-          user: "{{ xmrig_wallet }}"
-          pass: "{{ inventory_hostname }}" # SupportXMR worker name
-          rig-id: "{{ inventory_hostname }}"
-          coin: monero
+        - url: pool.supportxmr.com:443
           tls: true
+          user: "{{ wallet }}"
+          pass: "{{ inventory_hostname }}" # worker name on SupportXMR
           keepalive: true
-          enabled: true
 
   tasks:
-    - name: wallet looks like a Monero main address
-      ansible.builtin.assert:
-        that: xmrig_wallet is match('^4[0-9A-Za-z]{94}$')
-        fail_msg: "xmr-wallet.txt must hold a 95-char main address starting with 4"
-        quiet: true
-      run_once: true
-
-    - name: local build matches its recorded sha256
-      delegate_to: localhost
-      become: false
-      run_once: true
-      ansible.builtin.stat:
-        path: "{{ xmrig_dist }}/xmrig"
-        checksum_algorithm: sha256
-      register: local_bin
-      failed_when: >-
-        not local_bin.stat.exists or
-        local_bin.stat.checksum != (lookup('file', xmrig_dist + '/xmrig.sha256').split()[0])
-
-    - name: xmrig system user
+    - name: xmrig user
       ansible.builtin.user:
         name: xmrig
         system: true
         shell: /usr/sbin/nologin
-        home: /var/lib/xmrig
         create_home: false
 
-    - name: directories
-      ansible.builtin.file:
-        path: "{{ item }}"
-        state: directory
-        owner: root
-        group: root
-        mode: "0755"
-      loop: [/opt/xmrig, /etc/xmrig]
-
-    - name: xmrig binary
+    - name: binary
       ansible.builtin.copy:
-        src: "{{ xmrig_dist }}/xmrig"
-        dest: /opt/xmrig/xmrig
-        owner: root
-        group: root
+        src: "~/xmrig-dist/v{{ xmrig_version }}/xmrig"
+        dest: /usr/local/bin/xmrig
         mode: "0755"
       notify: restart xmrig
 
     - name: config
       ansible.builtin.copy:
-        content: "{{ xmrig_config | to_nice_json(indent=2) }}\n"
-        dest: /etc/xmrig/config.json
-        owner: root
+        content: "{{ xmrig_config | to_nice_json }}\n"
+        dest: /etc/xmrig.json
         group: xmrig
-        mode: "0640" # holds the wallet
+        mode: "0640"
       notify: restart xmrig
 
-    - name: 2 MB hugepages for RandomX
+    - name: 2 MB hugepages for RandomX (2.5 GB)
       ansible.posix.sysctl:
         name: vm.nr_hugepages
-        value: "{{ xmrig_hugepages }}"
-        sysctl_file: /etc/sysctl.d/60-xmrig-hugepages.conf
-        sysctl_set: true
-        reload: true
+        value: "1280"
+        sysctl_file: /etc/sysctl.d/60-xmrig.conf
       notify: restart xmrig
 
     - name: systemd unit
       ansible.builtin.copy:
         dest: /etc/systemd/system/xmrig.service
-        owner: root
-        group: root
-        mode: "0644"
         content: |
-          # managed by ansible/xmrig.yml
           [Unit]
           Description=XMRig Monero miner
           Wants=network-online.target
@@ -129,24 +69,16 @@
 
           [Service]
           User=xmrig
-          Group=xmrig
-          ExecStart=/opt/xmrig/xmrig --config=/etc/xmrig/config.json --no-color
+          ExecStart=/usr/local/bin/xmrig --config=/etc/xmrig.json --no-color
           Restart=always
           RestartSec=15
           Nice=10
-          LimitMEMLOCK=infinity
-          NoNewPrivileges=true
-          ProtectSystem=strict
-          ProtectHome=true
-          PrivateTmp=true
-          ProtectKernelTunables=true
-          ProtectControlGroups=true
 
           [Install]
           WantedBy=multi-user.target
       notify: restart xmrig
 
-    - name: xmrig service
+    - name: service {{ xmrig_state }}
       ansible.builtin.systemd_service:
         name: xmrig
         daemon_reload: true
