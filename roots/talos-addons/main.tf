@@ -527,3 +527,18 @@ resource "kubernetes_secret_v1" "searxng" {
 
   depends_on = [kubernetes_manifest.namespace]
 }
+
+# --- hermes-mcp (manifests/hermes-mcp): the ServiceAccount's long-lived token -------------------------------------
+# Its own resource, after the ServiceAccount: created in the same apply as the SA (kubernetes_manifest has no order
+# inside one for_each), the token controller deleted it as belonging to no ServiceAccount.
+resource "kubernetes_secret_v1" "hermes_mcp_token" {
+  metadata {
+    name        = "hermes-mcp-token"
+    namespace   = "kube-system"
+    annotations = { "kubernetes.io/service-account.name" = "hermes-mcp" }
+  }
+  type                           = "kubernetes.io/service-account-token"
+  wait_for_service_account_token = true
+
+  depends_on = [kubernetes_manifest.object]
+}

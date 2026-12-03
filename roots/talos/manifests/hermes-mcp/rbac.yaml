@@ -1,5 +1,6 @@
 # Read-only Kubernetes identity for the Hermes agent on hermes01 (its kubernetes MCP server, roots/services-config
-# hermes.tf). Long-lived ServiceAccount token (Secret below); the kubeconfig built from it lives only on hermes01
+# hermes.tf). Long-lived ServiceAccount token: Secret hermes-mcp-token, a kubernetes_secret_v1 in roots/talos-addons
+# created after this ServiceAccount (in one apply with it, the token controller deleted the Secret as orphaned); the kubeconfig built from it lives only on hermes01
 # (~/.kube/hermes-mcp.kubeconfig, 0600), server = the Talos VIP 10.20.100.10:6443 (hermes01's egress guard opens it).
 # Rights: the built-in "view" ClusterRole (namespaced objects, never Secrets) + hermes-mcp-cluster-read for the
 # cluster-scoped kinds and the CRDs the lab runs (nodes, PVs, Gateway API, Cilium, CNPG, cert-manager, metrics).
@@ -11,15 +12,6 @@ metadata:
   name: hermes-mcp
   namespace: kube-system
 automountServiceAccountToken: false
----
-apiVersion: v1
-kind: Secret
-metadata:
-  name: hermes-mcp-token
-  namespace: kube-system
-  annotations:
-    kubernetes.io/service-account.name: hermes-mcp
-type: kubernetes.io/service-account-token
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
