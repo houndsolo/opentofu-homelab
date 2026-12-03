@@ -16,7 +16,14 @@
       autosave: false # don't let xmrig rewrite the config
       donate-level: 0
       print-time: 60
-      http: { enabled: true, host: "127.0.0.1", port: 18088, restricted: true } # curl 127.0.0.1:18088/2/summary
+      # Read-only API on the management address for Prometheus (monitoring-config job xmrig via json-exporter):
+      #   curl -H "Authorization: Bearer $(cat ../inventory/auto.tfvars.secret/xmr-api-token.txt)" http://10.20.99.<id>:18088/2/summary
+      http:
+        enabled: true
+        host: "{{ ansible_host }}"
+        port: 18088
+        restricted: true
+        access-token: "{{ lookup('file', playbook_dir + '/../inventory/auto.tfvars.secret/xmr-api-token.txt') }}"
       cpu: { enabled: true, huge-pages: true, max-threads-hint: 100 }
       opencl: false
       cuda: false

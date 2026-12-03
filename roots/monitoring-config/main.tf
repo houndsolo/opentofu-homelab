@@ -229,6 +229,7 @@ module "monitoring" {
   }
   pve_exporter_token = var.pve_exporter_token
   supportxmr         = local.supportxmr # xmr.tf
+  xmrig_token        = local.xmrig_token
 
   # lylat-k8s from outside (modules/services/monitoring/kubernetes.tf).
   kubernetes = var.kubernetes == null ? null : merge(var.kubernetes, {

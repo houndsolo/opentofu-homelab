@@ -2019,12 +2019,13 @@ def main():
     import telegraf
     import triage
     import wireless
+    import xmr
     import zfs
     for rel, build in {**DASHBOARDS, **pve.DASHBOARDS, **fwwan.DASHBOARDS, **logs.DASHBOARDS,
                        **wireless.DASHBOARDS, **rgw.DASHBOARDS, **snmp.DASHBOARDS, **triage.DASHBOARDS,
                        **nginx.DASHBOARDS, **dns.DASHBOARDS, **promtsdb.DASHBOARDS,
                        **mimir.DASHBOARDS, **loki.DASHBOARDS, **telegraf.DASHBOARDS,
-                       **zfs.DASHBOARDS, **k8s.DASHBOARDS}.items():
+                       **zfs.DASHBOARDS, **k8s.DASHBOARDS, **xmr.DASHBOARDS}.items():
         out = HERE / rel
         out.parent.mkdir(parents=True, exist_ok=True)
         dash = theme.apply_theme(theme.categorize(build(), rel))

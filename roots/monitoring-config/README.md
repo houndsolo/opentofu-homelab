@@ -219,6 +219,7 @@ folder (tags `lylat-<folder>`).
 | Services | dark-triage helpdesk (`dark-triage`) | custom (Postgres + Prometheus, `triage.py`) | Ticket queue, priorities, flow, app health |
 | Services | nginx reverse proxy (`nginx-proxy`) | custom | proxy01/02: VIP, sites probed over HTTPS, cert expiry, per-site access-log stats, connections |
 | Services | DNS (BIND) (`dns-bind`) | custom | dns01/02: VIP, SOA probes, zone serials, query mix, recursion/cache, transfers |
+| Services | Monero mining (`xmr-mining`) | xmr.py | miner VMs: pool + xmrig hashrate, shares, payout ETA, host/etcd/Ceph cost; USD row (CoinGecko price, `xmr_power`) collapsed |
 
 Notes per family (each family shares a top-bar dropdown that carries pickers along):
 

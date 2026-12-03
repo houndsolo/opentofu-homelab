@@ -1,0 +1,1 @@
+../../inventory/auto.tfvars/miner-vms.auto.tfvars

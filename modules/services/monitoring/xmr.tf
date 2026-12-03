@@ -7,9 +7,16 @@
 # The pool's amounts are atomic units: 1 XMR = 1e12.
 # Scraped every 5 minutes, which is as long as Prometheus' lookback window: a plain instant query can find no
 # sample right before the next scrape, so the rules read the newest value with last_over_time(...[10m]).
+# Also through json-exporter: the pool's network stats (difficulty, block reward: expected XMR/day), CoinGecko's
+# XMR/USD price (job coingecko) and each miner's own xmrig API (job xmrig, /2/summary every minute with a bearer
+# token). The dashboard is Services/xmr-mining.json (dashboards/xmr.py); its USD row is collapsed by default.
 locals {
-  xmr_enabled = var.supportxmr != null
-  xmr_api     = local.xmr_enabled ? "https://www.supportxmr.com/api/miner/${var.supportxmr.wallet}" : null
+  xmr_enabled   = var.supportxmr != null
+  xmr_api       = local.xmr_enabled ? "https://www.supportxmr.com/api/miner/${var.supportxmr.wallet}" : null
+  xmrig         = local.xmr_enabled ? var.supportxmr.xmrig : null
+  xmr_price     = local.xmr_enabled ? var.supportxmr.price : false
+  xmr_power     = local.xmr_enabled ? var.supportxmr.power : null
+  xmr_price_url = "https://api.coingecko.com/api/v3/simple/price?ids=monero&vs_currencies=usd"
 
   xmr_exporter_config = yamlencode({
     modules = {
@@ -44,6 +51,72 @@ locals {
           }
         }]
       }
+      # /api/network/stats: the Monero network (for the expected XMR/day: hashrate x 86400 / difficulty x reward).
+      network = {
+        metrics = [{
+          name = "supportxmr_network"
+          type = "object"
+          path = "{ $ }"
+          help = "Monero network stats from SupportXMR (block_reward in atomic units)"
+          values = {
+            difficulty   = "{ .difficulty }"
+            height       = "{ .height }"
+            block_reward = "{ .value }"
+          }
+        }]
+      }
+      # CoinGecko's public simple-price API: {"monero": {"usd": 378.98}}.
+      price = {
+        metrics = [{
+          name   = "coingecko_price"
+          type   = "object"
+          path   = "{ .monero }"
+          help   = "Coin price from CoinGecko's public API"
+          labels = { coin = "monero" } # static label
+          values = { usd = "{ .usd }" }
+        }]
+      }
+      # xmrig's own HTTP API (/2/summary) on each miner VM: hashrate windows, shares, pool connection.
+      xmrig = {
+        headers = local.xmrig == null ? {} : { Authorization = "Bearer ${var.xmrig_token}" }
+        metrics = [
+          {
+            name   = "xmrig"
+            type   = "object"
+            path   = "{ $ }"
+            help   = "xmrig /2/summary of one miner"
+            labels = { worker = "{ .worker_id }" }
+            values = {
+              hashrate_10s           = "{ .hashrate.total[0] }"
+              hashrate_60s           = "{ .hashrate.total[1] }"
+              hashrate_15m           = "{ .hashrate.total[2] }"
+              hashrate_highest       = "{ .hashrate.highest }"
+              uptime_seconds         = "{ .uptime }"
+              shares_good            = "{ .results.shares_good }"
+              shares_total           = "{ .results.shares_total }"
+              hashes_total           = "{ .results.hashes_total }"
+              best_share             = "{ .results.best[0] }"
+              difficulty             = "{ .results.diff_current }"
+              avg_share_time_seconds = "{ .results.avg_time }"
+              pool_ping_ms           = "{ .connection.ping }"
+              pool_uptime_seconds    = "{ .connection.uptime }"
+              pool_failures          = "{ .connection.failures }"
+              pool_accepted          = "{ .connection.accepted }"
+              pool_rejected          = "{ .connection.rejected }"
+              load1                  = "{ .resources.load_average[0] }"
+              memory_free_bytes      = "{ .resources.memory.free }"
+            }
+          },
+          {
+            name   = "xmrig_build"
+            type   = "object"
+            path   = "{ $ }"
+            help   = "xmrig version, CPU and algorithm (labels) with the thread count as value"
+            labels = { worker = "{ .worker_id }", version = "{ .version }", cpu = "{ .cpu.brand }", algo = "{ .algo }" }
+            values = { threads = "{ .cpu.threads }" }
+          },
+        ]
+      }
     }
   })
 
@@ -58,24 +131,50 @@ locals {
   #     relabel_configs:
   #       - {source_labels: [__address__], target_label: __param_target}   # the API URL becomes ?target=
   #       - {target_label: __address__, replacement: json-exporter:7979}   # and the exporter is what's scraped
-  xmr_scrape_configs = local.xmr_enabled ? [{
+  xmr_scrape_configs = !local.xmr_enabled ? [] : concat([{
     job_name        = "supportxmr"
     scrape_interval = "5m" # trends and alerts only need this; be polite to a free API
     scrape_timeout  = "30s"
     metrics_path    = "/probe"
     static_configs = concat(
       [{ targets = ["${local.xmr_api}/stats"], labels = { __param_module = "miner", instance = "supportxmr", host = "supportxmr" } }],
+      [{ targets = ["https://www.supportxmr.com/api/network/stats"], labels = { __param_module = "network", instance = "network", host = "supportxmr" } }],
       [for w in var.supportxmr.workers : { targets = ["${local.xmr_api}/stats/${w}"], labels = { __param_module = "worker", instance = w, host = w } }],
     )
     relabel_configs = [
       { source_labels = ["__address__"], target_label = "__param_target" },
       { target_label = "__address__", replacement = "json-exporter:7979" },
     ]
-  }] : []
+    }], local.xmr_price ? [{
+    # XMR/USD for the dashboard's collapsed USD row. Free API without a key: every 5 minutes from both replicas.
+    job_name        = "coingecko"
+    scrape_interval = "5m"
+    scrape_timeout  = "30s"
+    metrics_path    = "/probe"
+    static_configs  = [{ targets = [local.xmr_price_url], labels = { __param_module = "price", instance = "coingecko", host = "coingecko" } }]
+    relabel_configs = [
+      { source_labels = ["__address__"], target_label = "__param_target" },
+      { target_label = "__address__", replacement = "json-exporter:7979" },
+    ]
+    }] : [], local.xmrig != null ? [{
+    # Each miner's xmrig API (ansible/xmrig.yml binds it to the VM's management address with a bearer token).
+    job_name        = "xmrig"
+    scrape_interval = "1m"
+    scrape_timeout  = "15s"
+    metrics_path    = "/probe"
+    static_configs = [for w in var.supportxmr.workers : {
+      targets = ["http://${local.xmrig.addresses[w]}:${local.xmrig.port}/2/summary"]
+      labels  = { __param_module = "xmrig", instance = w, host = w }
+    } if contains(keys(local.xmrig.addresses), w)]
+    relabel_configs = [
+      { source_labels = ["__address__"], target_label = "__param_target" },
+      { target_label = "__address__", replacement = "json-exporter:7979" },
+    ]
+  }] : [])
 
   xmr_rules = local.xmr_enabled ? [{
     name = "xmr"
-    rules = [
+    rules = concat([
       {
         # A host that is down (greatfox is often powered off on purpose) takes its miner with it: not alerted.
         alert       = "XmrWorkerNoShares"
@@ -104,7 +203,11 @@ locals {
         labels      = { severity = "warning" }
         annotations = { summary = "No SupportXMR stats for 30 minutes: is the pool API down, or json-exporter on the monitoring VMs?" }
       },
-    ]
+      ], local.xmr_power == null ? [] : [
+      # Hand-set inputs of the dashboard's USD row (monitoring-config xmr_power), recorded so history keeps old values.
+      { record = "xmr:power_usd_per_kwh", expr = "vector(${local.xmr_power.usd_per_kwh})" },
+      { record = "xmr:power_watts", expr = "vector(${local.xmr_power.watts})" },
+    ])
   }] : []
 
   xmr_unit = local.xmr_enabled ? templatefile("${path.module}/templates/json-exporter.container.tftpl", { image = var.images.json_exporter }) : null

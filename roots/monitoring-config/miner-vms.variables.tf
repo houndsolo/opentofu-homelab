@@ -1,0 +1,1 @@
+../../inventory/schema/miner-vms.tf

@@ -359,10 +359,33 @@ variable "grafana_pg_passwords" {
 }
 
 variable "supportxmr" {
-  description = "Monero mining stats from the SupportXMR pool API (xmr.tf): the wallet and the worker names (= the miner VMs' hostnames). null = off."
+  description = <<-EOT
+    Monero mining stats (xmr.tf). null = off.
+    wallet/workers: the SupportXMR pool API (worker names = the miner VMs' hostnames).
+    xmrig: each miner's own HTTP API (/2/summary, restricted + bearer token xmrig_token), scraped at addresses[worker]:port.
+    price: the XMR/USD price from CoinGecko's public API.
+    power: electricity price and the miners' extra power draw, recorded as xmr:power_* for the dashboard's
+    collapsed USD row (null = not set).
+  EOT
   type = object({
     wallet  = string
     workers = list(string)
+    xmrig = optional(object({
+      port      = number
+      addresses = map(string)
+    }))
+    price = optional(bool, false)
+    power = optional(object({
+      usd_per_kwh = number
+      watts       = number
+    }))
   })
   default = null
+}
+
+variable "xmrig_token" {
+  description = "Bearer token of the miners' xmrig HTTP API (supportxmr.xmrig; ansible/xmrig.yml sets the same one)."
+  type        = string
+  default     = null
+  sensitive   = true
 }

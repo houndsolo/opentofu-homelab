@@ -127,6 +127,7 @@ run "inventory_targets" {
         "Services/dark-triage.json"                        = "dark-triage"
         "Services/dns-bind.json"                           = "dns-bind"
         "Services/nginx-proxy.json"                        = "nginx-proxy"
+        "Services/xmr-mining.json"                         = "xmr-mining"
         "Storage/ceph-cluster.json"                        = "ceph-cluster"
         "Storage/ceph-osd.json"                            = "ceph-osd"
         "Storage/ceph-rgw-buckets.json"                    = "ceph-rgw-buckets"
@@ -1185,8 +1186,12 @@ run "supportxmr" {
       strcontains(module.monitoring.prometheus_config, "supportxmr.com/api/miner/") &&
       strcontains(module.monitoring.prometheus_config, "json-exporter:7979") &&
       strcontains(module.monitoring.prometheus_rules, "XmrWorkerNoShares") &&
-      length(local.supportxmr.workers) == length(var.nodes.proxmox)
+      length(local.supportxmr.workers) == length(var.nodes.proxmox) &&
+      strcontains(module.monitoring.prometheus_config, "supportxmr.com/api/network/stats") &&
+      strcontains(module.monitoring.prometheus_config, "api.coingecko.com") &&
+      local.xmr_miners["xmr-venom"] == "10.20.99.17" &&
+      (local.supportxmr.xmrig == null || strcontains(module.monitoring.prometheus_config, "http://10.20.99.17:18088/2/summary"))
     )
-    error_message = "SupportXMR stats: json-exporter on the backends, job supportxmr (one target per miner VM) and the Xmr alerts."
+    error_message = "SupportXMR stats: json-exporter on the backends, job supportxmr (one target per miner VM + network stats), the CoinGecko price and the Xmr alerts."
   }
 }
