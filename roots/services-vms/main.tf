@@ -17,8 +17,8 @@ module "vm" {
   name               = each.key
   configure_data_ips = each.value.role != "dhcp"
   vm = merge(each.value, each.value.role == "dhcp" ? {
-    # The VM module prepends management as net0. DHCP data NICs are generated
-    # solely from VNI inventory, rather than manually listed per DHCP VM.
+    # The VM module adds management as net0. The DHCP data NICs come only from the VNI
+    # inventory (modules/services/dhcp/macs); a network_devices list in vms.auto.tfvars is replaced.
     network_devices = module.dhcp_macs.network_devices[each.key]
   } : {})
   vm_config   = each.value.image == "vyos" && !var.vm_dns_vyos ? var.vm_config : merge(var.vm_config, local.vm_dns_config) # dns.tf

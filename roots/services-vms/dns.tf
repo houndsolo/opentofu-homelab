@@ -1,4 +1,4 @@
-# Cloud-init resolver for the service VMs (2026-11): without it Proxmox copies the host's
+# Cloud-init resolver for the service VMs: without it Proxmox copies the host's
 # resolv.conf (nameserver 1.1.1.1, search lylat.space), so lylat.space names don't resolve.
 # The DNS VIP answers internal and external names. Only this root sets it (not the shared
 # vm-config.auto.tfvars). A change here is a cloud-init change: the provider reboots the VM,
