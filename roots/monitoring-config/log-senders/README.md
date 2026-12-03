@@ -4,11 +4,11 @@ Devices and routers send syslog to Alloy on loki01-03; the PVE nodes run Grafana
 ([below](#pve-nodes-grafana-alloy-journal-ceph-cluster-log-ceph-daemon-logs)). Linux service VMs push their
 journal with Alloy to the telemetry VIP ([monitoring-config README](../README.md#alloy)).
 
-| Listener | Format | Senders |
-|---|---|---|
-| TCP 514 | RFC 5424, octet-counted | VyOS (leaves, dhcp01/02, fw-wan) |
-| UDP 514 | RFC 3164 | MikroTik (spines, CRS317) |
-| UDP 1514 | raw (no parsing; `host` from the source IP) | C9800 WLCs, FS S3910 (switch-2), FS S3700 (switch-1) |
+| Listener | Format | Senders | Timestamp |
+|---|---|---|---|
+| TCP 514 | RFC 5424, octet-counted | VyOS (leaves, dhcp01/02, fw-wan) | sender's |
+| UDP 514 | RFC 3164 | MikroTik (spines, CRS317) | receive time |
+| UDP 1514 | raw (no parsing; `host` from the source IP) | C9800 WLCs, FS S3910 (switch-2), FS S3700 (switch-1) | receive time |
 
 Why 1514: Alloy's RFC 3164 parser silently drops IOS-XE's `<189>45: host: *Nov  9 …`, the S3910's
 `<189>FS 2026-11-10 …` and the S3700's otherwise valid lines (they end in a NUL byte). Raw lines keep the device's
@@ -17,6 +17,12 @@ addresses plus `logging_settings.syslog_host_overrides`), which also fixes gener
 
 Targets: the VIP `10.5.11.101` (`logs-vip.lylat.space`, monitoring network / VLAN 5), or from the mgmt network
 all three log VMs `10.20.11.34`-`.36` (no VIP on mgmt).
+
+Adding a sender: prefer **TCP 514 RFC 5424 octet-counted** (rsyslog: `omfwd`, `RSYSLOG_SyslogProtocol23Format`,
+`TCP_Framing="octet-counted"`), else **UDP 514 RFC 3164**, else **UDP 1514** if RFC 3164 doesn't parse
+(`loki_source_syslog_parsing_errors_total`). No useful hostname in the messages: add its address to `snmp_targets`
+or `logging_settings.syslog_host_overrides`. A Linux VM with Podman doesn't use syslog: give it a lylat-telemetry
+NIC and Alloy like services-config's `alloy.tf`.
 
 ## Managed by OpenTofu
 
@@ -42,9 +48,8 @@ All verified in Loki (`label/host/values` and a query per host) when applied.
 ### PVE nodes: Grafana Alloy (journal, Ceph cluster log, Ceph daemon logs)
 
 Alloy ships everything; rsyslog forwards nothing and, via `/etc/rsyslog.d/30-journal-only.conf` (`stop`), writes
-nothing to `/var/log/*` (the journal is the local store; FRR's `45-frr.conf` never runs). The old rsyslog
-forwarders (`30-loki.conf`, `40-ceph-cluster-log.conf`, `source="syslog"`) were retired on 2026-11-14.
-Tofu-managing this install is a dark-triage ticket.
+nothing to `/var/log/*` (the journal is the local store; FRR's `45-frr.conf` never runs). Not managed by
+OpenTofu.
 
 | Stream | Labels |
 |---|---|
@@ -52,8 +57,9 @@ Tofu-managing this install is a dark-triage ticket.
 | Ceph cluster log `/var/log/ceph/ceph.log`, mon nodes only (`[DBG]` dropped) | `host`, `source="ceph"`, `app="ceph-cluster"`, `level` (from `[ERR]`/`[WRN]`/`[SEC]`/`[INF]`). Every mon writes the same log, so each line arrives once per mon: filter on one `host` |
 | `/var/log/ceph/ceph-{osd,mon,mgr,mds}.*.log`, `ceph-client.rgw.*.log` | `host`, `source="ceph"`, `app=ceph-osd\|ceph-mon\|ceph-mgr\|ceph-mds\|ceph-rgw`, `daemon=osd.8\|mon.venom\|…`, `level` (`error`, `warning`, …) |
 
-`ceph.audit.log` is not read. The *Proxmox & Ceph logs* dashboard selects `source=~"journal|syslog"` so pre-switch
-history stays visible; drop `syslog` once retention (90d) has aged it out.
+`ceph.audit.log` is not read. The *Proxmox & Ceph logs* dashboard also selects `source="syslog"`, the PVE nodes'
+lines from before Alloy (rsyslog forwarding); drop it from `logs.py` once retention (90d) has aged them out
+(mid-February 2027).
 
 - [`pve-alloy.config.alloy`](pve-alloy.config.alloy) -> `/etc/alloy/pve.alloy`, pushes to
   `http://10.5.11.101:3100` (directly connected from the nodes' 10.5.1.x; logging-guard admits exactly those on
@@ -76,7 +82,8 @@ history stays visible; drop `syslog` once retention (90d) has aged it out.
     after the package's `/etc/default/alloy` (conffiles stay pristine), with `AmbientCapabilities=CAP_DAC_READ_SEARCH`
     (ceph.log is ceph:ceph 0600 and recreated on rotation, so an ACL wouldn't stick), `ProtectSystem=strict`,
     `NoNewPrivileges`, `MemoryMax=1G`.
-  - Replaces rsyslog's forwarders with `30-journal-only.conf` and restarts rsyslog.
+  - Replaces rsyslog's forwarders (`30-loki.conf`, `40-ceph-cluster-log.conf`) with `30-journal-only.conf` and
+    restarts rsyslog.
   - First journal start runs with `max_age 1m` for 15 s (no 12 h backfill), then the real config. Checks `/-/ready`.
   - Alloy's SIGHUP reload hangs on journal pipeline changes: the script restarts, never reloads.
 

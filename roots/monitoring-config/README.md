@@ -2,8 +2,7 @@
 
 Deploys the monitoring stack onto VMs that [services-vms](../services-vms/README.md) creates, by role:
 `monitoring` (mon01 primary, mon02 replica), `grafana` (graf01/02), `logging` (loki01-03) and `metrics`
-(mim01-03). Grafana's database is CloudNativePG on lylat-k8s (`external_postgres`); the Patroni cluster
-(pg01-03) was retired on 2026-11-30. Same mechanism as BIND in
+(mim01-03). Grafana's database is CloudNativePG on lylat-k8s (`external_postgres`). Same mechanism as BIND in
 [services-config](../services-config/README.md#how-bind-is-deployed): OpenTofu SSHes to each VM and runs a
 generated `deploy.sh` that installs **Podman Quadlet** units, so every container is a systemd service.
 
@@ -15,7 +14,7 @@ the VMs, derives the scrape targets from the inventory, generates the secrets an
 | VM | Service (systemd unit) | Listens on |
 | --- | --- | --- |
 | mon01/02 | `prometheus`, `alertmanager` | monitoring network (`10.5.11.30`/`.31`) and backend NIC (`10.54.16.30`/`.31`): 9090, 9093. Alertmanager also on the backend VIP `10.54.16.102`; gossip 9094 on ha_monitor (VLAN 1016, `10.50.16.30`/`.31`) |
-| | `snmp-exporter`, `blackbox-exporter`, `pve-exporter` | reached by name on the `monitoring` Podman network. snmp (9116) and blackbox (9115) also published on the backend address for the other replica's self-scrape; pve-exporter only with a token, not published |
+| | `snmp-exporter`, `blackbox-exporter`, `pve-exporter`, `json-exporter` | reached by name on the `monitoring` Podman network. snmp (9116) and blackbox (9115) also published on the backend address for the other replica's self-scrape; pve-exporter only with a token, json-exporter only with `supportxmr` ([Monero](#scrape-targets)), neither published |
 | | `telegraf` ([C9800 telemetry](#c9800-telemetry-model-driven-dial-out)) | gRPC MDT `:57500` on the monitoring address and the monitoring VIP `10.5.11.102`; own metrics on the backend address :9273; `wlc_*` series on :9275 (all addresses) |
 | | `pvestatd` (second Telegraf) | InfluxDB v2 listener on the monitoring address :8186 (token-checked; the PVE metric servers write here); metrics on the backend address :9274 |
 | | `keepalived` (Debian package) | VRRPv3 vrid 102 over IPv6 on VLAN 1016 (`fd69:5016::30`/`::31`); VIPs `10.5.11.102/16` (eth2, vmbr100) and `10.54.16.102/16` (eth1, lylat-obs) |
@@ -25,13 +24,12 @@ the VMs, derives the scrape targets from the inventory, generates the secrets an
 | | `alloy` (syslog receiver + journal) | syslog on every address: TCP 514 (RFC 5424), UDP 514 (RFC 3164), UDP 1514 (raw) |
 | | `haproxy` (S3 -> Ceph RGWs) | `127.0.0.1:7480`; stats/metrics on the backend address :8405 |
 | | `keepalived`, `logging-guard` (nftables) | VRRPv3 vrid 101 on VLAN 1018; VIPs `10.54.18.101`, `10.5.11.101`, `10.55.18.101` |
-| mim01-03 | `mimir` ([Mimir HA](#metrics-mimir-ha)) | 8080 on every address (VIP `10.54.17.103`), limited by `metrics-guard`; ring (9095, 7946) on ha_mimir (VLAN 1017) |
-| | `haproxy`, `keepalived`, `metrics-guard` | as on the Loki VMs; VRRPv3 vrid 103 on VLAN 1017, VIP `10.54.17.103/16` on eth1 |
+| mim01-03 | `mimir` ([Mimir HA](#metrics-mimir-ha)) | 8080 on every address (VIPs `10.54.17.103`, `10.55.17.103`), limited by `metrics-guard`; ring (9095, 7946) on ha_mimir (VLAN 1017) |
+| | `haproxy`, `keepalived`, `metrics-guard` | as on the Loki VMs; VRRPv3 vrid 103 on VLAN 1017, VIPs `10.54.17.103/16` on eth1 and `10.55.17.103/16` on eth4 |
 | every VM here | `node-exporter` :9100, `alloy` :12345 (metrics) | lylat-telemetry address. Alloy ships the journal to the Loki telemetry VIP `10.55.18.101` (log VMs: to their local Loki) |
 
 **Networks.** Each VM's backend NIC is its zone segment (`backend_vlan_ids`, DT-090): lylat-obs (VLAN 1401,
-10.54/16) for mon, Loki and Mimir; lylat-app (1201, 10.52/16) for Grafana; lylat-data (1601, 10.56/16) for
-Postgres. It carries the default route (`10.Z.0.1`). Scrapes and Alloy pushes use **lylat-telemetry** (VLAN 1501,
+10.54/16) for mon, Loki and Mimir; lylat-app (1201, 10.52/16) for Grafana. It carries the default route (`10.Z.0.1`). Scrapes and Alloy pushes use **lylat-telemetry** (VLAN 1501,
 10.55/16, isolated VRF). The **monitoring network** (vmbr100, 10.5/16) is where the Prometheus/Alertmanager UIs
 are and where the PVE nodes and C9800 WLCs push.
 
@@ -49,6 +47,7 @@ in `vips.tf`). All instances are VRRPv3 over IPv6 on their HA segment, no auth, 
 | `10.5.11.102` | wlc-telemetry-vip | 102 | mon01/02 | Alertmanager `/-/ready`, WLC Telegraf `:9273` | C9800 telemetry receiver |
 | `10.54.16.102` | monitoring-vip | 102 | mon01/02 | same instance | Grafana's Alertmanager datasource, `wlc` scrape |
 | `10.54.17.103` | mimir-vip | 103 | mim01-03 | Mimir `/ready`, eth1 | remote_write, Grafana's `prometheus` datasource |
+| `10.55.17.103` | mimir-telemetry-vip | 103 | mim01-03 | same instance | remote_write from the in-cluster Alloy on lylat-k8s |
 
 Who holds a VIP: `node_network_address_info{address="<vip>"}` in Prometheus, or `ip -br a | grep vrrp` on the VM.
 Each group has a `*VIPNotHeldOnce` alert.
@@ -118,7 +117,7 @@ jobs get `instance = <host>:<port>` (module `instance-labels.tf`), so address mo
 | Job | Targets |
 | --- | --- |
 | `prometheus`, `alertmanager`, `snmp-exporter`, `blackbox-exporter` | every backend on its backend address (label `host`): each replica scrapes both |
-| `node` | every service VM's lylat-telemetry address (label `role`), PVE nodes on `cidrhost(vmbr100 prefix, id)` (role `proxmox`), `node_extra_targets` |
+| `node` | every service VM's lylat-telemetry address (label `role`), lylat-k8s nodes (role `k8s-<role>`), PVE nodes on `cidrhost(vmbr100 prefix, id)` (role `proxmox`), local AI hosts (role `ai`), `node_extra_targets` |
 | `alloy` | every VM here plus services-config's VMs (dns, proxy, bao, hermes, arr) |
 | `vyos-node` (:9100), `vyos-frr` (:9342) | leaves and DHCP VMs (mgmt), `vyos_extra_targets` (fw-wan) |
 | `vyos-telegraf` (:9273) | `vyos_telegraf_targets` (fw-wan); `syslog_*` series dropped |
@@ -131,10 +130,13 @@ jobs get `instance = <host>:<port>` (module `instance-labels.tf`), so address mo
 | `telegraf`, `wlc` | WLC Telegraf's own metrics (each backend); the `wlc_*` series via the backend VIP :9275 |
 | `loki`, `haproxy`, `mimir`, `haproxy-mimir` | the log and Mimir VMs |
 | `nginx`, `bind` | services-config's VMs (exporters there) |
+| `k8s-etcd`, `kubelet`, `cadvisor`, `kube-apiserver`, `kube-scheduler`, `kube-controller-manager`, `cilium-agent`, `cilium-envoy`, `hubble`, `kube-state-metrics`, `ceph-csi`, `cilium-operator` | lylat-k8s from outside the cluster (`kubernetes`, module `kubernetes.tf`); the token jobs need `k8s_metrics` (written by talos-addons) |
+| `llama-server`, `nvidia-gpu`, `hermes` | local AI hosts and Hermes' usage exporter (`local_ai`, [`local-ai.tf`](local-ai.tf)) |
+| `supportxmr`, `coingecko`, `xmrig` | Monero mining through json-exporter on the backends; on only when the git-ignored wallet file exists ([`xmr.tf`](xmr.tf)) |
 
 **Alert groups** (Prometheus, all in `rules/basic.yml`): `basic`, `storage-health`, `fabric`/`vpn`/`hosts`/
 `hardware` (`infra-alerts.tf`), `logging`, `metrics`, `monitoring-ha`, `wlc-telemetry`, `pvestatd`,
-`ceph-rgw-buckets`, `nginx`, `tls`, `bind`; plus the ceph-mixin groups in `rules/ceph.yml`. Loki's ruler
+`ceph-rgw-buckets`, `nginx`, `tls`, `bind`, `local-ai`, `xmr`; plus the ceph-mixin groups in `rules/ceph.yml`. Loki's ruler
 has group `logging` (see [Loki](#loki)).
 
 ### The `mikrotik_lite` SNMP module
@@ -152,7 +154,7 @@ interface-stats columns). About half the PDUs; median walk 10.0 s -> 5.5 s.
 ## Dashboards
 
 JSON files in [modules/services/monitoring/dashboards](../../modules/services/monitoring/dashboards/); each
-subdirectory is a Grafana folder (46 dashboards). A file provider loads them:
+subdirectory is a Grafana folder. A file provider loads them:
 
 - **No restart for JSON changes.** The provider polls every 30 s and the deploy also triggers a provisioning
   reload through the admin API (Grafana 13 doesn't always pick up new folders by polling). Only a provider or
@@ -242,8 +244,7 @@ Notes per family (each family shares a top-bar dropdown that carries pickers alo
   no APs or clients.
 - **Logs** (`logs` tag, datasource uid `loki`): Podman logs container stderr as priority err, so the dashboards
   re-derive `level` from the line. Host pickers match case-insensitively (Loki `LEAF-11`, Prometheus `leaf-11`).
-- **Ceph:** the mgr prometheus module (job `ceph`) plus node_exporter on the PVE nodes, both set up by hand
-  (2026-11-08):
+- **Ceph:** the mgr prometheus module (job `ceph`) plus node_exporter on the PVE nodes, both set up by hand:
 
 ```sh
 # Once, on any PVE node (port 9283 on every mgr; standbys answer an empty 200):
@@ -296,8 +297,7 @@ Never edit the JSON by hand; regenerate it, review the diff, apply. File and fol
   `custom.py` (overview, FRR, probes, monitoring stack, Ceph), `pve.py` (Proxmox), `fwwan.py`, `logs.py`,
   `wireless.py` (its docstring lists the `wlc_*` names it relies on), 
   `promtsdb.py`, `mimir.py`, `loki.py`, `telegraf.py`, `nginx.py`, `dns.py`, `rgw.py`, `zfs.py`, `snmp.py`, `triage.py`,
-  `k8s.py` (lylat-k8s);
-  `theme.py` is the palette pass both scripts apply.
+  `k8s.py` (lylat-k8s), `ai.py`, `xmr.py`; `theme.py` is the palette pass both scripts apply.
 - **fw-wan snapshot:** after changing fw-wan's firewall, NAT, interfaces or VRFs, run
   `python3 -I modules/services/monitoring/dashboards/fwwan_config.py` (reads the config over
   `ssh vyos@10.20.10.255`), then `custom.py`. The snapshot and the `Edge/fw-wan-*.json` dashboards built from it
@@ -371,8 +371,9 @@ At most two `role = "monitoring"` VMs: `monitoring_primary` (mon01) and one repl
 - **keepalived** (`backend_vrrp`, vrid 102): see [VIPs](#what-runs-where). FAULT when Alertmanager `/-/ready` or
   the WLC Telegraf's `:9273/metrics` fails (the Telegraf check has no `init_fail`, so adding it by reload doesn't
   drop the VIPs). `net.ipv4.ip_nonlocal_bind = 1` lets containers publish on the VIPs.
-- **Grafana's database** is CloudNativePG on lylat-k8s (`external_postgres`, `postgres.lylat.space:5432`, role
-  `grafana` with `app_db_passwords["grafana"]`). mon01's leftover `/var/lib/monitoring/postgres` can be deleted by hand.
+- **Grafana's database** is CloudNativePG on lylat-k8s (`external_postgres`, `postgres.lylat.space:5432`, TLS
+  without a certificate check, role `grafana` with `app_db_passwords["grafana"]`, which talos-addons sets on CNPG).
+  mon01's leftover `/var/lib/monitoring/postgres` can be deleted by hand.
 
 ## Logging (Loki HA)
 
@@ -417,15 +418,8 @@ Grafana --> 10.54.18.101:3100 ; Loki ruler --> both Alertmanagers (10.54.16.30/.
 
 ### Alloy
 
-- **Log VMs:** syslog on every address, pushed to the local Loki:
-
-  | Listener | Format | Senders | Timestamp |
-  | --- | --- | --- | --- |
-  | TCP 514 | RFC 5424, octet-counted | VyOS leaves, DHCP VMs, fw-wan | sender's |
-  | UDP 514 | RFC 3164 | MikroTik CRS317/CRS326 | receive time |
-  | UDP 1514 | raw (unparsed) | C9800 WLCs, FS S3910, FS S3700 (RFC 3164 parsing silently drops their lines) | receive time |
-
-  `raw` is experimental, so the log VMs run Alloy with `--stability.level=experimental` (`alloy validate`
+- **Log VMs:** syslog on every address (TCP 514 RFC 5424, UDP 514 RFC 3164, UDP 1514 raw; which device uses
+  which and why: [log-senders](log-senders/README.md)), pushed to the local Loki. `raw` is experimental, so the log VMs run Alloy with `--stability.level=experimental` (`alloy validate`
   doesn't check stability, `alloy run` refuses). Labels: `source="syslog"`, `host`, `app`, `level`, `facility`.
   `host` is fixed from the sender address for every `snmp_targets` address and
   `logging_settings.syslog_host_overrides` (names raw lines, fixes generic hostnames like "Switch").
@@ -445,21 +439,13 @@ not a container.
 - UDP syslog sent during a switchover is lost; TCP senders reconnect and resend; Grafana and pushing Alloys retry.
 - If all three fail their checks nobody holds the VIPs (`LoggingVIPNotHeldOnce`).
 
-### Adding a log sender
-
-- Syslog to `10.5.11.101`, or from the mgmt VRF to all three of `10.20.11.34-36`. Prefer **TCP 514 RFC 5424
-  octet-counted** (rsyslog: `omfwd`, `RSYSLOG_SyslogProtocol23Format`, `TCP_Framing="octet-counted"`), else
-  **UDP 514 RFC 3164**, else **UDP 1514** if RFC 3164 doesn't parse (`loki_source_syslog_parsing_errors_total`).
-- No useful hostname in the messages: add its address to `snmp_targets` or `logging_settings.syslog_host_overrides`.
-- A Linux VM with Podman: give it a lylat-telemetry NIC and Alloy like services-config's `alloy.tf`.
-
 ### Ceph RGW on the PVE nodes
 
 S3 is Ceph RGW (`radosgw` from the PVE Ceph repo, at the cluster version), one daemon each on macbeth, titania
 and venom (`client.rgw.<node>`, beast on `10.27.0.<id>:7480`, sections in `/etc/pve/ceph.conf`), not managed by
 OpenTofu. `logging_settings.rgw_endpoints` (and the Mimir equivalent) list them. Users and buckets:
-`loki`, `mimir` (and `postgres`: the retired Patroni cluster's pgBackRest backups, kept); keys go in the git-ignored
-`logging.secret.auto.tfvars`, `metrics.secret.auto.tfvars` (`postgres.secret.auto.tfvars` is no longer linked):
+`loki`, `mimir` (bucket `postgres` holds old pgBackRest backups, nothing here uses it); keys go in the git-ignored
+`logging.secret.auto.tfvars`, `metrics.secret.auto.tfvars`:
 
 ```hcl
 loki_s3 = { bucket = "loki", access_key = "...", secret_key = "..." }
@@ -500,7 +486,7 @@ ingesters --2 h blocks--> 127.0.0.1:7480 haproxy --> RGWs (bucket mimir)
 | lylat-obs, 1401 (`eth1`) | 10.54.17.37-39 | backend, default route: Mimir HTTP, haproxy stats; VIP `10.54.17.103` |
 | vmbr27 (`eth2`) | 10.27.11.37-39 | Ceph public: haproxy -> RGWs |
 | 1017 (`eth3`, `ha_mimir`) | 10.50.17.37-39, fd69:5017::37-39 | memberlist 7946, gRPC 9095, VRRP adverts |
-| lylat-telemetry, 1501 (`eth4`) | 10.55.17.37-39 | node_exporter/Alloy metrics, Alloy pushes |
+| lylat-telemetry, 1501 (`eth4`) | 10.55.17.37-39 | node_exporter/Alloy metrics; VIP `10.55.17.103` (remote_write from the in-cluster Alloy) |
 
 ### Mimir
 
@@ -515,14 +501,13 @@ ingesters --2 h blocks--> 127.0.0.1:7480 haproxy --> RGWs (bucket mimir)
 - **HA tracker** (memberlist KV): accepts one replica (`ha_cluster` / `__replica__`), fails over after 30 s
   without samples, then `drop_labels` removes `ha_cluster` and `site`. `cluster` isn't the HA label because the
   `ceph` job has its own `cluster` label.
-- **Limits** (`metrics_settings`): 600k series (300k filled up when the instance relabel briefly doubled the VM
-  jobs' series), 40 labels per series, 10 min out-of-order window (replica failover), block upload off (set
+- **Limits** (`metrics_settings`): 600k series (headroom: a relabel that briefly doubles the VM jobs' series
+  filled 300k), 40 labels per series, 10 min out-of-order window (replica failover), block upload off (set
   `block_upload_enabled` only for a `mimirtool backfill`). **Ingestion rate 300k/s is per tenant, divided by
   healthy distributors**, and the VIP sends everything to one, so it allows 100k/s. Prometheus treats a 429 as
-  non-recoverable and drops the batch, so the limit must cover a WAL catch-up after an outage (at 40k, mon01
-  dropped ~1.08M samples on the first deploy).
+  non-recoverable and drops the batch, so the limit must cover a WAL catch-up after an outage.
 - **Ports:** host networking. `metrics-guard` (`inet metrics_guard`) drops 8080 except from loopback and
-  `allowed_sources` (lylat-obs, lylat-app), and 7946/9095 except from loopback and the three HA addresses.
+  `allowed_sources` (lylat-obs, lylat-app, lylat-telemetry), and 7946/9095 except from loopback and the three HA addresses.
 - S3 keys only in `/etc/metrics/mimir.env`. The ruler runs with no rules; alerting stays in Prometheus.
 
 ### Turning it on
@@ -570,6 +555,9 @@ and Grafana's `prometheus` datasource points at the primary's Prometheus. RGW us
 | `snmp_v3_auths` | `{}` | SNMPv3 credentials (the WLCs' `lylat_v3`), git-ignored secret tfvars |
 | `wlc_telemetry` | `{ port = 57500 }` | `null` leaves the WLC Telegraf out |
 | `snmp_targets`, `vyos_extra_targets`, `vyos_telegraf_targets`, `node_extra_targets`, `ceph_mgr_nodes`, `blackbox_{icmp,http,https}_targets` | see `variables.tf` | Targets outside the inventory |
+| `kubernetes`, `k8s_metrics` | lylat-k8s API VIP and kube-state-metrics LB IP; `null` | lylat-k8s jobs (`kubernetes = null`: none); scrape token + CA from `k8s-metrics.secret.auto.tfvars.json` (talos-addons writes it; `null` drops the token jobs) |
+| `local_ai` | the GPU hosts ([`local-ai.tf`](local-ai.tf)) | Local AI jobs; keep in step with `ansible/inventory/static.yml` group `ai` |
+| `xmr_power` | `null` | Electricity price and miners' power for the Monero dashboard's USD row (the wallet and xmrig token are git-ignored files, [`xmr.tf`](xmr.tf)) |
 | `rgw_bucket_alerts` | module defaults | `ceph-rgw-buckets` thresholds |
 | `vms`, `nodes`, `fabric`, `pve_network`, `vips`, `containers`, `packages` | linked `*.auto.tfvars` from `inventory/auto.tfvars/` | Inventory; image and package versions live in `software-versions.auto.tfvars` |
 
@@ -584,7 +572,8 @@ tofu -chdir=roots/monitoring-config output -raw grafana_admin_password
 
 Grafana: https://grafana.lylat.space (directly: VIP `http://10.52.11.100:3000`, graf01/02 `10.52.11.32`/`.33`),
 user `admin`. Prometheus: `http://10.5.11.30:9090` / `.31`. Needs the `proxmox`, `monitoring`, `logging`,
-`metrics` and `app-db` `.secret.auto.tfvars`; the PVE token file is linked with
+`metrics` and `app-db` `.secret.auto.tfvars` (and `k8s-metrics.secret.auto.tfvars.json` for the lylat-k8s token
+jobs); the PVE token file is linked with
 `ln -s ../../inventory/auto.tfvars.secret/proxmox.secret.auto.tfvars roots/monitoring-config/`.
 
 ### Optional: the PVE exporter token
@@ -615,13 +604,6 @@ Not set today: no `pve` job, so no VM/HA state from the PVE API (pvestatd covers
   (`dial tcp 10.20.7.20:8006`). Until it's back:
   `tofu -chdir=roots/monitoring-config plan -exclude='proxmox_metrics_server.pvestatd_standalone'` (same for apply).
 - **Prometheus scrape/rule panels** on the Prometheus dashboard only show the replica Mimir keeps.
-
-### Retired: InfluxDB
-
-InfluxDB 2 ran on mon01/02 from 2026-11-09 to 2026-11-14 (PVE metric servers, C9800 telemetry, fw-wan's
-Telegraf). Everything now goes to Prometheus/Mimir; the buckets `pve_cluster`, `pve_greatfox` and `wlc` are
-backfilled into Mimir under the live names (`~/network_automation/mon-ha/mimir-runbook.md`). Its data dirs are
-gone from both backends (checked 2026-11-15). The monitoring VIP `10.5.11.102` stayed as the WLCs' receiver.
 
 ## Tests
 
