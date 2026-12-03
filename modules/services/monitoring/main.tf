@@ -232,9 +232,8 @@ locals {
   })
 
   # Per-OSD BlueStore stalls (the mixin only has the cluster-wide BLUESTORE_SLOW_OP_ALERT health
-  # check, which stays WARN for a day and masks a new OSD joining). Log review 2026-11-10 #3:
-  # SATA link resets on the Seagate OSDs froze NCQ for up to 30 s. Pairs with the Loki rule
-  # SataLinkReset (logging.tf).
+  # check, which stays WARN for a day and masks a new OSD joining). SATA link resets on the Seagate
+  # OSDs have frozen NCQ for up to 30 s. Pairs with the Loki rule SataLinkReset (logging.tf).
   storage_health_rules = length(var.targets.ceph) == 0 ? [] : [{
     name = "storage-health"
     rules = [
@@ -392,7 +391,7 @@ locals {
   })
 
   # Grafana's database and the app databases it reads (one datasource each): Postgres outside this module
-  # (CloudNativePG on lylat-k8s). The Patroni cluster that held them before was retired 2026-11-30.
+  # (CloudNativePG on lylat-k8s).
   grafana_db_host = var.external_postgres
   grafana_ds_apps = sort(var.grafana_pg_apps)
 

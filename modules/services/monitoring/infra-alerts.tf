@@ -1,6 +1,6 @@
-# Alert rules for the network, the hosts and their hardware (DT-007): before these only TargetDown, ProbeFailed
-# and FilesystemAlmostFull covered them, so a bgpd crash, a 53-min BFD outage on fw-wan, a down IPsec tunnel and
-# a failed PSU went unalerted. Every metric and label used here was checked against the live Prometheus.
+# Alert rules for the network, the hosts and their hardware (DT-007): bgpd crashes, BGP/BFD and IPsec outages,
+# reboots, failed units, disk and PSU failures. Every metric and label used here was checked against the live
+# Prometheus.
 #
 # greatfox (and leaf-20 on it) is often powered off on purpose: its series simply disappear, so no rule here
 # uses absent() or compares "now" with a time before the gap (offset/increase see no series and stay quiet).
@@ -22,7 +22,7 @@ locals {
           labels      = { severity = "critical" }
           annotations = { summary = "{{ $labels.host }}: BGP peer {{ $labels.peer }} ({{ $labels.peer_hostname }}, vrf {{ $labels.vrf }}, {{ $labels.afi }}/{{ $labels.safi }}) is not Established" }
         },
-        # The 2026-11-09 bgpd crash was a single-scrape dip (sessions back in < 30 s): only the uptime reset shows it.
+        # A bgpd crash can be a single-scrape dip (sessions back in < 30 s): only the uptime reset shows it.
         {
           alert       = "BGPSessionReset"
           expr        = "sum by (host) (resets(frr_bgp_peer_uptime_seconds{job=\"vyos-frr\"}[5m])) > 0"

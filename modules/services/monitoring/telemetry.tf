@@ -5,8 +5,7 @@
 # backend in var.wlc_telemetry.backends (the WLCs' Vlan5 is on the same 10.5/16, so no router or
 # firewall sits in between). Telegraf turns the telemetry into wlc_* series for Prometheus (below);
 # its own internal_* metrics go to Prometheus too (prometheus_client on the backend VLAN, job
-# "telegraf"). Nothing is written to InfluxDB any more: its outputs and InfluxDB itself were retired
-# on 2026-11-14 (the history is backfilled into Mimir).
+# "telegraf"). Nothing is written to InfluxDB (the older history is backfilled into Mimir).
 #
 # With two or more such backends and keepalived (backend_vrrp), Telegraf also listens on the
 # monitoring VIP (keepalived checks this Telegraf, backends.tf). IOS XE only keeps one receiver of a

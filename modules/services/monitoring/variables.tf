@@ -2,8 +2,8 @@ variable "backends" {
   description = "Monitoring backend VMs (Prometheus, Alertmanager, exporters, Telegraf), keyed by VM name. Each runs the same scrape config (a Prometheus HA pair, deduplicated by Mimir's HA tracker) and the Alertmanagers form one cluster. ha_address/interfaces: the HA VLAN (keepalived adverts, Alertmanager gossip) and NIC names for backend_vrrp."
   type = map(object({
     monitoring_address = string           # Monitoring network (10.5/16): UIs, PVE metric pushes, WLC telemetry (node_exporter too without a telemetry NIC).
-    backend_address    = string           # Zone NIC (lylat-app/-obs/-data, DT-090): Grafana -> datasources.
-    telemetry_address  = optional(string) # lylat-telemetry (VLAN 1501): node_exporter, Alloy and other exporters listen here; null = the old address
+    backend_address    = string           # Zone NIC (lylat-obs, DT-090): Grafana -> datasources.
+    telemetry_address  = optional(string) # lylat-telemetry (VLAN 1501): node_exporter, Alloy and other exporters listen here; null = monitoring_address
     ha_address         = optional(string) # HA VLAN (ha_monitor): null on any VM keeps gossip on the backend VLAN and keepalived off
     interfaces = optional(object({
       ha         = string
@@ -46,7 +46,7 @@ variable "grafana" {
   description = "Grafana front ends, keyed by VM name. backend_address is the VM's address on the backend VLAN; ha_address on the Grafana HA VLAN (alerting gossip, VRRP), and interfaces the VM's NIC names for VRRP (ha, and vip: the UI NIC that holds grafana_vrrp.vip)."
   type = map(object({
     backend_address   = string
-    telemetry_address = optional(string) # lylat-telemetry (VLAN 1501): node_exporter, Alloy and other exporters listen here; null = the old address
+    telemetry_address = optional(string) # lylat-telemetry (VLAN 1501): node_exporter, Alloy and other exporters listen here; null = backend_address
     ha_address        = optional(string) # null on any VM: gossip stays on the backend and no keepalived
     interfaces = optional(object({
       ha  = string
@@ -183,7 +183,7 @@ variable "logging" {
   description = "Logging VMs (Loki ring, Alloy syslog receiver, haproxy to the RGWs, keepalived), keyed by VM name. Name order sets the VRRP priority (150, 100, 50). Empty leaves logging out; Alloy (journal) still runs on the backend and Grafana VMs."
   type = map(object({
     backend_address    = string           # backend VLAN: Loki HTTP API (Grafana, Alloy pushes), scrapes
-    telemetry_address  = optional(string) # lylat-telemetry (VLAN 1501): node_exporter, Alloy and other exporters listen here; null = the old address
+    telemetry_address  = optional(string) # lylat-telemetry (VLAN 1501): node_exporter, Alloy and other exporters listen here; null = backend_address
     ha_address         = string           # HA VLAN: Loki ring (memberlist, ingester gRPC) and VRRP adverts
     monitoring_address = string           # monitoring network: syslog from devices, Loki pushes from the PVE nodes' Alloy
     interfaces = object({                 # the VM's interface name on each of those networks (VRRP)
@@ -271,7 +271,7 @@ variable "metrics" {
   description = "Mimir VMs (role = \"metrics\": Mimir ring, haproxy to the RGWs, keepalived, Alloy, node_exporter), keyed by VM name. Name order sets the VRRP priority (150, 100, 50). Empty, or metrics_secrets = null, leaves Mimir out: Prometheus then has no remote_write and Grafana queries Prometheus directly."
   type = map(object({
     backend_address   = string           # backend VLAN: Mimir HTTP (push, queries), scrapes; holds the VIP
-    telemetry_address = optional(string) # lylat-telemetry (VLAN 1501): node_exporter, Alloy and other exporters listen here; null = the old address
+    telemetry_address = optional(string) # lylat-telemetry (VLAN 1501): node_exporter, Alloy and other exporters listen here; null = backend_address
     ha_address        = string           # Mimir HA VLAN: memberlist, gRPC, VRRP adverts
     interfaces = object({                # NIC names for VRRP
       ha        = string

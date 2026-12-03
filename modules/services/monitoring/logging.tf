@@ -125,8 +125,8 @@ locals {
       rules = concat(length(local.routeros_hosts) == 0 ? [] : [
         {
           # The spines' side of a leaf session (DT-007). FRR on VyOS never sends %ADJCHANGE (it logs session
-          # changes at informational, VyOS forces "log syslog notifications"), so the old ADJCHANGE rule could
-          # never fire; the leaves' own view is BGPSessionDown/BFDPeerDown (infra-alerts.tf). leaf-20 is skipped:
+          # changes at informational, VyOS forces "log syslog notifications"), so the leaves' own view comes
+          # from frr_exporter: BGPSessionDown/BFDPeerDown (infra-alerts.tf). leaf-20 is skipped:
           # greatfox is often powered off on purpose and each shutdown logs this for its session on each spine.
           alert       = "RouterOSBGPNoBFD"
           expr        = "sum by (host, session) (count_over_time({host=~\"${join("|", local.routeros_hosts)}\"} |= \"Cannot make BGP session\" != \"leaf-20-\" | regexp `(?P<session>\\S+) Cannot make BGP session` [5m])) > 0"
@@ -135,8 +135,8 @@ locals {
         },
         ], [
         {
-          # libata link resets / failed NCQ commands (log review 2026-11-10 #3: the Seagate OSDs'
-          # SATA links reset under link power management and stalled BlueStore for up to 30 s).
+          # libata link resets / failed NCQ commands: the Seagate OSDs' SATA links have reset under link
+          # power management and stalled BlueStore for up to 30 s.
           alert       = "SataLinkReset"
           expr        = "sum by (host) (count_over_time({app=\"kernel\"} |~ \"hard resetting link|failed command: (READ|WRITE) FPDMA|SError: \\\\{\" [15m])) > 0"
           labels      = { severity = "warning" }

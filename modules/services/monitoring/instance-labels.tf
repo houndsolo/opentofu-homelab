@@ -1,6 +1,6 @@
 # Stable instance labels for the VM-hosted jobs: instance = "<host>:<port>" instead of "<address>:<port>".
-# Scrape addresses move with the network design (mgmt / VLAN 13 -> lylat-telemetry 10.55, later the zones);
-# with the address in `instance` every move started a new series. The host label comes from each job's
+# Scrape addresses move when the network design changes; with the address in `instance` every move would
+# start a new series. The host label comes from each job's
 # static_configs, so a target without one keeps its address. Devices (leaves, switches, PVE exporters, SNMP,
 # blackbox, Ceph) keep their own instance handling and are not listed.
 locals {

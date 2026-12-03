@@ -96,7 +96,7 @@ locals {
       # Ring-based scheduler discovery: every frontend enqueues on, and every querier pulls from,
       # all three schedulers, so a dashboard burst arriving on the VIP holder is executed by all
       # nodes' queriers (default 'dns' mode keeps each node on its own in-process scheduler: all
-      # queries ran on mim01 and hit the 100-request queue limit, HTTP 429). Log review 2026-11-10 #12.
+      # queries ran on the VIP holder and hit the 100-request queue limit, HTTP 429).
       query_scheduler = {
         service_discovery_mode              = "ring"
         max_outstanding_requests_per_tenant = 800
