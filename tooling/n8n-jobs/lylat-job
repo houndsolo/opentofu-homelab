@@ -1,0 +1,383 @@
+#!/usr/bin/env python3
+"""lylat-job: the only command n8n may run on a0-nix (ssh forced command, see tooling/n8n-jobs/README.md).
+
+n8n's SSH node sends a command line; sshd hands it over in SSH_ORIGINAL_COMMAND. Every answer is ONE JSON object
+on stdout. Long jobs run detached (n8n's ssh session may drop: a network change, an n8n restart, a k8s upgrade
+of the cluster n8n itself runs on) and are polled with `status <run>`.
+
+  health                      repo state, running tofu, enabled jobs
+  versions                    pinned versions in the repo + where upstream publishes new ones
+  vyos-order [scope]          VyOS upgrade order (scope: fabric | services | fw-wan | all)
+  start drift [root ...]      tofu plan of main (as committed) against reality, every root or the named ones
+  start plan <branch>         tofu plan of a Forgejo branch, only the roots its diff touches
+  start apply <plan-run>      re-plan on main and apply when it matches the approved plan  (disabled by default)
+  start vyos-upgrade <host> <image-url>                                                 (disabled by default)
+  status <run>                state (running | ok | changes | failed | refused), result, last log lines
+  runs                        the last 20 runs
+
+Read-only jobs are always allowed. Jobs that change anything run only when listed in ENABLE_FILE (one name per
+line, e.g. `apply`), so the owner switches them on by hand on a0-nix, never from n8n.
+"""
+import datetime, json, os, re, secrets, shlex, shutil, signal, subprocess, sys, time
+from pathlib import Path
+
+HOME = Path.home()
+REPO = HOME / "network_automation/tofu/opentofu-homelab"
+WT_BASE = REPO.parent
+RUNS = HOME / "n8n-jobs/runs"
+PLAN_WORKTREE = HOME / "n8n-jobs/plan-worktree.sh"
+ENABLE_FILE = HOME / ".config/lylat/n8n-jobs.enable"
+# Dependency order, as tooling/walk-roots.sh, plus the Talos roots.
+ROOTS = ["proxmox-download-files", "proxmox-network", "proxmox-settings", "fabric-vms", "fabric-spines",
+         "fabric-leaves", "services-vms", "certs", "services-config", "monitoring-config", "workloads",
+         "miner-vms", "talos", "talos-addons"]
+ROOT_TIMEOUT = 20 * 60
+GUARDED = {"apply", "vyos-upgrade"}
+
+
+def out(obj, code=0):
+    print(json.dumps(obj, indent=None, default=str))
+    sys.exit(code)
+
+
+def enabled():
+    try:
+        return {l.strip() for l in ENABLE_FILE.read_text().splitlines() if l.strip() and not l.startswith("#")}
+    except FileNotFoundError:
+        return set()
+
+
+def git(*args, cwd=REPO, check=True):
+    return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, check=check).stdout.strip()
+
+
+def tofu_running():
+    r = subprocess.run(["pgrep", "-af", r"tofu (apply|destroy)"], capture_output=True, text=True)
+    return [l for l in r.stdout.splitlines() if "pgrep" not in l]
+
+
+# ---------------------------------------------------------------- instant jobs
+def job_health(_):
+    dirty = git("status", "--porcelain").splitlines()
+    last = sorted(RUNS.glob("*-drift-*"))[-1:] if RUNS.exists() else []
+    out({"ok": True, "host": os.uname().nodename, "head": git("log", "-1", "--format=%h %s"),
+         "branch": git("rev-parse", "--abbrev-ref", "HEAD"), "dirty_files": [l[3:] for l in dirty],
+         "tofu_running": tofu_running(), "enabled_jobs": sorted(enabled()),
+         "last_drift_run": last[0].name if last else None})
+
+
+def tfvars_containers():
+    text = (REPO / "inventory/auto.tfvars/software-versions.auto.tfvars").read_text()
+    found = {}
+    for m in re.finditer(r'^\s*(\w+)\s*=\s*\{\s*image\s*=\s*"([^"]+)",\s*version\s*=\s*"([^"]+)"', text, re.M):
+        found[m.group(1)] = {"image": m.group(2), "version": m.group(3)}
+    for m in re.finditer(r'^\s*(\w+)\s*=\s*\{\s*#?[^\n]*\n\s*image\s*=\s*"([^"]+)"\n\s*version\s*=\s*"([^"]+)"', text, re.M):
+        found.setdefault(m.group(1), {"image": m.group(2), "version": m.group(3)})
+    return found
+
+
+def grep1(path, pattern):
+    try:
+        m = re.search(pattern, (REPO / path).read_text(), re.M)
+        return m.group(1) if m else None
+    except FileNotFoundError:
+        return None
+
+
+# Where each component's upstream announces releases: github repo (releases/latest) or a special source.
+UPSTREAM = {
+    "prometheus": "prometheus/prometheus", "alertmanager": "prometheus/alertmanager",
+    "blackbox_exporter": "prometheus/blackbox_exporter", "snmp_exporter": "prometheus/snmp_exporter",
+    "json_exporter": "prometheus-community/json_exporter", "node_exporter": "prometheus/node_exporter",
+    "grafana": "grafana/grafana", "mimir": "grafana/mimir", "loki": "grafana/loki", "alloy": "grafana/alloy",
+    "telegraf": "influxdata/telegraf", "bind_exporter": "prometheus-community/bind_exporter",
+    "nginx_exporter": "nginx/nginx-prometheus-exporter", "pve_exporter": "prometheus-pve/prometheus-pve-exporter",
+    "talos": "siderolabs/talos", "kubernetes": "kubernetes/kubernetes", "n8n": "n8n-io/n8n",
+    "xmrig": "xmrig/xmrig", "nvidia_gpu_exporter": "utkuozdemir/nvidia_gpu_exporter",
+    "vyos": "vyos/vyos-nightly-build", "routeros": "special:routeros-stable", "llama.cpp": "ggml-org/llama.cpp",
+}
+
+
+def job_versions(_):
+    comps = {}
+    for name, c in tfvars_containers().items():
+        comps[name] = {"current": c["version"], "image": c["image"],
+                       "source": "inventory/auto.tfvars/software-versions.auto.tfvars"}
+    extra = {
+        "talos": ("inventory/auto.tfvars/talos.auto.tfvars", r'talos_version\s*=\s*"([^"]+)"'),
+        "kubernetes": ("inventory/auto.tfvars/talos.auto.tfvars", r'kubernetes_version\s*=\s*"([^"]+)"'),
+        "vyos": ("inventory/auto.tfvars/vm-config.auto.tfvars", r'vyos-([0-9.]+-rolling-\d+)-generic'),
+        "n8n": ("roots/talos/manifests/n8n/n8n.yaml", r'n8nio/n8n:([0-9.]+)'),
+        "xmrig": ("ansible/xmrig.yml", r'xmrig_version:\s*"([^"]+)"'),
+        "nvidia_gpu_exporter": ("ansible/local-ai.yml", r'nvidia_gpu_exporter_version:\s*"([^"]+)"'),
+    }
+    for name, (path, pat) in extra.items():
+        v = grep1(path, pat)
+        if v:
+            comps[name] = {"current": v, "source": path}
+    # RouterOS isn't pinned in the repo: read it from a spine (both spines and the access switches run the same).
+    try:
+        r = subprocess.run([shutil.which("lylat") or str(HOME / ".local/bin/lylat"), "run", "spine-1",
+                            "/system/resource/print"], capture_output=True, text=True, timeout=30)
+        m = re.search(r"\bversion:\s*([0-9.]+)", r.stdout)
+        if m:
+            comps["routeros"] = {"current": m.group(1), "source": "live: spine-1 /system/resource/print"}
+    except Exception:
+        pass
+    for name, c in comps.items():
+        c["upstream"] = UPSTREAM.get(name)
+    out({"ok": True, "head": git("log", "-1", "--format=%h"), "components": comps})
+
+
+def lylat_vyos():
+    r = subprocess.run([shutil.which("lylat") or str(HOME / ".local/bin/lylat"), "list"], capture_output=True, text=True)
+    hosts = []
+    for line in r.stdout.splitlines()[1:]:
+        f = line.split()
+        if len(f) >= 3 and f[2] == "vyos":
+            hosts.append({"name": f[0].split(",")[0], "ip": f[1], "desc": " ".join(f[4:])})
+    return hosts
+
+
+def job_vyos_order(args):
+    scope = args[0] if args else "fabric"
+    hosts = {h["name"]: h for h in lylat_vyos()}
+    order = []
+    if scope in ("fabric", "all"):
+        # Canary first (leaf-11 on fichina, as in every fabric change), then the VTEPs one by one, then the external
+        # leaves (border/L2) one at a time so one path to the outside stays up. leaf-20 (greatfox) only if it's on.
+        order += [{"host": "leaf-11", "stage": "canary"}]
+        order += [{"host": f"leaf-{i}", "stage": "vtep"} for i in (12, 13, 14, 15, 16, 17, 20)]
+        order += [{"host": h, "stage": "external"} for h in ("leaf-18", "leaf-42", "leaf-19")]
+    if scope in ("services", "all"):
+        order += [{"host": "dhcp02", "stage": "service-pair"}, {"host": "dhcp01", "stage": "service-pair"}]
+    if scope in ("fw-wan", "all"):
+        order += [{"host": "fw-wan", "stage": "edge (own maintenance window)"}]
+    for o in order:
+        o.update(hosts.get(o["host"], {"ip": None, "desc": "not in lylat inventory"}))
+    out({"ok": True, "scope": scope, "order": order,
+         "gates": {"bgp": 'min(frr_bgp_peer_state{host="<host>"}) == 1 (every BGP session established)',
+                   "bfd": 'min(frr_bfd_peer_state{host="<host>"})',
+                   "up": 'up{job="vyos-node",host="<host>"} == 1'}})
+
+
+# ---------------------------------------------------------------- detached jobs
+def new_run(kind, args):
+    RUNS.mkdir(parents=True, exist_ok=True)
+    rid = f"{datetime.datetime.now(datetime.timezone.utc):%Y%m%dT%H%M%SZ}-{kind}-{secrets.token_hex(3)}"
+    d = RUNS / rid
+    d.mkdir()
+    (d / "meta.json").write_text(json.dumps({"run": rid, "kind": kind, "args": args, "started": time.time(),
+                                              "state": "running"}))
+    return rid, d
+
+
+def set_state(d, state, result=None):
+    meta = json.loads((d / "meta.json").read_text())
+    meta.update({"state": state, "finished": time.time()})
+    (d / "meta.json").write_text(json.dumps(meta))
+    if result is not None:
+        (d / "result.json").write_text(json.dumps(result, indent=1))
+
+
+def job_start(args):
+    if not args:
+        out({"ok": False, "error": "start: which job?"}, 2)
+    kind, rest = args[0], args[1:]
+    if kind not in ("drift", "plan", "apply", "vyos-upgrade"):
+        out({"ok": False, "error": f"unknown job {kind}"}, 2)
+    if kind in GUARDED and kind not in enabled():
+        out({"ok": False, "state": "refused", "error": f"job '{kind}' is disabled: add it to {ENABLE_FILE} on a0-nix"})
+    for a in rest:  # arguments are names, branch names, run ids, URLs: nothing a shell could misread
+        if not re.fullmatch(r"[A-Za-z0-9._:/@+=-]{1,300}", a):
+            out({"ok": False, "error": f"bad argument {a!r}"}, 2)
+    rid, d = new_run(kind, rest)
+    # Detach: own session, stdio to the run's log, survives the ssh session.
+    log = open(d / "log", "ab")
+    env = {k: v for k, v in os.environ.items() if not k.startswith("SSH_")}
+    subprocess.Popen([sys.executable, __file__, "_run", rid], stdin=subprocess.DEVNULL, stdout=log, stderr=log,
+                     start_new_session=True, cwd=str(HOME), env=env)
+    out({"ok": True, "run": rid, "state": "running", "poll": f"status {rid}"})
+
+
+def worktree(task, base):
+    """A plan-only worktree (state copies, secret links, inited roots): plan-worktree.sh, as for agent work."""
+    w = WT_BASE / f"wt-{task}"
+    subprocess.run(["direnv", "exec", str(REPO), "bash", str(PLAN_WORKTREE), task, base], cwd=REPO, check=True,
+                   capture_output=True, text=True, timeout=20 * 60)
+    return w
+
+
+def drop_worktree(task):
+    subprocess.run(["git", "worktree", "remove", "--force", str(WT_BASE / f"wt-{task}")], cwd=REPO,
+                   capture_output=True)
+    subprocess.run(["git", "branch", "-D", task], cwd=REPO, capture_output=True)
+
+
+def plan_root(w, root, planfile=None):
+    """tofu plan of one root in worktree w: {root, exit, summary, changes[], error}."""
+    cmd = ["tofu", "plan", "-lock=false", "-input=false", "-no-color", "-detailed-exitcode"]
+    if planfile:
+        cmd.append(f"-out={planfile}")
+    env = dict(os.environ, TF_CLI_CONFIG_FILE=str(w / "tooling/local-provider.generated.tfrc"))
+    if not Path(env["TF_CLI_CONFIG_FILE"]).exists():
+        env["TF_CLI_CONFIG_FILE"] = str(REPO / "tooling/local-provider.generated.tfrc")
+    t0 = time.time()
+    try:
+        r = subprocess.run(["direnv", "exec", str(REPO), *cmd], cwd=w / "roots" / root, capture_output=True,
+                           text=True, timeout=ROOT_TIMEOUT, env=env)
+        text, code = r.stdout + r.stderr, r.returncode
+    except subprocess.TimeoutExpired:
+        text, code = "timeout", 1
+    changes = [l[4:] for l in text.splitlines() if l.startswith("  # ") and not l.startswith("  # (")]
+    summary = next((l for l in text.splitlines() if l.startswith(("Plan:", "No changes."))), None)
+    errors = [l for l in text.splitlines() if l.startswith(("Error:", "│ Error"))][:5]
+    print(f"[{root}] exit={code} {summary or ''} {len(changes)} changes in {time.time() - t0:.0f}s", flush=True)
+    return {"root": root, "exit": code, "summary": summary, "changes": changes[:200], "errors": errors,
+            "seconds": round(time.time() - t0)}
+
+
+def run_drift(d, args):
+    roots = args or ROOTS
+    task = f"n8n-drift-{d.name[-6:]}"
+    try:
+        w = worktree(task, "main")
+        results = [plan_root(w, r) for r in roots]
+    finally:
+        drop_worktree(task)
+    drifted = [r for r in results if r["exit"] == 2]
+    failed = [r for r in results if r["exit"] not in (0, 2)]
+    result = {"head": git("log", "-1", "--format=%h %s", "main"), "roots": results,
+              "drifted": [r["root"] for r in drifted], "failed": [r["root"] for r in failed],
+              "main_dirty": [l[3:] for l in git("status", "--porcelain").splitlines()]}
+    set_state(d, "failed" if failed else ("changes" if drifted else "ok"), result)
+
+
+def roots_touched(base, branch):
+    files = git("diff", "--name-only", f"{base}...{branch}").splitlines()
+    roots = set()
+    for f in files:
+        m = re.match(r"roots/([^/]+)/", f)
+        if m and m.group(1) in ROOTS:
+            roots.add(m.group(1))
+            continue
+        hit = False
+        for r in ROOTS:  # a root uses the file when it links it (inventory tfvars) or sources its module
+            rdir = REPO / "roots" / r
+            for p in rdir.glob("*"):
+                if p.is_symlink() and os.path.normpath(p.parent / os.readlink(p)) == str(REPO / f):
+                    roots.add(r); hit = True
+            mod = re.match(r"(modules/[^/]+/[^/]+)/", f)
+            if mod and any(mod.group(1) in t.read_text() for t in rdir.glob("*.tf")):
+                roots.add(r); hit = True
+        if not hit and not f.endswith((".md", ".py")) and not f.startswith(("ansible/", "tooling/", "docs/")):
+            roots.update(ROOTS)  # unknown reach: plan everything rather than miss a root
+    return [r for r in ROOTS if r in roots], files
+
+
+def run_plan(d, args):
+    branch = args[0]
+    git("fetch", "-q", "origin", branch)
+    ref = f"origin/{branch}"
+    roots, files = roots_touched("main", ref)
+    task = f"n8n-plan-{d.name[-6:]}"
+    plans = d / "plans"
+    plans.mkdir()
+    try:
+        w = worktree(task, ref)
+        results = [plan_root(w, r, planfile=str(plans / f"{r}.tfplan")) for r in roots]
+    finally:
+        drop_worktree(task)
+    failed = [r for r in results if r["exit"] not in (0, 2)]
+    result = {"branch": branch, "commit": git("rev-parse", "--short", ref), "files": files, "roots": results,
+              "changed_roots": [r["root"] for r in results if r["exit"] == 2],
+              "failed": [r["root"] for r in failed]}
+    set_state(d, "failed" if failed else ("changes" if result["changed_roots"] else "ok"), result)
+
+
+def run_apply(d, args):
+    """Apply an approved plan run: only after the branch is merged into main and only if main's fresh plan has
+    exactly the reviewed changes. Applies in the main checkout (where the state lives), one root at a time."""
+    src = RUNS / args[0]
+    reviewed = json.loads((src / "result.json").read_text())
+    if git("status", "--porcelain"):
+        return set_state(d, "refused", {"error": "main checkout not clean"})
+    if git("rev-parse", "--abbrev-ref", "HEAD") != "main":
+        return set_state(d, "refused", {"error": "main checkout is not on branch main"})
+    # The PR was merged on Forgejo: bring the checkout up to it (fast-forward only, never a merge commit here).
+    git("fetch", "-q", "origin", "main")
+    if subprocess.run(["git", "merge", "--ff-only", "-q", "origin/main"], cwd=REPO).returncode:
+        return set_state(d, "refused", {"error": "main can't fast-forward to origin/main (local commits?)"})
+    if subprocess.run(["git", "merge-base", "--is-ancestor", reviewed["commit"], "main"], cwd=REPO).returncode:
+        return set_state(d, "refused", {"error": f"commit {reviewed['commit']} is not merged into main yet"})
+    if tofu_running():
+        return set_state(d, "refused", {"error": "another tofu apply is running"})
+    done = []
+    for r in reviewed["roots"]:
+        if r["exit"] != 2:
+            continue
+        fresh = plan_root(REPO, r["root"], planfile=str(d / f"{r['root']}.tfplan"))
+        if sorted(fresh["changes"]) != sorted(r["changes"]):
+            return set_state(d, "refused", {"error": f"{r['root']}: plan on main differs from the reviewed plan",
+                                            "reviewed": r["changes"], "now": fresh["changes"], "applied": done})
+        a = subprocess.run(["direnv", "exec", str(REPO), "tofu", "apply", "-no-color", "-input=false",
+                            "-parallelism=1", str(d / f"{r['root']}.tfplan")], cwd=REPO / "roots" / r["root"],
+                           capture_output=True, text=True, timeout=60 * 60)
+        print(a.stdout[-4000:], a.stderr[-2000:], flush=True)
+        done.append({"root": r["root"], "exit": a.returncode,
+                     "summary": next((l for l in a.stdout.splitlines() if l.startswith("Apply complete")), None)})
+        if a.returncode:
+            return set_state(d, "failed", {"applied": done})
+    set_state(d, "ok", {"applied": done})
+
+
+def run_vyos_upgrade(d, args):
+    set_state(d, "refused", {"error": "vyos-upgrade is a stub: wire in the image build (vyos-build-vm) and the "
+                                      "`add system image` + reboot procedure before enabling it", "args": args})
+
+
+def job_internal_run(args):
+    d = RUNS / args[0]
+    meta = json.loads((d / "meta.json").read_text())
+    fn = {"drift": run_drift, "plan": run_plan, "apply": run_apply, "vyos-upgrade": run_vyos_upgrade}[meta["kind"]]
+    try:
+        fn(d, meta["args"])
+    except Exception as e:  # recorded for n8n, never a silent hang
+        set_state(d, "failed", {"error": f"{type(e).__name__}: {e}"})
+
+
+def job_status(args):
+    d = RUNS / (args[0] if args else "")
+    if not args or not (d / "meta.json").exists():
+        out({"ok": False, "error": "unknown run"}, 2)
+    meta = json.loads((d / "meta.json").read_text())
+    res = json.loads((d / "result.json").read_text()) if (d / "result.json").exists() else None
+    log = (d / "log").read_text(errors="replace").splitlines()[-15:] if (d / "log").exists() else []
+    out({"ok": True, **meta, "elapsed": round((meta.get("finished") or time.time()) - meta["started"]),
+         "result": res, "log_tail": log})
+
+
+def job_runs(_):
+    items = []
+    for d in sorted(RUNS.glob("*"))[-20:] if RUNS.exists() else []:
+        try:
+            items.append(json.loads((d / "meta.json").read_text()))
+        except Exception:
+            pass
+    out({"ok": True, "runs": items})
+
+
+JOBS = {"health": job_health, "versions": job_versions, "vyos-order": job_vyos_order, "start": job_start,
+        "status": job_status, "runs": job_runs, "_run": job_internal_run}
+
+if __name__ == "__main__":
+    line = os.environ.get("SSH_ORIGINAL_COMMAND") or " ".join(shlex.quote(a) for a in sys.argv[1:])
+    # n8n's SSH node (node-ssh) sends `cd <cwd> ; <command>`: drop that prefix, nothing else of a shell is honoured.
+    line = re.sub(r"^\s*cd\s+\S+\s*(;|&&)\s*", "", line)
+    try:
+        words = shlex.split(line)
+    except ValueError:
+        out({"ok": False, "error": "unparsable command"}, 2)
+    if not words or words[0] not in JOBS or (words[0] == "_run" and "SSH_ORIGINAL_COMMAND" in os.environ):
+        out({"ok": False, "error": "usage: " + " | ".join(k for k in JOBS if not k.startswith("_"))}, 2)
+    JOBS[words[0]](words[1:])

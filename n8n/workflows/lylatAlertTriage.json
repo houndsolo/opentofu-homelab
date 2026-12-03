@@ -1,0 +1,257 @@
+{
+  "id": "lylatAlertTriage",
+  "name": "alerts · Alertmanager webhook → triage → ntfy",
+  "active": false,
+  "nodes": [
+    {
+      "id": "2bc26fe3-f837-44a7-a6d4-022839150079",
+      "name": "Note 0",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -560,
+        -120
+      ],
+      "parameters": {
+        "content": "## Alertmanager → n8n → ntfy (with a local-LLM first look)\nToday Alertmanager's receiver is `null`: alerts fire and nobody hears. This gives them a voice.\n\n**To switch it on** (monitoring-config, alertmanager.yml): a receiver\n```yaml\n- name: n8n\n  webhook_configs:\n    - url: https://n8n.lylat.space/webhook/alertmanager\n      send_resolved: true\n      http_config:\n        authorization: { credentials_file: /etc/alertmanager/n8n.token }   # Bearer token\n```\nThe token is in `~/n8n-jobs/secrets/alertmanager-webhook.token` on a0-nix (n8n credential\n\"Alertmanager → n8n webhook token\"). Then activate this workflow.\n\n**Steps:** split the group into alerts → drop known noise (greatfox/leaf-20/gf.pbs being off on purpose, the\nWatchdog) → dedupe (same alert + same status within 6 h is sent once; workflow static data, only in active\nmode) → firing alerts get a 3-line \"likely cause / first checks\" from the local qwen on the V100 (best effort:\nif the LLM is down or slow the alert still goes out) → ntfy with priority by severity. Resolved alerts go out\nquietly (priority 2).",
+        "width": 540,
+        "height": 600,
+        "color": 6
+      }
+    },
+    {
+      "id": "945e1bbf-f5a9-4234-9480-da0e406a20f0",
+      "name": "Alertmanager webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        60,
+        220
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "alertmanager",
+        "authentication": "headerAuth",
+        "responseMode": "onReceived",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "lylatAmHookAuth1",
+          "name": "Alertmanager → n8n webhook token"
+        }
+      },
+      "webhookId": "0b56e8cc-f21a-4ca7-a69b-aa38d6cea93a"
+    },
+    {
+      "id": "a7a9266e-0f16-41c9-81c0-fa36767d371c",
+      "name": "Split, drop noise, dedupe",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        300,
+        220
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// Alertmanager sends one group: { status, alerts: [ { status, labels, annotations, startsAt, endsAt, fingerprint } ] }\nconst NOISE = [\n  // greatfox (standalone PVE) is powered off on purpose, often at night: its own targets and what runs on it.\n  a => /greatfox|leaf-20|gf\\.pbs/.test(a.labels.host || a.labels.instance || ''),\n  a => a.labels.alertname === 'Watchdog' || a.labels.alertname === 'InfoInhibitor',\n];\nconst REPEAT_HOURS = 6;\nconst seen = $getWorkflowStaticData('global');           // persists between runs of the ACTIVE workflow\nseen.alerts = seen.alerts || {};\nconst now = Date.now();\nfor (const [k, t] of Object.entries(seen.alerts)) if (now - t > 7 * 86400e3) delete seen.alerts[k];\n\nconst body = $input.first().json.body || {};\nconst out = [];\nfor (const a of body.alerts || []) {\n  a.labels = a.labels || {}; a.annotations = a.annotations || {};\n  if (NOISE.some(f => f(a))) continue;\n  const key = `${a.fingerprint}|${a.status}`;\n  if (seen.alerts[key] && now - seen.alerts[key] < REPEAT_HOURS * 3600e3) continue;\n  seen.alerts[key] = now;\n  out.push({ json: {\n    status: a.status,                                   // firing | resolved\n    alertname: a.labels.alertname,\n    severity: a.labels.severity || 'warning',\n    host: a.labels.host || a.labels.instance || a.labels.job || '?',\n    summary: a.annotations.summary || a.annotations.description || '',\n    labels: a.labels,\n    startsAt: a.startsAt,\n    generatorURL: a.generatorURL,\n  }});\n}\nreturn out;\n"
+      }
+    },
+    {
+      "id": "408cb458-5122-41b1-8d86-ca3b3a2031b8",
+      "name": "Firing?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        540,
+        220
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "f5097704-f2a5-4eb9-a566-94c78c9b3ec5",
+              "leftValue": "={{ $json.status }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": "firing"
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "7c4e7743-d283-47c0-9324-eac16c97de63",
+      "name": "Local LLM: likely cause + first checks",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        780,
+        120
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://10.12.0.10:8080/v1/chat/completions",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: 'qwen3.8-27b-v100', max_tokens: 220, temperature: 0.2, messages: [{ role: 'system', content: 'You are the on-call helper for a homelab (Proxmox+Ceph, VyOS EVPN leaves, MikroTik spines, Talos Kubernetes, Prometheus/Loki). Given one Prometheus alert, answer in at most 3 short lines: 1) most likely cause, 2) first two things to check (commands or dashboards). No preamble. If unsure, say so.' },{ role: 'user', content: 'Alert ' + $json.alertname + ' (' + $json.severity + ') on ' + $json.host + ': ' + $json.summary + '\\nLabels: ' + JSON.stringify($json.labels) }] }) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": false
+    },
+    {
+      "id": "906eb6d8-8bf1-41e3-87e8-064fa764145b",
+      "name": "Format firing",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1020,
+        120
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// Pair each LLM answer with its alert (same order); an LLM error leaves the hint empty, the alert still goes out.\nconst alerts = $('Firing?').all();\nconst PRIO = { critical: 5, warning: 4, info: 2 };\nreturn $input.all().map((r, i) => {\n  const a = alerts[i].json;\n  const hint = r.json?.choices?.[0]?.message?.content?.trim();\n  return { json: {\n    title: `${a.severity.toUpperCase()}: ${a.alertname} on ${a.host}`,\n    message: `${a.summary}${hint ? `\\n\\n**First look (local qwen, may be wrong):**\\n${hint}` : ''}\\n\\n_since ${a.startsAt}_`,\n    priority: PRIO[a.severity] || 3,\n    tags: a.severity === 'critical' ? ['rotating_light'] : ['warning'],\n    click: 'https://grafana.lylat.space/alerting/list',\n  }};\n});\n"
+      }
+    },
+    {
+      "id": "227a03dc-a75c-49dd-a8b4-2de5d6d2f126",
+      "name": "Format resolved",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        780,
+        340
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "return $input.all().map(i => ({ json: {\n  title: `resolved: ${i.json.alertname} on ${i.json.host}`,\n  message: i.json.summary || 'resolved', priority: 2, tags: ['white_check_mark'],\n  click: 'https://grafana.lylat.space/alerting/list',\n}}));\n"
+      }
+    },
+    {
+      "id": "71195e69-69e0-4221-8b80-987a91ffcbf9",
+      "name": "ntfy: alert",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1260,
+        220
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://ntfy.lylat.space",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ topic: 'lylat-ops', title: $json.title, message: $json.message, priority: $json.priority, tags: $json.tags, markdown: true, click: $json.click }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Alertmanager webhook": {
+      "main": [
+        [
+          {
+            "node": "Split, drop noise, dedupe",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split, drop noise, dedupe": {
+      "main": [
+        [
+          {
+            "node": "Firing?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Firing?": {
+      "main": [
+        [
+          {
+            "node": "Local LLM: likely cause + first checks",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Format resolved",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Local LLM: likely cause + first checks": {
+      "main": [
+        [
+          {
+            "node": "Format firing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format firing": {
+      "main": [
+        [
+          {
+            "node": "ntfy: alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format resolved": {
+      "main": [
+        [
+          {
+            "node": "ntfy: alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "timezone": "America/New_York",
+    "callerPolicy": "workflowsFromSameOwner",
+    "saveDataSuccessExecution": "all"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "tags": []
+}

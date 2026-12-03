@@ -1,0 +1,357 @@
+{
+  "id": "lylatLibJobWait1",
+  "name": "lib · a0-nix job (start + wait)",
+  "active": false,
+  "nodes": [
+    {
+      "id": "ae6d79ed-28be-4b66-b402-890f50758b0d",
+      "name": "Note 0",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -460,
+        -80
+      ],
+      "parameters": {
+        "content": "## a0-nix job: start, then poll until it finishes\nCalled by the other workflows (Execute Workflow node, workflow id `lylatLibJobWait1`) with ONE item:\n\n```json\n{ \"job\": \"drift\", \"args\": [\"miner-vms\"], \"max_minutes\": 90, \"poll_seconds\": 30 }\n```\n\n1. **Start job** runs `start <job> <args>` through the forced-command runner on a0-nix\n   (`~/n8n-jobs/lylat-job`, repo `tooling/n8n-jobs/`). It answers at once with a run id; the job itself\n   runs detached on a0-nix, so an ssh drop or an n8n restart never kills a half-done plan/apply.\n2. **Poll status** every `poll_seconds` until the state isn't `running` or `max_minutes` passed.\n3. Returns `{ run, state, result, log_tail, elapsed, timed_out }`.\n   state: `ok` (nothing to do) · `changes` (plan has changes) · `failed` · `refused` (guarded job disabled,\n   main dirty, ...) · `running` + `timed_out: true`.\n\nGuarded jobs (`apply`, `vyos-upgrade`) only run when listed in `~/.config/lylat/n8n-jobs.enable` on a0-nix:\nthe owner switches them on there, never from n8n.",
+        "width": 520,
+        "height": 520,
+        "color": 5
+      }
+    },
+    {
+      "id": "815f4daf-eea7-4a93-b2db-d67c2da52250",
+      "name": "Called by another workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1,
+      "position": [
+        100,
+        200
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "8c37e275-dbf0-461b-953d-880aad608d26",
+      "name": "Validate input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        320,
+        200
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// One job per call. Arguments are plain words (the runner rejects anything a shell could misread).\nconst i = $input.first().json;\nconst jobs = ['drift', 'plan', 'apply', 'vyos-upgrade'];\nif (!jobs.includes(i.job)) throw new Error(`unknown job \"${i.job}\" (allowed: ${jobs.join(', ')})`);\nconst args = (i.args || []).map(String);\nfor (const a of args) if (!/^[A-Za-z0-9._:\\/@+=-]{1,300}$/.test(a)) throw new Error(`bad argument ${a}`);\nconst maxMinutes = Number(i.max_minutes || 60);\nreturn [{ json: {\n  job: i.job, args,\n  command: ['start', i.job, ...args].join(' '),\n  poll_seconds: Number(i.poll_seconds || 30),\n  deadline: Date.now() + maxMinutes * 60 * 1000,\n  max_minutes: maxMinutes,\n}}];\n"
+      }
+    },
+    {
+      "id": "1186f4bd-18fe-4677-a1d1-38126486e198",
+      "name": "Start job",
+      "type": "n8n-nodes-base.ssh",
+      "typeVersion": 1,
+      "position": [
+        540,
+        200
+      ],
+      "parameters": {
+        "authentication": "privateKey",
+        "command": "={{ $json.command }}",
+        "cwd": "/"
+      },
+      "credentials": {
+        "sshPrivateKey": {
+          "id": "lylatSshA0nix001",
+          "name": "a0-nix · lylat-job"
+        }
+      }
+    },
+    {
+      "id": "a7c251fe-c934-4984-a182-edea8505ef81",
+      "name": "Parse start",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        760,
+        200
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const ctx = $('Validate input').first().json;\nconst raw = $input.first().json.stdout || '';\nlet r;\ntry { r = JSON.parse(raw); } catch (e) { throw new Error(`runner answered no JSON: ${raw.slice(0, 300)} ${$input.first().json.stderr || ''}`); }\nif (!r.ok) return [{ json: { ...ctx, run: null, state: r.state || 'refused', result: { error: r.error }, log_tail: [] } }];\nreturn [{ json: { ...ctx, run: r.run, state: 'running' } }];\n"
+      }
+    },
+    {
+      "id": "383243a2-49bf-43a6-a2f3-35f327b7d7ac",
+      "name": "Started?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        980,
+        200
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "ae992d46-ebcb-4575-a3b0-7922ee09dd6a",
+              "leftValue": "={{ $json.run }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "1d8e4779-274e-49d8-b2c8-b9f51b9430cd",
+      "name": "Wait poll interval",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1200,
+        100
+      ],
+      "parameters": {
+        "amount": "={{ $json.poll_seconds }}",
+        "unit": "seconds"
+      },
+      "webhookId": "f86f9a0e-5046-47df-b5c1-a831ecd3782f"
+    },
+    {
+      "id": "283536ec-e1a4-4c5c-befe-023e5b60fba6",
+      "name": "Poll status",
+      "type": "n8n-nodes-base.ssh",
+      "typeVersion": 1,
+      "position": [
+        1420,
+        100
+      ],
+      "parameters": {
+        "authentication": "privateKey",
+        "command": "={{ 'status ' + $json.run }}",
+        "cwd": "/"
+      },
+      "credentials": {
+        "sshPrivateKey": {
+          "id": "lylatSshA0nix001",
+          "name": "a0-nix · lylat-job"
+        }
+      }
+    },
+    {
+      "id": "0a374581-cfa0-409f-bd91-40c0e75deb24",
+      "name": "Parse status",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1640,
+        100
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const ctx = $('Wait poll interval').first().json;   // run id, deadline, poll interval travel along the loop\nconst raw = $input.first().json.stdout || '';\nlet r;\ntry { r = JSON.parse(raw); } catch (e) { r = { ok: false, state: 'running', error: `bad status answer: ${raw.slice(0, 200)}` }; }\nreturn [{ json: {\n  ...ctx,\n  state: r.state || 'running',\n  elapsed: r.elapsed, result: r.result || null, log_tail: r.log_tail || [],\n  timed_out: (r.state === 'running' && Date.now() > ctx.deadline),\n}}];\n"
+      }
+    },
+    {
+      "id": "39b76602-e6e8-4989-a348-c37acfb9f513",
+      "name": "Still running?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1860,
+        100
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "3db28b73-4caf-4972-a242-90914e9652e6",
+              "leftValue": "={{ $json.state }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": "running"
+            },
+            {
+              "id": "f68a13ca-b7be-44a0-b14d-a32a90cf0e4c",
+              "leftValue": "={{ $json.timed_out }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "false",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "601c5535-1aa0-4903-ab82-45eccd50d4eb",
+      "name": "Return result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2100,
+        220
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const j = $input.first().json;\nreturn [{ json: {\n  job: j.job, args: j.args, run: j.run, state: j.state, elapsed: j.elapsed ?? 0,\n  timed_out: !!j.timed_out, result: j.result, log_tail: j.log_tail || [],\n}}];\n"
+      }
+    }
+  ],
+  "connections": {
+    "Called by another workflow": {
+      "main": [
+        [
+          {
+            "node": "Validate input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate input": {
+      "main": [
+        [
+          {
+            "node": "Start job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start job": {
+      "main": [
+        [
+          {
+            "node": "Parse start",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse start": {
+      "main": [
+        [
+          {
+            "node": "Started?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Started?": {
+      "main": [
+        [
+          {
+            "node": "Wait poll interval",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Return result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait poll interval": {
+      "main": [
+        [
+          {
+            "node": "Poll status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Poll status": {
+      "main": [
+        [
+          {
+            "node": "Parse status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse status": {
+      "main": [
+        [
+          {
+            "node": "Still running?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Still running?": {
+      "main": [
+        [
+          {
+            "node": "Wait poll interval",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Return result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "timezone": "America/New_York",
+    "callerPolicy": "workflowsFromSameOwner",
+    "saveDataSuccessExecution": "all"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "tags": []
+}

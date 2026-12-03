@@ -1,0 +1,351 @@
+{
+  "id": "lylatReleaseWatch",
+  "name": "watch · upstream releases → digest",
+  "active": false,
+  "nodes": [
+    {
+      "id": "e8007232-3d6b-4d09-ac7f-028c820f3b7a",
+      "name": "Note 0",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -560,
+        -140
+      ],
+      "parameters": {
+        "content": "## Upstream release watch (read-only)\nDaily at 08:15: what we run vs what upstream published.\n\n1. **Pinned versions** from the runner (`versions`): every container in software-versions.auto.tfvars, Talos,\n   Kubernetes, the VyOS image, n8n, xmrig, nvidia_gpu_exporter, plus RouterOS read live from spine-1.\n2. **Latest upstream**: GitHub `releases/latest` per repo (VyOS: newest nightly of vyos/vyos-nightly-build),\n   RouterOS from upgrade.mikrotik.com (stable channel). Unauthenticated GitHub allows 60 calls/h: ~30 per run.\n3. **Compare**: numeric version compare (v-prefix and distro suffixes like `-ls372`, `-fpm` ignored); VyOS by\n   build date. Tags that don't parse are skipped, never guessed.\n4. **Only news**: each component+version is reported once (workflow static data).\n5. **Local LLM summary** of the release notes (breaking changes / upgrade notes, 4 bullets) for at most\n   6 components per day, then one ntfy digest. Use it to decide; the upgrade itself is a PR (change pipeline)\n   or the VyOS rollout.",
+        "width": 520,
+        "height": 560,
+        "color": 4
+      }
+    },
+    {
+      "id": "08a12b39-abe1-49ff-b86b-e2d5d9ea1ec9",
+      "name": "Daily 08:15",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        120
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "15 8 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "40eb7683-6408-42f0-ac27-50154a6a66fd",
+      "name": "Run now (manual)",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        320
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "9674d93e-e0b5-4ebf-b885-6c96e11ebc10",
+      "name": "Pinned versions (a0-nix)",
+      "type": "n8n-nodes-base.ssh",
+      "typeVersion": 1,
+      "position": [
+        220,
+        220
+      ],
+      "parameters": {
+        "authentication": "privateKey",
+        "command": "versions",
+        "cwd": "/"
+      },
+      "credentials": {
+        "sshPrivateKey": {
+          "id": "lylatSshA0nix001",
+          "name": "a0-nix · lylat-job"
+        }
+      }
+    },
+    {
+      "id": "4105b821-96d2-4f5e-837b-3fe4b370dec3",
+      "name": "Components → items",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        220
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const v = JSON.parse($input.first().json.stdout);\nreturn Object.entries(v.components)\n  .filter(([, c]) => c.upstream && !c.upstream.startsWith('special:'))\n  .map(([name, c]) => ({ json: {\n    name, current: c.current, source: c.source, repo: c.upstream,\n    // VyOS publishes nightlies as normal releases: take the newest one, not \"latest\".\n    url: name === 'vyos' ? `https://api.github.com/repos/${c.upstream}/releases?per_page=1`\n                         : `https://api.github.com/repos/${c.upstream}/releases/latest`,\n  }}))\n  .concat(v.components.routeros ? [{ json: { name: 'routeros', current: v.components.routeros.current,\n    source: v.components.routeros.source, repo: 'mikrotik', url: 'https://upgrade.mikrotik.com/routeros/NEWESTa7.stable' } }] : []);\n"
+      }
+    },
+    {
+      "id": "220c4665-a341-45bd-ac00-228edda3d29e",
+      "name": "Latest upstream release",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        220
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.url }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "lylat-n8n-release-watch"
+            },
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 20000,
+          "batching": {
+            "batch": {
+              "batchSize": 5,
+              "batchInterval": 1000
+            }
+          },
+          "response": {
+            "response": {
+              "responseFormat": "autodetect"
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "1eb78422-72b7-4a83-92cd-74da2b791540",
+      "name": "Compare + only news",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        220
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const comps = $('Components → items').all().map(i => i.json);\nconst seen = $getWorkflowStaticData('global'); seen.reported = seen.reported || {};\nconst num = s => (String(s).replace(/^v/, '').match(/^\\d+(\\.\\d+)*/) || [null])[0];\nconst cmp = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number);\n  for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d; } return 0; };\nconst vyosDate = s => { const m = String(s).match(/(20\\d{2})[.]?(\\d{2})[.]?(\\d{2})/); return m ? m[1] + m[2] + m[3] : null; };\nconst out = [];\n$input.all().forEach((r, i) => {\n  const c = comps[i];\n  let latest, notes = '', link = '';\n  if (c.name === 'routeros') {\n    latest = String(r.json.data || r.json || '').split(' ')[0];\n    link = 'https://mikrotik.com/download/changelogs';\n  } else {\n    const rel = Array.isArray(r.json) ? r.json[0] : r.json;\n    if (!rel || !rel.tag_name || rel.prerelease) return;\n    latest = rel.tag_name; notes = (rel.body || '').slice(0, 6000); link = rel.html_url;\n  }\n  let newer;\n  if (c.name === 'vyos') { const a = vyosDate(c.current), b = vyosDate(latest); if (!a || !b) return; newer = b > a; }\n  else { const a = num(c.current), b = num(latest); if (!a || !b) return; newer = cmp(b, a) > 0; }\n  if (!newer) return;\n  const key = `${c.name}@${latest}`;\n  if (seen.reported[key]) return;\n  seen.reported[key] = Date.now();\n  out.push({ json: { ...c, latest, notes, link } });\n});\nreturn out.slice(0, 12);\n"
+      }
+    },
+    {
+      "id": "09fbc461-8786-4888-b17b-a96e7501fae0",
+      "name": "Anything new?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        220
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "8cf66858-8650-46a1-9c65-80b6c1efdd0a",
+              "leftValue": "={{ $json.name }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "db7d2c47-301b-46e3-b0bb-6edf46970ca5",
+      "name": "Local LLM: what changed",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        140
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://10.12.0.10:8080/v1/chat/completions",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: 'qwen3.8-27b-v100', max_tokens: 200, temperature: 0.2, messages: [{ role: 'system', content: 'Summarize software release notes for a homelab operator in at most 4 short bullets: breaking changes, required upgrade steps, notable fixes. Say \"no notes\" if the text is empty. No preamble.' },{ role: 'user', content: $json.name + ' ' + $json.current + ' -> ' + $json.latest + '\\n\\n' + ($json.notes || '') }] }) }}",
+        "options": {
+          "timeout": 90000
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "85d4b0b6-8690-4002-910b-873568b2ce55",
+      "name": "Digest",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        140
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const news = $('Anything new?').all().map(i => i.json);\nconst sums = $input.all();\nconst parts = news.map((n, i) => {\n  const s = i < 6 ? (sums[i]?.json?.choices?.[0]?.message?.content || '').trim() : '';\n  return `**${n.name}** ${n.current} → **${n.latest}** ([notes](${n.link}))${s ? '\\n' + s : ''}`;\n});\nlet msg = parts.join('\\n\\n');\nif (msg.length > 3900) msg = msg.slice(0, 3900) + '\\n…';\nreturn [{ json: { title: `${news.length} upstream release(s) newer than what we run`, message: msg } }];\n"
+      }
+    },
+    {
+      "id": "24463bb3-c2b1-4120-ba70-78b13b53aceb",
+      "name": "ntfy: release digest",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1760,
+        140
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://ntfy.lylat.space",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ topic: 'lylat-ops', title: $json.title, message: $json.message, priority: 2, tags: ['package'], markdown: true }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Daily 08:15": {
+      "main": [
+        [
+          {
+            "node": "Pinned versions (a0-nix)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run now (manual)": {
+      "main": [
+        [
+          {
+            "node": "Pinned versions (a0-nix)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pinned versions (a0-nix)": {
+      "main": [
+        [
+          {
+            "node": "Components → items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Components → items": {
+      "main": [
+        [
+          {
+            "node": "Latest upstream release",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Latest upstream release": {
+      "main": [
+        [
+          {
+            "node": "Compare + only news",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compare + only news": {
+      "main": [
+        [
+          {
+            "node": "Anything new?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Anything new?": {
+      "main": [
+        [
+          {
+            "node": "Local LLM: what changed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Local LLM: what changed": {
+      "main": [
+        [
+          {
+            "node": "Digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Digest": {
+      "main": [
+        [
+          {
+            "node": "ntfy: release digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "timezone": "America/New_York",
+    "callerPolicy": "workflowsFromSameOwner",
+    "saveDataSuccessExecution": "all"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "tags": []
+}

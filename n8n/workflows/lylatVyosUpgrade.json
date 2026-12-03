@@ -1,0 +1,954 @@
+{
+  "id": "lylatVyosUpgrade",
+  "name": "upgrade · VyOS rolling (canary → fabric)",
+  "active": false,
+  "nodes": [
+    {
+      "id": "99dbebe3-08cc-4344-82f7-7fd291966339",
+      "name": "Note 0",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -620,
+        -160
+      ],
+      "parameters": {
+        "content": "## VyOS rolling upgrade: canary first, health gate after every host\nManual only (no schedule: you pick the image and the time).\n\n1. **Upgrade parameters**: image URL (built on vyos-build-vm or a nightly), scope `fabric` | `services` |\n   `fw-wan`, pause after the canary, settle time, gate timeout.\n2. **Upgrade order** from the runner (`vyos-order <scope>`): leaf-11 (canary) → VTEP leaves 12-17, 20 →\n   external leaves 18, 42, 19 one at a time; services = dhcp02 then dhcp01; fw-wan alone, in its own window.\n3. Hosts that are **down right now** (greatfox → leaf-20) are skipped and listed in the final report.\n4. Per host: runner `start vyos-upgrade <host> <image>` → settle → **gate** until healthy or timeout:\n   every BGP session Established (`frr_bgp_peer_state`), BFD up, node_exporter up. A failed gate stops the\n   rollout (StopAndError) and pages you: the rest of the fabric stays on the old image.\n5. After the canary: ntfy Approve / Stop before touching the next host.\n\n**Not live yet:** the runner's `vyos-upgrade` job is a stub that answers `refused` until the image build and\nthe `add system image` + reboot procedure are wired in and `vyos-upgrade` is enabled in\n`~/.config/lylat/n8n-jobs.enable`. Running this now shows the order and the gates, and stops at the first host.",
+        "width": 560,
+        "height": 640,
+        "color": 6
+      }
+    },
+    {
+      "id": "0a8178cb-5ed5-406d-b72d-7e695d0f8938",
+      "name": "Start rollout (manual)",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        200
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "c033f7b9-9f43-4d0b-8298-6abe807d4589",
+      "name": "Upgrade parameters (edit me)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        200
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "return [{ json: {\n  image_url: 'https://github.com/vyos/vyos-nightly-build/releases/download/2026.12.03-0022-rolling/vyos-2026.12.03-0022-rolling-generic-amd64.iso',\n  scope: 'fabric',            // fabric | services | fw-wan\n  pause_after_canary: true,   // ntfy approval after leaf-11 before the rest\n  settle_seconds: 120,        // after the job reports done: BGP/BFD/EVPN need a moment\n  gate_minutes: 10,           // how long the health gate may take before the rollout stops\n}}];\n"
+      }
+    },
+    {
+      "id": "41b06579-845a-4535-95f3-074d5f6ee823",
+      "name": "Upgrade order",
+      "type": "n8n-nodes-base.ssh",
+      "typeVersion": 1,
+      "position": [
+        440,
+        200
+      ],
+      "parameters": {
+        "authentication": "privateKey",
+        "command": "={{ 'vyos-order ' + $json.scope }}",
+        "cwd": "/"
+      },
+      "credentials": {
+        "sshPrivateKey": {
+          "id": "lylatSshA0nix001",
+          "name": "a0-nix · lylat-job"
+        }
+      }
+    },
+    {
+      "id": "a41d7896-5740-4081-9cc9-846336b2ac7a",
+      "name": "Which VyOS hosts are up",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        200
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "http://10.54.16.30:9090/api/v1/query",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "query",
+              "value": "up{job=\"vyos-node\"}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 15000
+        }
+      }
+    },
+    {
+      "id": "3d47646f-3616-4256-9168-baf7a8f3f617",
+      "name": "Hosts → items",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        200
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const p = $('Upgrade parameters (edit me)').first().json;\nconst ord = JSON.parse($('Upgrade order').first().json.stdout);\nconst upNow = new Set(($input.first().json.data?.result || []).filter(r => r.value[1] === '1').map(r => r.metric.host));\nconst skipped = ord.order.filter(o => !upNow.has(o.host)).map(o => o.host);\n$getWorkflowStaticData('global').lastSkipped = skipped;   // for the final report\nreturn ord.order.filter(o => upNow.has(o.host)).map((o, i) => ({ json: { ...p, ...o, index: i, skipped } }));\n"
+      }
+    },
+    {
+      "id": "04ff5c26-8803-4265-8730-cfc552f3d6f3",
+      "name": "One host at a time",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        1100,
+        200
+      ],
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      }
+    },
+    {
+      "id": "e9dabad4-47d0-414b-a6ba-67a6435a74c8",
+      "name": "Job: upgrade this host",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const h = $input.first().json;\nreturn [{ json: { job: 'vyos-upgrade', args: [h.host, h.image_url], max_minutes: 45, poll_seconds: 30 } }];\n"
+      }
+    },
+    {
+      "id": "f274d316-8d1f-4398-8494-cca0eaa61c15",
+      "name": "Upgrade on a0-nix",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1540,
+        300
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "lylatLibJobWait1",
+          "mode": "id"
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "7d57e998-1656-4909-a396-5c74a40808f0",
+      "name": "Upgrade job ok?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "ba263ddd-0299-40de-a9d1-d96f2cb06706",
+              "leftValue": "={{ $json.state }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": "ok"
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "d182091f-f948-439b-9f1e-2169e74ecd56",
+      "name": "Settle",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1980,
+        200
+      ],
+      "parameters": {
+        "amount": "={{ $('One host at a time').first().json.settle_seconds }}",
+        "unit": "seconds"
+      },
+      "webhookId": "5cccd98d-06a5-447f-8e9d-b3d9f0f764de"
+    },
+    {
+      "id": "7e649c60-4d18-48e6-87dd-d8ef843e1def",
+      "name": "Gate context",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2200,
+        200
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const h = $('One host at a time').first().json;\nconst g = $getWorkflowStaticData('global');\nif (g.gateHost !== h.host) { g.gateHost = h.host; g.gateDeadline = Date.now() + h.gate_minutes * 60e3; }\nreturn [{ json: { ...h, deadline: g.gateDeadline } }];\n"
+      }
+    },
+    {
+      "id": "2bc3a2f8-4999-44e4-a409-64b6b98b223f",
+      "name": "Gate: BGP sessions",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2420,
+        200
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "http://10.54.16.30:9090/api/v1/query",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "query",
+              "value": "={{ 'min(frr_bgp_peer_state{host=\"' + $json.host + '\"}) or vector(0)' }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 15000
+        }
+      }
+    },
+    {
+      "id": "47a89d98-eab6-4dda-a63c-42a2c6649ed6",
+      "name": "Gate: BFD peers",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2640,
+        200
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "http://10.54.16.30:9090/api/v1/query",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "query",
+              "value": "={{ 'min(frr_bfd_peer_state{host=\"' + $('Gate context').first().json.host + '\"}) or vector(1)' }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 15000
+        }
+      }
+    },
+    {
+      "id": "1658e2ce-6c3a-44a0-9a72-f7fc21a6c3e8",
+      "name": "Gate: node_exporter up",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2860,
+        200
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "http://10.54.16.30:9090/api/v1/query",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "query",
+              "value": "={{ 'max(up{job=\"vyos-node\",host=\"' + $('Gate context').first().json.host + '\"}) or vector(0)' }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 15000
+        }
+      }
+    },
+    {
+      "id": "f4c70b5a-195c-4ea2-b25e-ffbee20c055b",
+      "name": "Evaluate gate",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3080,
+        200
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const c = $('Gate context').first().json;\nconst val = n => Number($(n).first().json?.data?.result?.[0]?.value?.[1] ?? 0);\nconst bgp = val('Gate: BGP sessions'), bfd = val('Gate: BFD peers'), up = val('Gate: node_exporter up');\n// frr_bgp_peer_state: 1 = Established; the min over all peers of the host must be 1. BFD 1 = up (no BFD = 1).\nconst healthy = bgp === 1 && bfd === 1 && up === 1;\nreturn [{ json: { ...c, healthy, expired: !healthy && Date.now() > c.deadline, gate: { bgp, bfd, up } } }];\n"
+      }
+    },
+    {
+      "id": "19178325-2e7c-4e65-8dd8-17bc36e971b8",
+      "name": "Healthy?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        3300,
+        200
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "eb4021c9-440e-4555-abc6-eb787cba38cb",
+              "leftValue": "={{ $json.healthy }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "af918bcb-57db-469c-b503-be52f0d00cc2",
+      "name": "Gate timed out?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        3520,
+        340
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "9bc32204-35f9-49ef-9af5-43f2c9de9065",
+              "leftValue": "={{ $json.expired }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "24074649-6232-4782-afa2-796c29b77890",
+      "name": "Wait 30 s and re-check",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        3740,
+        460
+      ],
+      "parameters": {
+        "amount": 30,
+        "unit": "seconds"
+      },
+      "webhookId": "893e754e-4700-4701-bacc-9adce3cb3d83"
+    },
+    {
+      "id": "66d8fac0-5743-4169-99db-af1297f1eca3",
+      "name": "Canary done → pause?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        3520,
+        60
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "9e895bf8-9df9-4c29-98ce-c539cac25666",
+              "leftValue": "={{ $json.stage }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": "canary"
+            },
+            {
+              "id": "9b914cb2-8eed-4646-b824-48d573c9ef07",
+              "leftValue": "={{ $json.pause_after_canary }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "c8c27505-097e-4a2e-94ec-4c01e975b991",
+      "name": "Approval nonce",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3740,
+        -40
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const c = $input.first().json;\nreturn [{ json: { ...c, nonce: Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2) } }];\n"
+      }
+    },
+    {
+      "id": "cd77223e-e12e-4d3f-a6cb-216146f2c473",
+      "name": "ntfy: continue after canary?",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3960,
+        -40
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://ntfy.lylat.space",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ topic: 'lylat-ops', priority: 4, tags: ['construction'], markdown: true, title: 'VyOS canary ' + $json.host + ' healthy: continue?', message: 'Gate: BGP ' + $json.gate.bgp + ', BFD ' + $json.gate.bfd + ', up ' + $json.gate.up + '. Next: the rest of ' + $json.scope + '.', actions: [{ action: 'http', label: 'Continue', url: $execution.resumeUrl + '?decision=continue&nonce=' + $json.nonce, method: 'POST', clear: true },{ action: 'http', label: 'Stop', url: $execution.resumeUrl + '?decision=stop&nonce=' + $json.nonce, method: 'POST', clear: true }] }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      }
+    },
+    {
+      "id": "408e52ec-840d-46cc-a94e-c763e0418da9",
+      "name": "Wait for go (12 h)",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        4180,
+        -40
+      ],
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 12,
+        "resumeUnit": "hours",
+        "options": {}
+      },
+      "webhookId": "b7218b9b-5478-4d27-a5f1-13b296c04a18"
+    },
+    {
+      "id": "b459bf5c-5b83-4f95-b185-77481bfbbadf",
+      "name": "Go?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        4400,
+        -40
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "3d6b0a03-162e-4a9d-b287-61d90d515714",
+              "leftValue": "={{ $json.query?.decision }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": "continue"
+            },
+            {
+              "id": "0279287f-c98a-4877-92ab-d48e5c13646a",
+              "leftValue": "={{ $json.query?.nonce }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": "={{ $('Approval nonce').first().json.nonce }}"
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "ae790372-25b6-4d42-a7d2-3cc43cc592e4",
+      "name": "Next host",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        4620,
+        140
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "b6234e15-6567-4aef-9d81-2a351c4bcc4d",
+      "name": "Stopped by you / expired",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        4620,
+        -140
+      ],
+      "parameters": {
+        "errorMessage": "Rollout stopped after the canary (decision: stop, expired, or bad nonce)."
+      }
+    },
+    {
+      "id": "b91d5b94-503b-42a3-bbe2-f62d1896b77b",
+      "name": "ntfy: rollout STOPPED",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3740,
+        640
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://ntfy.lylat.space",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ topic: 'lylat-ops', priority: 5, tags: ['rotating_light'], markdown: true, title: 'VyOS rollout STOPPED at ' + ($json.host || $('One host at a time').first().json.host), message: ($json.gate ? 'Health gate failed: BGP ' + $json.gate.bgp + ', BFD ' + $json.gate.bfd + ', up ' + $json.gate.up : 'Upgrade job ' + $json.state + ': ' + JSON.stringify($json.result || {}).slice(0, 600)) + '\\nThe remaining hosts were NOT touched.', click:  'https://n8n.lylat.space/workflow/' + $workflow.id + '/executions/' + $execution.id }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      }
+    },
+    {
+      "id": "29a574e2-aa2a-4ff8-b4b2-28354c84fd40",
+      "name": "Stop rollout",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        3960,
+        640
+      ],
+      "parameters": {
+        "errorMessage": "VyOS rollout stopped: upgrade job or health gate failed (see the ntfy message)."
+      }
+    },
+    {
+      "id": "2e82fd05-c1a9-49ed-a876-d50e0007a3a3",
+      "name": "ntfy: rollout complete",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        60
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://ntfy.lylat.space",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ topic: 'lylat-ops', priority: 3, tags: ['white_check_mark'], title: 'VyOS rollout complete (' + $('Upgrade parameters (edit me)').first().json.scope + ')', message: $input.all().length + ' hosts upgraded and healthy. Skipped (down at start): ' + (($getWorkflowStaticData('global').lastSkipped || []).join(', ') || 'none') }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Start rollout (manual)": {
+      "main": [
+        [
+          {
+            "node": "Upgrade parameters (edit me)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upgrade parameters (edit me)": {
+      "main": [
+        [
+          {
+            "node": "Upgrade order",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upgrade order": {
+      "main": [
+        [
+          {
+            "node": "Which VyOS hosts are up",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Which VyOS hosts are up": {
+      "main": [
+        [
+          {
+            "node": "Hosts → items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hosts → items": {
+      "main": [
+        [
+          {
+            "node": "One host at a time",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "One host at a time": {
+      "main": [
+        [
+          {
+            "node": "ntfy: rollout complete",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Job: upgrade this host",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Job: upgrade this host": {
+      "main": [
+        [
+          {
+            "node": "Upgrade on a0-nix",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upgrade on a0-nix": {
+      "main": [
+        [
+          {
+            "node": "Upgrade job ok?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upgrade job ok?": {
+      "main": [
+        [
+          {
+            "node": "Settle",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "ntfy: rollout STOPPED",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settle": {
+      "main": [
+        [
+          {
+            "node": "Gate context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gate context": {
+      "main": [
+        [
+          {
+            "node": "Gate: BGP sessions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gate: BGP sessions": {
+      "main": [
+        [
+          {
+            "node": "Gate: BFD peers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gate: BFD peers": {
+      "main": [
+        [
+          {
+            "node": "Gate: node_exporter up",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gate: node_exporter up": {
+      "main": [
+        [
+          {
+            "node": "Evaluate gate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Evaluate gate": {
+      "main": [
+        [
+          {
+            "node": "Healthy?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Healthy?": {
+      "main": [
+        [
+          {
+            "node": "Canary done → pause?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Gate timed out?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gate timed out?": {
+      "main": [
+        [
+          {
+            "node": "ntfy: rollout STOPPED",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Wait 30 s and re-check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 30 s and re-check": {
+      "main": [
+        [
+          {
+            "node": "Gate context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Canary done → pause?": {
+      "main": [
+        [
+          {
+            "node": "Approval nonce",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Next host",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approval nonce": {
+      "main": [
+        [
+          {
+            "node": "ntfy: continue after canary?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ntfy: continue after canary?": {
+      "main": [
+        [
+          {
+            "node": "Wait for go (12 h)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for go (12 h)": {
+      "main": [
+        [
+          {
+            "node": "Go?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Go?": {
+      "main": [
+        [
+          {
+            "node": "Next host",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Stopped by you / expired",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Next host": {
+      "main": [
+        [
+          {
+            "node": "One host at a time",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ntfy: rollout STOPPED": {
+      "main": [
+        [
+          {
+            "node": "Stop rollout",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "timezone": "America/New_York",
+    "callerPolicy": "workflowsFromSameOwner",
+    "saveDataSuccessExecution": "all"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "tags": []
+}

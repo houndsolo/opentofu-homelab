@@ -1,0 +1,314 @@
+{
+  "id": "lylatDriftCheck1",
+  "name": "infra · nightly drift check",
+  "active": false,
+  "nodes": [
+    {
+      "id": "9a072e20-d0b1-46b6-9557-198421e9c76f",
+      "name": "Note 0",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -520,
+        -60
+      ],
+      "parameters": {
+        "content": "## Nightly drift check (read-only)\nEvery night at 04:30 (America/New_York, after the 01:00 backups settle) n8n asks a0-nix to run\n`tofu plan` for **every root** against **main as committed** (a fresh plan-only worktree: uncommitted edits in\nthe main checkout can't fake drift) and reports roots whose plan isn't empty.\n\n- **drift** = reality ≠ main: a change someone made by hand, an apply that never happened (e.g. committed\n  DNS records nobody applied), or a provider-side change (HA moved a VM, a resource deleted in the UI).\n- **failed** = the plan itself broke (provider down, greatfox off for roots that touch it, expired token).\n\nNotifies ntfy `lylat-ops` only when something differs or failed; Mondays it also sends a short\n\"all clean\" heartbeat so silence still means something. Takes ~10-20 min (14 roots, one at a time).\n\nNothing is applied. To fix drift: look at the plan, then either apply main or revert the manual change.",
+        "width": 500,
+        "height": 470,
+        "color": 4
+      }
+    },
+    {
+      "id": "a883396e-4d6a-4362-8c6f-334f115583d9",
+      "name": "Every night 04:30",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        60,
+        120
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "30 4 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "c6cf6dcc-5a93-410e-bac0-bad74dbd0aa6",
+      "name": "Run now (manual)",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        60,
+        320
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "c6da0ef5-b432-4b1a-8ed9-1e1199ca6b69",
+      "name": "Job: drift, all roots",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        300,
+        220
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// args: [] = every root in dependency order (runner ROOTS). Name roots to narrow it, e.g. ['services-config'].\nreturn [{ json: { job: 'drift', args: [], max_minutes: 150, poll_seconds: 60 } }];\n"
+      }
+    },
+    {
+      "id": "13b6d70f-2d8e-4901-a55c-63c552c2abd0",
+      "name": "Run on a0-nix (start + wait)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        540,
+        220
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "lylatLibJobWait1",
+          "mode": "id"
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "91a0feb0-647b-480d-b9b0-378faafded19",
+      "name": "Build report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        780,
+        220
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const j = $input.first().json;\nconst r = j.result || {};\nconst roots = r.roots || [];\nconst drifted = roots.filter(x => x.exit === 2);\nconst failed = roots.filter(x => x.exit !== 0 && x.exit !== 2);\nconst lines = [];\nif (j.state === 'refused' || j.timed_out || (!roots.length && j.state !== 'ok')) {\n  lines.push(`Drift run **${j.state}**${j.timed_out ? ' (timed out)' : ''}: ${(r.error || (j.log_tail || []).slice(-3).join(' / ')).slice(0, 500)}`);\n}\nfor (const x of drifted) {\n  lines.push(`**${x.root}**: ${x.summary || 'changes'}`);\n  for (const c of x.changes.slice(0, 8)) lines.push(`- ${c}`);\n  if (x.changes.length > 8) lines.push(`- … ${x.changes.length - 8} more`);\n}\nfor (const x of failed) lines.push(`**${x.root}** plan FAILED: ${(x.errors[0] || 'see run log').slice(0, 200)}`);\nif (r.main_dirty && r.main_dirty.length) lines.push(`\\n_main checkout has uncommitted files: ${r.main_dirty.join(', ')}_`);\nconst clean = j.state === 'ok';\nlet msg = lines.join('\\n');\nif (msg.length > 3800) msg = msg.slice(0, 3800) + '\\n…';\nreturn [{ json: {\n  clean, state: j.state, run: j.run,\n  title: clean ? `Drift check: all ${roots.length} roots match main`\n               : `Drift: ${drifted.length} root(s) differ, ${failed.length} failed (main ${(r.head || '').split(' ')[0]})`,\n  message: clean ? `Every root plans clean against ${r.head || 'main'}.` : msg,\n  priority: failed.length || j.state === 'failed' || j.timed_out ? 4 : 3,\n  tags: clean ? ['white_check_mark'] : (failed.length ? ['x', 'construction'] : ['construction']),\n  monday: new Date().getDay() === 1,\n}}];\n"
+      }
+    },
+    {
+      "id": "32157cc6-cc2f-4d4e-8b8f-ebb7ea81b68a",
+      "name": "Anything to report?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1000,
+        220
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "1a6dfc5b-a605-494f-a9ca-34367c5f2b63",
+              "leftValue": "={{ $json.clean }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "false",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "96b40593-2978-44d8-9612-949bc159fad5",
+      "name": "ntfy: drift report",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1240,
+        120
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://ntfy.lylat.space",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ topic: 'lylat-ops', title: $json.title, message: $json.message, priority: $json.priority, tags: $json.tags, markdown: true, click:  'https://n8n.lylat.space/workflow/' + $workflow.id + '/executions/' + $execution.id }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      }
+    },
+    {
+      "id": "70aa3df8-af6c-4ce4-acaf-6d04d2794b93",
+      "name": "Monday heartbeat?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1240,
+        340
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "18ffcfdf-be8b-498b-9738-2d68457a53d2",
+              "leftValue": "={{ $json.monday }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "ba1079a4-2c7f-444e-a424-87202bd71aa1",
+      "name": "ntfy: all clean (weekly)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1480,
+        300
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://ntfy.lylat.space",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ topic: 'lylat-ops', title: $json.title, message: $json.message, priority: 2, tags: $json.tags }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Every night 04:30": {
+      "main": [
+        [
+          {
+            "node": "Job: drift, all roots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run now (manual)": {
+      "main": [
+        [
+          {
+            "node": "Job: drift, all roots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Job: drift, all roots": {
+      "main": [
+        [
+          {
+            "node": "Run on a0-nix (start + wait)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run on a0-nix (start + wait)": {
+      "main": [
+        [
+          {
+            "node": "Build report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build report": {
+      "main": [
+        [
+          {
+            "node": "Anything to report?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Anything to report?": {
+      "main": [
+        [
+          {
+            "node": "ntfy: drift report",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Monday heartbeat?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Monday heartbeat?": {
+      "main": [
+        [
+          {
+            "node": "ntfy: all clean (weekly)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "timezone": "America/New_York",
+    "callerPolicy": "workflowsFromSameOwner",
+    "saveDataSuccessExecution": "all"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "tags": []
+}

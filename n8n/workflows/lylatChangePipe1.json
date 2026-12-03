@@ -1,0 +1,941 @@
+{
+  "id": "lylatChangePipe1",
+  "name": "change · Forgejo PR → plan → approve → apply",
+  "active": false,
+  "nodes": [
+    {
+      "id": "bb3faf58-e516-44e4-82ec-24ad9ff08299",
+      "name": "Note 0",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -640,
+        -200
+      ],
+      "parameters": {
+        "content": "## Change pipeline: every repo change (human or AI) the same way\nCovers VM deployments, new VNIs/VRFs/zones, fw-wan changes, port changes: anything that is an edit in the tofu\nrepo. The AI (Hermes) only opens a PR; **you** approve on your phone; n8n never invents changes.\n\n1. **Forgejo PR event** (opened / synchronized / reopened, base `main`) or **Run by hand** with a branch name.\n2. **Plan on a0-nix**: runner `start plan <branch>` fetches the branch, finds the roots its diff touches\n   (direct root files, linked inventory tfvars, sourced modules; unknown reach = every root) and plans them in a\n   throwaway worktree. Plans are kept with the run.\n3. **Comment the plan on the PR** (per root: summary + changed resources).\n4. **ntfy approval**: Approve / Reject buttons POST to this execution's resume URL with a one-time nonce;\n   24 h timeout = expired. (ntfy topics are open to anyone who knows the name: keep `lylat-ops` private or put an\n   access token on it before trusting the buttons.)\n5. **Approved** → merge the PR on Forgejo → runner `start apply <plan-run>`: fast-forwards main to origin/main,\n   re-plans each root and applies ONLY if the fresh plan equals the approved one, root by root, `-parallelism=1`.\n6. **Post-check** in Prometheus (targets down, firing alerts) → comment + ntfy.\n\n**Switches:** `apply` is disabled in the runner until `apply` is added to `~/.config/lylat/n8n-jobs.enable` on\na0-nix; until then step 5 reports `refused` and nothing changes. Fill the \"Forgejo API token\" credential\n(a bot user's token with repo write) before activating. Forgejo webhook: `https://n8n.lylat.space/webhook/forgejo-pr`,\nAuthorization header = the \"Forgejo → n8n webhook token\" credential (`~/n8n-jobs/secrets/forgejo-webhook.token`).\n\nNot covered on purpose: fabric changes still want the canary order (leaf-11 first); a fabric PR should be\nsplit into canary + rest, or applied by hand.",
+        "width": 600,
+        "height": 760,
+        "color": 6
+      }
+    },
+    {
+      "id": "bd888cd2-e794-40d3-ba64-478ba8828ee1",
+      "name": "Forgejo PR event",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        120
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "forgejo-pr",
+        "authentication": "headerAuth",
+        "responseMode": "onReceived",
+        "options": {
+          "responseCode": 202
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "lylatFjHookAuth1",
+          "name": "Forgejo → n8n webhook token"
+        }
+      },
+      "webhookId": "09953aec-86eb-4b04-9f5b-9d1bae8ebee3"
+    },
+    {
+      "id": "a932761c-1cdf-49e2-8760-b0f00cea0a48",
+      "name": "Run by hand",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        360
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "6e2398d0-c164-4c64-aeeb-41786b3f02ea",
+      "name": "Branch to plan (edit me)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        360
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// Manual runs: plan this branch (must exist on Forgejo). pr: the PR number to comment on, or null.\nreturn [{ json: { manual: true, branch: 'my-feature-branch', pr: null, title: 'manual plan', url: null, author: 'houndsolo' } }];\n"
+      }
+    },
+    {
+      "id": "273eec47-9925-427b-85ab-501905ab1800",
+      "name": "Normalize PR event",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        120
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// Forgejo/Gitea pull_request webhook -> { branch, pr, title, url, author }. Everything else is ignored.\nconst b = $input.first().json.body || {};\nconst pr = b.pull_request || {};\nconst wanted = ['opened', 'synchronized', 'reopened'];\nif (!wanted.includes(b.action) || pr.base?.ref !== 'main' || pr.draft || (pr.title || '').startsWith('WIP')) return [];\nif (pr.head?.repo?.full_name && pr.head.repo.full_name !== pr.base?.repo?.full_name) return [];  // no forks\nreturn [{ json: { manual: false, branch: pr.head.ref, pr: pr.number, title: pr.title, url: pr.html_url,\n                  author: pr.user?.login, sha: pr.head.sha } }];\n"
+      }
+    },
+    {
+      "id": "3bac04dc-8ca5-405a-afa2-37bcfcd21c7a",
+      "name": "Job: plan branch",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        460,
+        240
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const pr = $input.first().json;\nreturn [{ json: { job: 'plan', args: [pr.branch], max_minutes: 90, poll_seconds: 30 } }];\n"
+      }
+    },
+    {
+      "id": "4858143d-e4f3-4a76-a704-dc8ca0139b30",
+      "name": "Plan on a0-nix",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        680,
+        240
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "lylatLibJobWait1",
+          "mode": "id"
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "81f9273c-8dca-4753-a14d-aaef7fa37993",
+      "name": "Plan summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        900,
+        240
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const pr = $('Job: plan branch').first().json;                       // job args\nconst ctx = $('Job: plan branch').first().json;\nconst src = ($('Normalize PR event').isExecuted ? $('Normalize PR event') : $('Branch to plan (edit me)')).first().json;\nconst j = $input.first().json;\nconst r = j.result || {};\nconst roots = r.roots || [];\nconst parts = [`### n8n plan of \\`${src.branch}\\` @ ${r.commit || '?'}`, ''];\nif (!roots.length) parts.push(`No root to plan (files: ${(r.files || []).join(', ') || 'none'}).`);\nfor (const x of roots) {\n  const icon = x.exit === 0 ? '✅' : x.exit === 2 ? '📝' : '❌';\n  parts.push(`${icon} **${x.root}**: ${x.summary || (x.errors || [])[0] || 'no summary'}`);\n  for (const c of (x.changes || []).slice(0, 25)) parts.push(`  - \\`${c}\\``);\n  if ((x.changes || []).length > 25) parts.push(`  - … ${x.changes.length - 25} more`);\n}\nif (j.state === 'refused' || j.timed_out) parts.push(`\\n**${j.state}**${j.timed_out ? ' (timed out)' : ''}: ${r.error || ''}`);\nparts.push(`\\nRun \\`${j.run}\\` on a0-nix · [n8n execution](https://n8n.lylat.space/workflow/${$workflow.id}/executions/${$execution.id})`);\nconst nonce = Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);\nreturn [{ json: {\n  ...src, plan_run: j.run, state: j.state, comment: parts.join('\\n'),\n  changed: (r.changed_roots || []).join(', '), failed: (r.failed || []).join(', '),\n  short: roots.map(x => `${x.root}: ${x.summary || 'error'}`).join('\\n').slice(0, 1500),\n  nonce,\n}}];\n"
+      }
+    },
+    {
+      "id": "29949468-0ccd-452b-b23b-4967befb797e",
+      "name": "PR to comment on?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        240
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "49319ce0-ab62-4ebc-84fd-ffb62b14c81b",
+              "leftValue": "={{ $json.pr }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "bb43d33e-9515-403c-a3a1-d01aad52aca5",
+      "name": "Comment plan on PR",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1340,
+        140
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://git.lylat.space/api/v1/repos/houndsolo/opentofu-homelab/issues/' + $json.pr + '/comments' }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ body: $json.comment }) }}",
+        "options": {
+          "timeout": 30000
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "lylatFjApiToken1",
+          "name": "Forgejo API token (n8n bot)"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "c0270e3a-e768-486c-86f2-bb68148a6688",
+      "name": "Plan context",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1560,
+        240
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "return [{ json: $('Plan summary').first().json }];\n"
+      }
+    },
+    {
+      "id": "b2d32d28-8c34-4401-aabf-c7a7c35418dd",
+      "name": "Changes to apply?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1780,
+        240
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "da0d5a94-8f62-4ad4-8e7b-b2244fff55a4",
+              "leftValue": "={{ $json.state }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": "changes"
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "b8d74472-f166-48c5-9a38-2d1e99081add",
+      "name": "ntfy: approve?",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2000,
+        140
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://ntfy.lylat.space",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ topic: 'lylat-ops', priority: 4, tags: ['memo'], markdown: true, title: 'Apply ' + $json.branch + '? (' + $json.changed + ')', message: ($json.title || '') + '\\n\\n' + $json.short, click: $json.url || undefined, actions: [{ action: 'http', label: 'Approve', url: $execution.resumeUrl + '?decision=approve&nonce=' + $json.nonce, method: 'POST', clear: true },{ action: 'http', label: 'Reject', url: $execution.resumeUrl + '?decision=reject&nonce=' + $json.nonce, method: 'POST', clear: true }].concat($json.url ? [{ action: 'view', label: 'PR', url: $json.url }] : []) }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      }
+    },
+    {
+      "id": "20cb30f0-1d44-4f5c-8cab-c5229e38793c",
+      "name": "Wait for decision (24 h)",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2220,
+        140
+      ],
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 24,
+        "resumeUnit": "hours",
+        "options": {}
+      },
+      "webhookId": "2b810296-c1b6-45c4-a9d2-3cd8c7ea19f4"
+    },
+    {
+      "id": "7eac63d5-d8e6-47ea-b956-c5e6a0b61248",
+      "name": "Decision",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2440,
+        140
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const ctx = $('Plan context').first().json;\nconst q = $input.first().json.query || {};\nlet decision = 'expired';                                   // the wait timed out: no webhook call\nif (q.decision) decision = q.nonce === ctx.nonce ? q.decision : 'bad-nonce';\nreturn [{ json: { ...ctx, decision } }];\n"
+      }
+    },
+    {
+      "id": "7305ea1d-548d-4925-bdd2-7bf8662bd485",
+      "name": "Approved?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        2660,
+        140
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "7f025aa4-93ed-4316-9ead-10a28683a28f",
+              "leftValue": "={{ $json.decision }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": "approve"
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "740a9d30-1226-4801-8703-a65829929ada",
+      "name": "Merge PR on Forgejo",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2880,
+        40
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://git.lylat.space/api/v1/repos/houndsolo/opentofu-homelab/pulls/' + $json.pr + '/merge' }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ Do: 'merge', merge_message_field: 'Merged by n8n after approval (plan run ' + $json.plan_run + ')' }) }}",
+        "options": {
+          "timeout": 30000
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "lylatFjApiToken1",
+          "name": "Forgejo API token (n8n bot)"
+        }
+      }
+    },
+    {
+      "id": "3771fc3e-1bea-46de-adc2-1cc0a2e34523",
+      "name": "Job: apply approved plan",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3100,
+        40
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const ctx = $('Decision').first().json;\nreturn [{ json: { job: 'apply', args: [ctx.plan_run], max_minutes: 120, poll_seconds: 30 } }];\n"
+      }
+    },
+    {
+      "id": "4e02bfa9-e93a-453f-abe2-285043ff6218",
+      "name": "Apply on a0-nix",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        3320,
+        40
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "lylatLibJobWait1",
+          "mode": "id"
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "9a3914df-2068-42cc-85b5-5f0475b4bb36",
+      "name": "Post-check: targets down",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3540,
+        40
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "http://10.54.16.30:9090/api/v1/query",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "query",
+              "value": "count(up == 0) or vector(0)"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "d141c123-9e74-44e0-ac3d-2910dc48fcac",
+      "name": "Post-check: firing alerts",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3760,
+        40
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "http://10.54.16.30:9090/api/v1/query",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "query",
+              "value": "count(ALERTS{alertstate=\"firing\"}) or vector(0)"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "8ac3fbdf-ce21-4dd3-93ad-1e6b1001a78e",
+      "name": "Apply report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3980,
+        40
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const ctx = $('Decision').first().json;\nconst a = $('Apply on a0-nix').first().json;\nconst v = n => Number($(n).first().json?.data?.result?.[0]?.value?.[1] ?? NaN);\nconst down = v('Post-check: targets down'), firing = v('Post-check: firing alerts');\nconst applied = (a.result?.applied || []).map(x => `${x.root}: ${x.summary || 'exit ' + x.exit}`).join('\\n');\nconst ok = a.state === 'ok';\nreturn [{ json: { ...ctx, ok,\n  title: `${ok ? 'Applied' : 'Apply ' + a.state}: ${ctx.branch}`,\n  message: `${applied || a.result?.error || ''}\\n\\nAfter apply: ${down} targets down, ${firing} alerts firing.`,\n  comment: `### n8n apply: **${a.state}**\\n\\n${applied || a.result?.error || ''}\\n\\nPost-check: ${down} scrape targets down, ${firing} alerts firing (Prometheus mon01).`,\n}}];\n"
+      }
+    },
+    {
+      "id": "649c6372-d8e9-409a-b43b-fe48809b4459",
+      "name": "Not applied",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2880,
+        260
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const c = $input.first().json;\nreturn [{ json: { ...c, ok: false, title: `Not applied (${c.decision}): ${c.branch}`,\n  message: `Decision: ${c.decision}. Nothing changed.`, comment: `n8n: not applied (${c.decision}).` } }];\n"
+      }
+    },
+    {
+      "id": "9c3ea065-6d16-48b5-99bc-9c31b09b3e93",
+      "name": "Nothing to apply / plan failed",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2000,
+        380
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const c = $input.first().json;\nreturn [{ json: { ...c, ok: c.state === 'ok', title: c.state === 'ok' ? `Plan clean: ${c.branch}` : `Plan ${c.state}: ${c.branch}`,\n  message: c.state === 'ok' ? 'No changes in any touched root.' : `Failed roots: ${c.failed || '?'}\\n\\n${c.short}`, comment: null } }];\n"
+      }
+    },
+    {
+      "id": "200e3cfc-621d-40d7-9f29-b4418d2942cf",
+      "name": "Comment result on PR",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4220,
+        140
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://git.lylat.space/api/v1/repos/houndsolo/opentofu-homelab/issues/' + $json.pr + '/comments' }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ body: $json.comment }) }}",
+        "options": {
+          "timeout": 30000
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "lylatFjApiToken1",
+          "name": "Forgejo API token (n8n bot)"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "1bcc3c13-225b-467e-9427-fe1eadf1118d",
+      "name": "ntfy: result",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4660,
+        240
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://ntfy.lylat.space",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ topic: 'lylat-ops', title: $('Result').first().json.title, message: $('Result').first().json.message, priority: $('Result').first().json.ok ? 3 : 4, tags: $('Result').first().json.ok ? ['white_check_mark'] : ['x'], markdown: true, click:  'https://n8n.lylat.space/workflow/' + $workflow.id + '/executions/' + $execution.id }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      }
+    },
+    {
+      "id": "f6cfdd12-a05c-4ce0-80e6-b38cae2a1930",
+      "name": "Result",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        4000,
+        260
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "8e7f7350-9d72-446e-b889-ec071df51ab5",
+      "name": "Comment to post?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        4220,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "ee0cbfbf-9e1f-4b38-9e51-e0191bcd2a54",
+              "leftValue": "={{ $json.pr }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              },
+              "rightValue": ""
+            },
+            {
+              "id": "ec14da97-f926-449d-b0e0-e2685768c75d",
+              "leftValue": "={{ $json.comment }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Forgejo PR event": {
+      "main": [
+        [
+          {
+            "node": "Normalize PR event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize PR event": {
+      "main": [
+        [
+          {
+            "node": "Job: plan branch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run by hand": {
+      "main": [
+        [
+          {
+            "node": "Branch to plan (edit me)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Branch to plan (edit me)": {
+      "main": [
+        [
+          {
+            "node": "Job: plan branch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Job: plan branch": {
+      "main": [
+        [
+          {
+            "node": "Plan on a0-nix",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan on a0-nix": {
+      "main": [
+        [
+          {
+            "node": "Plan summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan summary": {
+      "main": [
+        [
+          {
+            "node": "PR to comment on?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PR to comment on?": {
+      "main": [
+        [
+          {
+            "node": "Comment plan on PR",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Plan context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Comment plan on PR": {
+      "main": [
+        [
+          {
+            "node": "Plan context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan context": {
+      "main": [
+        [
+          {
+            "node": "Changes to apply?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Changes to apply?": {
+      "main": [
+        [
+          {
+            "node": "ntfy: approve?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Nothing to apply / plan failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ntfy: approve?": {
+      "main": [
+        [
+          {
+            "node": "Wait for decision (24 h)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for decision (24 h)": {
+      "main": [
+        [
+          {
+            "node": "Decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decision": {
+      "main": [
+        [
+          {
+            "node": "Approved?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approved?": {
+      "main": [
+        [
+          {
+            "node": "Merge PR on Forgejo",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Not applied",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge PR on Forgejo": {
+      "main": [
+        [
+          {
+            "node": "Job: apply approved plan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Job: apply approved plan": {
+      "main": [
+        [
+          {
+            "node": "Apply on a0-nix",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apply on a0-nix": {
+      "main": [
+        [
+          {
+            "node": "Post-check: targets down",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Post-check: targets down": {
+      "main": [
+        [
+          {
+            "node": "Post-check: firing alerts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Post-check: firing alerts": {
+      "main": [
+        [
+          {
+            "node": "Apply report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apply report": {
+      "main": [
+        [
+          {
+            "node": "Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Not applied": {
+      "main": [
+        [
+          {
+            "node": "Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Nothing to apply / plan failed": {
+      "main": [
+        [
+          {
+            "node": "Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Result": {
+      "main": [
+        [
+          {
+            "node": "Comment to post?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Comment to post?": {
+      "main": [
+        [
+          {
+            "node": "Comment result on PR",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "ntfy: result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Comment result on PR": {
+      "main": [
+        [
+          {
+            "node": "ntfy: result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "timezone": "America/New_York",
+    "callerPolicy": "workflowsFromSameOwner",
+    "saveDataSuccessExecution": "all"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "tags": []
+}
