@@ -5,6 +5,8 @@
 # and turns JSON fields into metrics using the module's JSONPaths (xmr_exporter_config below).
 # One target per worker (/stats/<worker>): the API's /stats/allWorkers sometimes returns only the total.
 # The pool's amounts are atomic units: 1 XMR = 1e12.
+# Scraped every 5 minutes, which is as long as Prometheus' lookback window: a plain instant query can find no
+# sample right before the next scrape, so the rules read the newest value with last_over_time(...[10m]).
 locals {
   xmr_enabled = var.supportxmr != null
   xmr_api     = local.xmr_enabled ? "https://www.supportxmr.com/api/miner/${var.supportxmr.wallet}" : null
@@ -58,7 +60,7 @@ locals {
   #       - {target_label: __address__, replacement: json-exporter:7979}   # and the exporter is what's scraped
   xmr_scrape_configs = local.xmr_enabled ? [{
     job_name        = "supportxmr"
-    scrape_interval = "2m" # the pool updates about once a minute; be polite to a free API
+    scrape_interval = "5m" # trends and alerts only need this; be polite to a free API
     scrape_timeout  = "30s"
     metrics_path    = "/probe"
     static_configs = concat(
@@ -77,14 +79,14 @@ locals {
       {
         # A host that is down (greatfox is often powered off on purpose) takes its miner with it: not alerted.
         alert       = "XmrWorkerNoShares"
-        expr        = "time() - supportxmr_worker_last_share_timestamp_seconds > 1800 unless on (worker) label_replace(up{job=\"node\"} == 0, \"worker\", \"xmr-$1\", \"host\", \"(.+)\")"
+        expr        = "time() - last_over_time(supportxmr_worker_last_share_timestamp_seconds[10m]) > 1800 unless on (worker) label_replace(up{job=\"node\"} == 0, \"worker\", \"xmr-$1\", \"host\", \"(.+)\")"
         for         = "5m"
         labels      = { severity = "warning" }
         annotations = { summary = "Miner {{ $labels.worker }} sent no share to SupportXMR for {{ $value | humanizeDuration }}" }
       },
       {
         alert       = "XmrHashrateLow"
-        expr        = "supportxmr_miner_hashrate < 0.7 * avg_over_time(supportxmr_miner_hashrate[1d])"
+        expr        = "last_over_time(supportxmr_miner_hashrate[10m]) < 0.7 * avg_over_time(supportxmr_miner_hashrate[1d])"
         for         = "30m"
         labels      = { severity = "warning" }
         annotations = { summary = "Total Monero hashrate is {{ $value | humanize }}H/s, under 70% of the last day's average" }
@@ -97,8 +99,8 @@ locals {
       },
       {
         alert       = "XmrPoolStatsMissing"
-        expr        = "absent(supportxmr_miner_hashrate)"
-        for         = "30m"
+        expr        = "absent_over_time(supportxmr_miner_hashrate[15m])"
+        for         = "15m"
         labels      = { severity = "warning" }
         annotations = { summary = "No SupportXMR stats for 30 minutes: is the pool API down, or json-exporter on the monitoring VMs?" }
       },
