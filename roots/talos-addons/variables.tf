@@ -81,7 +81,7 @@ variable "acme_issuer" {
   }
 }
 
-# --- CloudNativePG (manifests/db) and the apps moved off the VMs (2026-11-29) ---------------------------------------
+# --- CloudNativePG (manifests/db) and the apps moved off the VMs -------------------------------------------------
 # app-db.secret.auto.tfvars (git-ignored, shared with services-config / monitoring-config): role => password.
 variable "app_db_passwords" {
   description = "App database passwords by role (triage, triage_grafana, netbox, nextcloud, forgejo, ...). null = no CNPG cluster."
@@ -125,7 +125,7 @@ variable "nextcloud_cephfs_key" {
 }
 
 # apps.auto.tfvars (tracked): which moved apps run. Every other one keeps replicas 0 (and its CronJobs suspended), so
-# it can't touch the shared CephFS paths or start on an empty database before its cutover.
+# it can't touch its CephFS path or start on an empty database before its data is restored.
 variable "apps_live" {
   description = "Moved apps (namespace names) that run: dark-triage, netbox, forgejo, matrix, nextcloud."
   type        = set(string)
@@ -136,9 +136,9 @@ variable "apps_live" {
   }
 }
 
-# k8s-apps.secret.auto.tfvars.json (git-ignored): values that lived only in services-config's state (random_password /
-# random_bytes), copied once so the apps keep them: NetBox SECRET_KEY + token pepper, Forgejo secret key, internal
-# token and JWT secrets. Changing them logs everyone out / breaks API tokens / 2FA.
+# k8s-apps.secret.auto.tfvars.json (git-ignored): the apps' long-lived keys, carried over from the VMs: NetBox
+# SECRET_KEY + token pepper, Forgejo secret key, internal token and JWT secrets. Changing them logs everyone out /
+# breaks API tokens / 2FA.
 variable "k8s_app_secrets" {
   description = "netbox_secret_key, netbox_token_pepper, forgejo_secret_key, forgejo_internal_token, forgejo_lfs_jwt_secret, forgejo_oauth2_jwt_secret. null = no app Secrets."
   type        = map(string)

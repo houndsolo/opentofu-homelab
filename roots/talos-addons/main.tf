@@ -1,5 +1,6 @@
-# Add-ons on the running Talos cluster (roots/talos builds it): Cilium LB-IPAM pool + BGP peering, ceph-csi (RBD;
-# CephFS optional), an RGW/S3 example, a sample LoadBalancer app, metrics-server.
+# Everything on the running Talos cluster (roots/talos builds it): Cilium LB-IPAM pool + BGP peering, ceph-csi,
+# cert-manager + the HTTPS Gateway, CloudNativePG, the apps, metrics-server; monitoring.tf has the exporters.
+# Overview: README.md.
 #
 # A separate root on purpose: the helm/kubernetes providers need a reachable API server at plan time
 # (kubernetes_manifest reads the OpenAPI schema and the CRDs), which doesn't exist until roots/talos has been
@@ -266,7 +267,7 @@ resource "helm_release" "metrics_server" {
 }
 
 # --- Valkey (manifests/valkey) ---------------------------------------------------------------------------------------
-# A NEW password (the VMs' one dies with valkey01-03). One Secret per namespace that talks to Valkey.
+# Password generated here. One Secret per namespace that talks to Valkey.
 resource "random_password" "valkey" {
   length  = 40
   special = false # used in a redis:// URL by some clients
@@ -375,7 +376,7 @@ resource "helm_release" "db" {
   depends_on = [helm_release.barman_cloud, kubernetes_secret_v1.pg_role, kubernetes_secret_v1.cnpg_s3]
 }
 
-# --- Apps moved off the VMs (2026-11-29): dark-triage, netbox, forgejo, matrix, nextcloud ---------------------------
+# --- Apps that brought data from the old VMs: dark-triage, netbox, forgejo, matrix, nextcloud ------------------------
 locals {
   apps_moved = ["dark-triage", "netbox", "forgejo", "matrix", "nextcloud"]
   # A hash of each app's config files, stamped on its pod templates: a changed file rolls the pods (ConfigMap mounts

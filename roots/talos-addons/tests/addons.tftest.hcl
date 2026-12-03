@@ -8,7 +8,7 @@ variables {
   k8s_ceph_key     = "mock"
   k8s_s3           = { access_key = "mock", secret_key = "mock" }
   cloudflare       = { "lylat.space" = { account_id = "mock", api_token = "mock" } }
-  # CNPG + the apps moved off the VMs (2026-11-29)
+  # CNPG + the apps moved off the VMs
   app_db_passwords     = { forgejo = "mock", grafana = "mock", netbox = "mock", nextcloud = "mock", triage = "mock", triage_grafana = "mock", radius = "mock" }
   cnpg_s3              = { access_key = "mock", secret_key = "mock" }
   k8s_cephfs_key       = null
