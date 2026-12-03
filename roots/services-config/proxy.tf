@@ -3,7 +3,8 @@
 # TLS for https://<name>.lylat.space with the Let's Encrypt wildcard *.lylat.space that roots/certs
 # installs in var.proxy.cert_dir, and forwards over plain HTTP either to the service's own VIP (its address
 # from vips.auto.tfvars, e.g. grafana-vip) or, for apps without a VIP (OpenBao, the arr stack), to every
-# VM of a role (an nginx upstream over their service addresses; nginx skips a node that stops answering).
+# VM of a role (an nginx upstream over their service addresses; nginx skips a node that stops answering), or
+# to a fixed address over HTTPS (hand-managed Proxmox appliances outside the VM inventory: PBS, PDM).
 # Plain TCP services (var.proxy.tcp, nginx stream; none since git-ssh moved to lylat-k8s) are forwarded the same
 # way. Active/passive apps (active_passive = true) get the role's first VM by name as the only active
 # server and the others as nginx "backup" servers, used only while the first one is down.
@@ -27,6 +28,7 @@ variable "proxy" {
     hosts = optional(map(object({
       vip        = optional(string)           # key in vips.auto.tfvars: nginx forwards to its address
       role       = optional(string)           # or: every VM of this role (its NIC with the gateway), active/active
+      address    = optional(string)           # or: one fixed IPv4 (hand-managed host), HTTPS with its self-signed cert unverified
       port       = number                     # the service's port on that VIP / those VMs
       aliases    = optional(list(string), []) # more names in the same zone (also CNAMEs to the proxy)
       websockets = optional(bool, false)      # Upgrade/Connection headers (Grafana Live)
@@ -61,6 +63,11 @@ variable "proxy" {
       # draw.io moved to lylat-k8s (roots/talos/manifests/drawio, https://drawio.lylat.space via the Gateway).
       # matrix moved to lylat-k8s 2026-11-29 (roots/talos/manifests, HTTPRoute on the Gateway).
       # ntfy moved to lylat-k8s 2026-11-29 (roots/talos/manifests, HTTPRoute on the Gateway).
+      # Proxmox appliances (hand-managed, fixed addresses): PBS bare metal (VLAN 5), PBS VM 100 on greatfox
+      # (VLAN 2; off whenever greatfox is: 502 within 3 s), Datacenter Manager CT 660 (VLAN 2).
+      pbs    = { address = "10.5.8.1", port = 8007, websockets = true }
+      gf-pbs = { address = "10.2.8.20", port = 8007, websockets = true }
+      pdm    = { address = "10.2.7.1", port = 8443, websockets = true }
     })
     # Plain TCP forwards (nginx stream), name => listen port on every proxy (clients use proxy-vip) and every
     # VM of a role on target_port. Clients must name the port; 22 stays the proxies' own sshd.
@@ -99,7 +106,7 @@ variable "proxy" {
     condition = var.proxy == null || try(
       (var.proxy.vip == null || (can(cidrhost(var.proxy.vip, 0)) && strcontains(var.proxy.vip, "/"))) &&
       var.proxy.router_id >= 1 && var.proxy.router_id <= 255 &&
-      alltrue([for name, h in var.proxy.hosts : alltrue([for n in concat([name], h.aliases) : can(regex("^[a-z0-9]([a-z0-9-]*[a-z0-9])?$", n))]) && (h.vip == null) != (h.role == null) && (h.vip == null || contains(keys(var.vips), coalesce(h.vip, "-"))) && h.port >= 1 && h.port <= 65535 && contains(["", "ip_hash", "least_conn", "hash $remote_addr consistent"], h.balance) && (!h.active_passive || (h.role != null && h.balance == ""))]) &&
+      alltrue([for name, h in var.proxy.hosts : alltrue([for n in concat([name], h.aliases) : can(regex("^[a-z0-9]([a-z0-9-]*[a-z0-9])?$", n))]) && length(compact([h.vip, h.role, h.address])) == 1 && (h.address == null || can(cidrhost("${coalesce(h.address, "-")}/32", 0))) && (h.vip == null || contains(keys(var.vips), coalesce(h.vip, "-"))) && h.port >= 1 && h.port <= 65535 && contains(["", "ip_hash", "least_conn", "hash $remote_addr consistent"], h.balance) && (!h.active_passive || (h.role != null && h.balance == ""))]) &&
       length(distinct(flatten([for name, h in var.proxy.hosts : concat([name], h.aliases)]))) == length(flatten([for name, h in var.proxy.hosts : concat([name], h.aliases)])) &&
       alltrue([for c in var.proxy.clients : can(cidrhost(c, 0))]) &&
       alltrue([for name, t in var.proxy.tcp : can(regex("^[a-z0-9]([a-z0-9-]*[a-z0-9])?$", name)) && t.port >= 1 && t.port <= 65535 && !contains([22, 80, 443], t.port) && t.target_port >= 1 && t.target_port <= 65535]) &&
@@ -107,7 +114,7 @@ variable "proxy" {
       (var.proxy.landing == null || (can(regex("^[a-z0-9]([a-z0-9-]*[a-z0-9])?$", var.proxy.landing.name)) && !contains(flatten([for name, h in var.proxy.hosts : concat([name], h.aliases)]), var.proxy.landing.name))) &&
       (var.proxy.pve == null || (can(regex("^[a-z0-9]([a-z0-9-]*[a-z0-9])?$", var.proxy.pve.cluster_name)) && can(regex("^[a-z0-9][a-z0-9-]*$", var.proxy.pve.node_prefix)) && !contains(flatten([for name, h in var.proxy.hosts : concat([name], h.aliases)]), var.proxy.pve.cluster_name))), false
     )
-    error_message = "proxy: vip is an IPv4 address with prefix length, router_id 1..255; host keys and aliases are unique single DNS labels; every host has either a vip (a key in vips.auto.tfvars) or a role, port 1..65535, balance \"\", \"ip_hash\", \"least_conn\" or \"hash $remote_addr consistent\" (active_passive only on role hosts with balance \"\"); clients are CIDRs; tcp names are DNS labels with unique ports other than 22/80/443; landing.name is a DNS label not used by a host; pve.cluster_name is a DNS label not used by a host and pve.node_prefix starts a DNS label."
+    error_message = "proxy: vip is an IPv4 address with prefix length, router_id 1..255; host keys and aliases are unique single DNS labels; every host has exactly one of a vip (a key in vips.auto.tfvars), a role or an IPv4 address, port 1..65535, balance \"\", \"ip_hash\", \"least_conn\" or \"hash $remote_addr consistent\" (active_passive only on role hosts with balance \"\"); clients are CIDRs; tcp names are DNS labels with unique ports other than 22/80/443; landing.name is a DNS label not used by a host; pve.cluster_name is a DNS label not used by a host and pve.node_prefix starts a DNS label."
   }
 }
 
@@ -166,8 +173,8 @@ locals {
   )
 
   # Each published host: all its names (key + aliases, fully qualified) and the upstream URL. VIP hosts
-  # forward over HTTP to their service VIP; role hosts over HTTP and Proxmox hosts over HTTPS to an nginx
-  # upstream block of their servers.
+  # forward over HTTP to their service VIP; role hosts over HTTP, address hosts and Proxmox hosts over HTTPS
+  # to an nginx upstream block of their servers.
   proxy_hosts = var.proxy == null ? {} : merge(
     { for name, h in var.proxy.hosts : name => {
       names      = [for n in concat([name], h.aliases) : "${n}.${var.proxy.domain}"]
@@ -195,6 +202,19 @@ locals {
       tls        = false
       tls_name   = h.tls_name
     } if h.role != null && length(try(local.proxy_role_servers[name], [])) > 0 },
+    { for name, h in var.proxy.hosts : name => {
+      names      = [for n in concat([name], h.aliases) : "${n}.${var.proxy.domain}"]
+      upstream   = "https://${replace(name, "-", "_")}"
+      backend    = "${h.address}:${h.port} (https)"
+      vip        = null
+      websockets = h.websockets
+      max_body   = h.max_body
+      stream     = h.stream
+      servers    = ["${h.address}:${h.port}"]
+      balance    = ""
+      tls        = true
+      tls_name   = null
+    } if h.address != null },
     { for name, u in local.proxy_pve_upstreams : name => {
       names      = ["${name}.${var.proxy.domain}"]
       upstream   = "https://${replace(name, "-", "_")}"

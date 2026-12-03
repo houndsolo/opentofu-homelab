@@ -2,7 +2,7 @@
 # Complete nginx.conf for the nginx container (Quadlet nginx.container, host network): TLS reverse
 # proxy for <name>.${domain}, one server block per published host (its name plus aliases), upstreams
 # are the services' own VIPs over HTTP, every VM of a role over HTTP (active/active apps: nextcloud), or the
-# Proxmox nodes' :8006 over HTTPS (pve, pve-<node>); plain TCP forwards in the stream block at the end. IPv4 only (the proxies have no global IPv6 address).
+# Proxmox nodes' :8006 over HTTPS (pve, pve-<node>), or a fixed address over HTTPS (pbs, gf-pbs, pdm); plain TCP forwards in the stream block at the end. IPv4 only (the proxies have no global IPv6 address).
 # Logs: the image links /var/log/nginx/*.log to stdout/stderr, so they land in the journal (and Loki).
 
 user  nginx;
@@ -125,7 +125,7 @@ http {
       proxy_set_header Connection        "";
 %{ endif ~}
 %{ if h.tls ~}
-      # Proxmox: self-signed pve-ssl certificates; a powered-off node (greatfox) fails within 3 s (502, or
+      # Proxmox VE/PBS/PDM: self-signed certificates; a powered-off host (greatfox) fails within 3 s (502, or
       # the next cluster node); uploads stream to the node; consoles stay open for an hour of idle.
       proxy_ssl_verify        off;
       proxy_connect_timeout   3s;

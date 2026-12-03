@@ -56,9 +56,8 @@ dns_hosts = {
   wlc02        = { A = "10.5.1.2" }
   "wlc02.mgmt" = { A = "10.20.1.2" }
 
-  # Proxmox Backup Server pbs (bare metal, hand-managed). pbs = VLAN 5 (eth0.5, default gw),
-  # pbs.mgmt = eth0 untagged VLAN 20.
-  pbs        = { A = "10.5.8.1" }
+  # Proxmox Backup Server (bare metal, hand-managed): web UI https://pbs.lylat.space through the proxy
+  # (services-config proxy.tf, 10.5.8.1:8007 on VLAN 5); ssh/API by address or pbs.mgmt = eth0 untagged VLAN 20.
   "pbs.mgmt" = { A = "10.20.8.1" }
 
   # Backend UIs on the monitoring network (vmbr100): Prometheus :9090,
