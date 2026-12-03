@@ -3,7 +3,7 @@
 #
 # Secrets: talos_machine_secrets (cluster CA, etcd CA, bootstrap token, encryption keys) lives in this root's
 # state, which is encrypted (state-encryption.tf, PBKDF2 + AES-GCM, passphrase in state.secret.auto.tfvars, as for
-# certs/radius/services-config). So do the rendered machine configs and the kubeconfig. Nothing is written to disk:
+# certs and services-config). So do the rendered machine configs and the kubeconfig. Nothing is written to disk:
 # `tofu output -raw talosconfig` / `kubeconfig` when you need them (README.md#secrets).
 resource "talos_machine_secrets" "this" {
   talos_version = var.talos.config_contract
@@ -62,7 +62,7 @@ locals {
   # A blackhole route per LB pool on every node. Cilium answers an LB IP only in eBPF, for its Service's
   # protocol/port; anything else (ping, a closed port) reached the kernel, which has no route for the pool and
   # sent it back out its default route to the leaf, which routed it to the node again: a loop until TTL ran out
-  # ("Time to live exceeded" from 10.100.0.1, 2026-11-28). Service traffic is caught by eBPF before the routing
+  # ("Time to live exceeded" from 10.100.0.1). Service traffic is caught by eBPF before the routing
   # lookup and is unaffected; the rest is now dropped on the node. (Talos 1.14 has no "unreachable" route type.)
   lb_blackhole_documents = [
     for name, cidr in var.talos.cilium.lb_pools : {
@@ -113,7 +113,7 @@ locals {
       # their kubelet liveness probes call https://localhost:10259/10257, so the bind is 0.0.0.0, not the telemetry
       # IP (/metrics needs a bearer token; only /healthz-style paths are anonymous). Leader election with slack
       # (lease 60 s, renew 40 s instead of 15/10 s): an etcd/API stall of 10-30 s no longer makes every
-      # controller give up its lease and restart at once (2026-11-30 02:15:46Z). Failover takes up to 60 s.
+      # controller give up its lease and restart at once. Failover takes up to 60 s.
       # kube-scheduler reads leader election from its config file (flags are ignored with --config).
       apiVersion = "v1alpha1"
       kind       = "KubeSchedulerConfig"

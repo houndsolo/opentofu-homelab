@@ -1,7 +1,7 @@
 # Talos Kubernetes cluster, day 0 and the lifecycle after it: Image Factory schematic + nocloud image on cephfs
 # (image.tf), the node VMs from the inventory (vms.tf, owner = "talos"), machine secrets and configs, config apply,
 # OS upgrades, bootstrap and Kubernetes upgrades (talos.tf), Cilium as an inline manifest (cilium.tf).
-# Add-ons that need a running cluster (LB pool + BGP, ceph-csi, RGW example, sample app, metrics-server) are a
+# Everything that needs a running cluster (LB pool + BGP, storage, HTTPS Gateway, database, apps, monitoring) is a
 # separate root, roots/talos-addons: providers that talk to the Kubernetes API can't be configured from a cluster
 # that the same plan creates (README.md#why-two-roots).
 locals {

@@ -42,22 +42,19 @@ needs a running API server is the next root, [talos-addons](../talos-addons/READ
 
 1. **Fabric** (fabric-leaves): the `lylat-k8s` VRF and its `bgp_listen`, and `700:6500` imported by lylat-external
    and lylat-dns. Without it the nodes have no gateway: no DNS, no image pulls.
-1. **fw-wan** (by hand, not in tofu): internet egress for the nodes, like hay-k8s's rule 330:
-   `set nat source rule 1000 description 'lylat-k8s egress'`, `... rule 1000 outbound-interface name 'eth5'`,
-   `... rule 1000 source address '10.100.0.0/16'`, `... rule 1000 translation address 'masquerade'`.
+2. **fw-wan** (by hand; its config is kept out of this repo): source NAT for `10.100.0.0/16` to the internet.
    Without it Talos can't reach the Image Factory or the registries.
-2. **DNS** (services-config): `k8s-api`, `hello` and the generated node records.
-3. **Ceph** (by hand, on a Proxmox node), only for talos-addons:
+3. **DNS** (services-config): `k8s-api`, `hello` and the generated node records.
+4. **Ceph** (by hand, on a Proxmox node), only for talos-addons:
 
    ```sh
-   ceph osd pool create lylat-k8s 32 && ceph osd pool application enable lylat-k8s rbd && rbd pool init lylat-k8s && ceph osd pool set-quota lylat-k8s max_bytes 3298534883328 && ceph osd pool set lylat-k8s target_size_bytes 3298534883328  # 3 TiB, done 2026-11-30
+   ceph osd pool create lylat-k8s 32 && ceph osd pool application enable lylat-k8s rbd && rbd pool init lylat-k8s && ceph osd pool set-quota lylat-k8s max_bytes 3298534883328 && ceph osd pool set lylat-k8s target_size_bytes 3298534883328  # 3 TiB
    ceph auth get-or-create client.k8s mon 'profile rbd' osd 'profile rbd pool=lylat-k8s' mgr 'profile rbd pool=lylat-k8s'
-   # haypool belongs to the friend's cluster (hay-k8s); lylat-k8s used it until 2026-11-30, then moved here.
    radosgw-admin user create --uid=k8s-apps --display-name="lylat-k8s apps"   # S3 example
    ```
 
    Keys go to `inventory/auto.tfvars.secret/k8s.secret.auto.tfvars` (`k8s_ceph_key`, `k8s_s3`), never to git.
-4. **Links** (git-ignored): `proxmox.secret.auto.tfvars` and `state.secret.auto.tfvars` into this root.
+5. **Links** (git-ignored): `proxmox.secret.auto.tfvars` and `state.secret.auto.tfvars` into this root.
 
 ## Deploy
 
@@ -79,7 +76,7 @@ bootstraps etcd on k8s-cp01 -> Talos applies the Cilium inline manifest -> nodes
 ## Secrets
 
 - `talos_machine_secrets` (cluster/etcd/Kubernetes CAs, tokens, encryption key) and the rendered configs and
-  kubeconfig are in this root's state, encrypted like certs/radius/services-config. Lose the passphrase and the
+  kubeconfig are in this root's state, encrypted like certs and services-config. Lose the passphrase and the
   state is unreadable (the cluster keeps running; recovery = `talosctl` with a saved talosconfig).
 - talosconfig/kubeconfig exist on disk only when you write them (above). The drain kubeconfig of
   `talos_machine` is ephemeral and write-only (never in state).
