@@ -46,6 +46,7 @@ locals {
       "forgejo/forgejo.yaml",
       "matrix/matrix.yaml",
       "nextcloud/nextcloud.yaml",
+      "n8n/n8n.yaml",
       var.storage_example ? "ceph-csi/example-pvc.yaml" : "",
       local.s3_enabled ? "rgw-example/rgw-example.yaml" : "",
       ]) : f => {
@@ -101,7 +102,7 @@ resource "kubernetes_manifest" "object" {
   for_each = local.objects
   manifest = each.value
 
-  depends_on = [kubernetes_manifest.namespace, helm_release.ceph_csi_rbd, helm_release.ceph_csi_cephfs, kubernetes_secret_v1.s3_credentials, kubernetes_config_map_v1.homepage_site, kubernetes_secret_v1.valkey_auth, kubernetes_secret_v1.app, kubernetes_secret_v1.cephfs_static, kubernetes_config_map_v1.app]
+  depends_on = [kubernetes_manifest.namespace, helm_release.ceph_csi_rbd, helm_release.ceph_csi_cephfs, kubernetes_secret_v1.s3_credentials, kubernetes_config_map_v1.homepage_site, kubernetes_secret_v1.valkey_auth, kubernetes_secret_v1.app, kubernetes_secret_v1.cephfs_static, kubernetes_config_map_v1.app, kubernetes_secret_v1.n8n]
 }
 
 # --- homepage ------------------------------------------------------------------------------------------------
@@ -311,13 +312,16 @@ locals {
   db_values = yamldecode(file("${local.manifests}/db/values.yaml"))
   # Roles whose password CNPG manages from a Secret (all but grafana, see manifests/db/values.yaml).
   pg_secret_roles = [for r in local.db_values.roles : r.name if try(r.managed, true)]
+  # Role passwords: app_db_passwords (shared with services-config / monitoring-config) plus the ones generated here
+  # for apps that never lived on a VM (n8n).
+  pg_passwords    = local.db_enabled ? merge(var.app_db_passwords, { n8n = random_password.n8n["db"].result }) : {}
   db_chart_sha256 = sha256(join("", [for f in sort(fileset("${local.manifests}/db", "**")) : filesha256("${local.manifests}/db/${f}")]))
 }
 
 check "pg_roles_have_passwords" {
   assert {
-    condition     = !local.db_enabled || alltrue([for r in local.pg_secret_roles : contains(keys(nonsensitive(var.app_db_passwords)), r)])
-    error_message = "Every role in manifests/db/values.yaml (managed) needs a password in app_db_passwords."
+    condition     = !local.db_enabled || alltrue([for r in local.pg_secret_roles : contains(keys(nonsensitive(local.pg_passwords)), r)])
+    error_message = "Every role in manifests/db/values.yaml (managed) needs a password in app_db_passwords (or local.pg_passwords)."
   }
 }
 
@@ -333,7 +337,7 @@ resource "kubernetes_secret_v1" "pg_role" {
   type = "kubernetes.io/basic-auth"
   data = {
     username = each.key
-    password = var.app_db_passwords[each.key]
+    password = local.pg_passwords[each.key]
   }
 }
 
@@ -449,4 +453,35 @@ resource "kubernetes_config_map_v1" "app" {
   data = { for k, f in each.value : k => file("${local.manifests}/${f}") }
 
   depends_on = [kubernetes_manifest.namespace]
+}
+
+# --- n8n (manifests/n8n): a new app, so its secrets are generated here (nothing to carry over from a VM) -------------
+# encryption-key encrypts every credential stored in n8n: replacing it makes them unreadable. Keep a copy in Bao.
+# owner = the env-managed owner account (N8N_INSTANCE_OWNER_*): the pod gets only the bcrypt hash.
+resource "random_password" "n8n" {
+  for_each = toset(["db", "encryption-key", "runners-auth-token", "owner"])
+  length   = 40
+  special  = false # env values and connection settings: no quoting surprises
+}
+
+resource "kubernetes_secret_v1" "n8n" {
+  count = local.db_enabled ? 1 : 0 # n8n needs the CNPG cluster (its role and database)
+  metadata {
+    name      = "n8n-secrets"
+    namespace = "n8n"
+  }
+  data = {
+    db-password         = random_password.n8n["db"].result
+    encryption-key      = random_password.n8n["encryption-key"].result
+    runners-auth-token  = random_password.n8n["runners-auth-token"].result
+    owner-password-hash = random_password.n8n["owner"].bcrypt_hash
+  }
+
+  depends_on = [kubernetes_manifest.namespace]
+}
+
+output "n8n_owner_password" {
+  description = "Login of https://n8n.lylat.space (houndsolo@lylat.space): tofu -chdir=roots/talos-addons output -raw n8n_owner_password"
+  value       = random_password.n8n["owner"].result
+  sensitive   = true
 }

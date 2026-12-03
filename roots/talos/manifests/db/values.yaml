@@ -6,7 +6,7 @@ cluster:
   image: ghcr.io/cloudnative-pg/postgresql:18.6-standard-trixie # Patroni runs 18.6; "standard" includes contrib (ltree)
   storageSize: 10Gi # RBD per instance; can grow (ceph-rbd allows expansion), never shrink
   parameters:
-    max_connections: "200" # NetBox x2 + worker, Nextcloud php-fpm x2, Forgejo, triage x2, Grafana x2
+    max_connections: "200" # NetBox x2 + worker, Nextcloud php-fpm x2, Forgejo, triage x2, Grafana x2, n8n
     shared_buffers: 256MB
   resources:
     requests: { cpu: 100m, memory: 512Mi }
@@ -19,6 +19,7 @@ cluster:
 roles:
   - { name: forgejo }
   - { name: grafana }
+  - { name: n8n } # new app (manifests/n8n): password = talos-addons random_password.n8n["db"]
   - { name: netbox }
   - { name: nextcloud }
   - { name: triage }
@@ -28,6 +29,7 @@ roles:
 databases:
   - { name: forgejo, owner: forgejo }
   - { name: grafana, owner: grafana }
+  - { name: n8n, owner: n8n } # empty at the start; n8n creates its schema
   - { name: netbox, owner: netbox, extensions: [ltree] }
   - { name: nextcloud, owner: nextcloud }
   - { name: triage, owner: triage }

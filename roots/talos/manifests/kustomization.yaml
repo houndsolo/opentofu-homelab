@@ -17,3 +17,4 @@ resources:
   - forgejo/forgejo.yaml
   - matrix/matrix.yaml
   - nextcloud/nextcloud.yaml
+  - n8n/n8n.yaml

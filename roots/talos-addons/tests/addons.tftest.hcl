@@ -30,7 +30,7 @@ run "objects" {
       contains(keys(local.objects), "PersistentVolumeClaim/storage-example/data") &&
       contains(keys(local.objects), "Service/hello/whoami-local") &&
       !contains(keys(local.objects), "Service/kube-system/hubble-ui-lb") &&
-      keys(local.namespaces) == ["Namespace/_/dark-triage", "Namespace/_/drawio", "Namespace/_/forgejo", "Namespace/_/hello", "Namespace/_/homepage", "Namespace/_/matrix", "Namespace/_/netbox", "Namespace/_/nextcloud", "Namespace/_/s3-example", "Namespace/_/storage-example", "Namespace/_/valkey"]
+      keys(local.namespaces) == ["Namespace/_/dark-triage", "Namespace/_/drawio", "Namespace/_/forgejo", "Namespace/_/hello", "Namespace/_/homepage", "Namespace/_/matrix", "Namespace/_/n8n", "Namespace/_/netbox", "Namespace/_/nextcloud", "Namespace/_/s3-example", "Namespace/_/storage-example", "Namespace/_/valkey"]
     )
     error_message = "Every manifest file becomes kind/namespace/name objects; namespaces are applied first."
   }
@@ -75,12 +75,24 @@ run "objects" {
   assert {
     condition = (
       length(helm_release.cnpg) == 1 && length(helm_release.barman_cloud) == 1 && length(helm_release.db) == 1 &&
-      length(kubernetes_secret_v1.pg_role) == 6 && alltrue([for r in ["forgejo", "grafana", "netbox", "nextcloud", "triage", "triage_grafana"] : contains(keys(kubernetes_secret_v1.pg_role), r)]) &&
+      length(kubernetes_secret_v1.pg_role) == 7 && alltrue([for r in ["forgejo", "grafana", "n8n", "netbox", "nextcloud", "triage", "triage_grafana"] : contains(keys(kubernetes_secret_v1.pg_role), r)]) &&
       kubernetes_secret_v1.pg_role["grafana"].metadata[0].name == "pg-role-grafana" &&
       kubernetes_secret_v1.pg_role["triage_grafana"].metadata[0].name == "pg-role-triage-grafana" &&
       kubernetes_namespace_v1.db[0].metadata[0].labels["pod-security.kubernetes.io/enforce"] == "restricted"
     )
     error_message = "With app passwords + the S3 user: CNPG operator, Barman plugin, the db chart, one role Secret per role (grafana too: Grafana on the VMs uses CNPG), restricted namespace."
+  }
+  assert {
+    condition = (
+      local.namespaces["Namespace/_/n8n"].metadata.labels["pod-security.kubernetes.io/enforce"] == "restricted" &&
+      local.objects["Deployment/n8n/n8n"].spec.replicas == 1 &&
+      local.objects["Deployment/n8n/n8n"].spec.strategy.type == "Recreate" &&
+      local.objects["Deployment/n8n/n8n"].spec.template.spec.enableServiceLinks == false &&
+      local.objects["Deployment/n8n/n8n"].spec.template.spec.containers[0].image == replace(local.objects["Deployment/n8n/n8n"].spec.template.spec.containers[1].image, "runners", "n8n") &&
+      try(local.objects["Service/n8n/n8n"].spec.type, "ClusterIP") == "ClusterIP" &&
+      length(kubernetes_secret_v1.n8n) == 1 && kubernetes_secret_v1.n8n[0].metadata[0].name == "n8n-secrets"
+    )
+    error_message = "n8n: one main (Recreate), no Service links (N8N_PORT), n8n and runners on the same tag, behind the Gateway, its Secret with the DB cluster."
   }
   assert {
     condition = (
@@ -107,7 +119,7 @@ run "no_secrets_no_storage" {
     error_message = "Without the Ceph key and S3 user, ceph-csi, snapshots and the S3 example are skipped."
   }
   assert {
-    condition     = length(helm_release.ceph_csi_cephfs) == 0 && length(helm_release.cnpg) == 0 && length(helm_release.db) == 0 && length(kubernetes_secret_v1.pg_role) == 0
+    condition     = length(helm_release.ceph_csi_cephfs) == 0 && length(helm_release.cnpg) == 0 && length(helm_release.db) == 0 && length(kubernetes_secret_v1.pg_role) == 0 && length(kubernetes_secret_v1.n8n) == 0
     error_message = "Without the CephFS keys and the DB secrets, ceph-csi-cephfs and CNPG are skipped."
   }
 }

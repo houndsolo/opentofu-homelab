@@ -1,0 +1,178 @@
+# n8n (workflow automation, https://n8n.io), new on lylat-k8s: https://n8n.lylat.space through the cluster Gateway
+# (manifests/edge values.yaml routes + CNAME). Design and first flows: vault reports/n8n-design-2026-12-03.md.
+#
+# One pod, regular mode: n8n main (editor/API, webhooks, schedules, executions) + the task-runner sidecar that runs
+# Code-node JS/Python (external mode; n8n 3 deprecates internal mode, which ran user code next to the credentials).
+# No queue mode (that needs Redis + workers and only buys execution throughput) and no second main: multi-main is an
+# Enterprise feature, and two plain mains would both fire every schedule. A dead worker = the pod restarts on another
+# one (stateless, ~20-30 s; measured 18-26 s to ready in a local podman test).
+#
+# State: everything in Postgres (CNPG pg-rw.db, database + role n8n): workflows, credentials (encrypted with
+# N8N_ENCRYPTION_KEY), executions, and binary data (N8N_DEFAULT_BINARY_DATA_MODE=database), so the pod needs no
+# volume and the Barman backups/PITR of pg cover all of it. The encryption key, runner token, DB password and owner
+# password are random_password in roots/talos-addons (Secret n8n-secrets); losing the key = every stored credential
+# is unreadable, so keep a copy in Bao.
+#
+# Images: docker.io/n8nio/n8n and n8nio/runners, same tag (required). 3.4.2 = stable on 2026-12-02 (first v3 stable
+# was 3.4.1; 2.x is in maintenance). Both run as uid 1000 (node / runner). Tested locally with podman
+# (--user 1000:1000 --cap-drop ALL --security-opt no-new-privileges --read-only, tmpfs /tmp + home): JS and Python
+# Code nodes ran in the sidecar; n8n 366 MiB, runners 143 MiB right after a run.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: n8n
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: n8n
+  namespace: n8n
+spec:
+  replicas: 1 # single main: schedules/pollers would run twice with two pods (multi-main needs a licence)
+  selector:
+    matchLabels: { app: n8n }
+  strategy:
+    type: Recreate # never two mains at once, not even during a rollout
+  template:
+    metadata:
+      labels: { app: n8n }
+    spec:
+      # Kubernetes would inject N8N_PORT=tcp://<svc-ip>:80 (and N8N_SERVICE_*) for the Service "n8n"; N8N_PORT is
+      # n8n's own listen-port setting, so the Service links must stay off (same trap as continuwuity).
+      enableServiceLinks: false
+      automountServiceAccountToken: false # never talks to the Kubernetes API
+      terminationGracePeriodSeconds: 45 # n8n waits up to 30 s (N8N_GRACEFUL_SHUTDOWN_TIMEOUT) for running executions
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: n8n
+          image: docker.io/n8nio/n8n:3.4.2
+          ports:
+            - { name: http, containerPort: 5678 }
+            # 5679 = task broker, bound to 127.0.0.1: only the runners sidecar in this pod reaches it.
+          env:
+            # --- URLs: behind the Gateway (Envoy terminates TLS for *.lylat.space)
+            - { name: N8N_HOST, value: n8n.lylat.space }
+            - { name: N8N_PROTOCOL, value: https } # links/cookies; the pod itself serves plain http on 5678
+            - { name: N8N_EDITOR_BASE_URL, value: "https://n8n.lylat.space/" }
+            - { name: N8N_WEBHOOK_URL, value: "https://n8n.lylat.space/" } # (WEBHOOK_URL is deprecated in 3.x)
+            - { name: N8N_PROXY_HOPS, value: "1" } # client IP = last X-Forwarded-For entry (Envoy appends it)
+            - { name: GENERIC_TIMEZONE, value: America/New_York } # Schedule-trigger times
+            - { name: TZ, value: America/New_York }
+            # --- Database: CNPG primary. CNPG serves TLS with its own CA (not mounted here), so encrypt without
+            # verifying, like the other apps' sslmode=require.
+            - { name: DB_TYPE, value: postgresdb }
+            - { name: DB_POSTGRESDB_HOST, value: pg-rw.db.svc.cluster.local }
+            - { name: DB_POSTGRESDB_PORT, value: "5432" }
+            - { name: DB_POSTGRESDB_DATABASE, value: n8n }
+            - { name: DB_POSTGRESDB_USER, value: n8n }
+            - name: DB_POSTGRESDB_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: n8n-secrets, key: db-password }
+            - { name: DB_POSTGRESDB_SSL_ENABLED, value: "true" }
+            - { name: DB_POSTGRESDB_SSL_REJECT_UNAUTHORIZED, value: "false" }
+            - name: N8N_ENCRYPTION_KEY # encrypts every stored credential: never change it (Bao copy)
+              valueFrom:
+                secretKeyRef: { name: n8n-secrets, key: encryption-key }
+            - { name: N8N_DEFAULT_BINARY_DATA_MODE, value: database } # files between nodes in Postgres, not on a disk
+            # --- Executions: keep 14 days / 10k runs (defaults written out), so the database doesn't grow forever.
+            - { name: EXECUTIONS_DATA_PRUNE, value: "true" }
+            - { name: EXECUTIONS_DATA_MAX_AGE, value: "336" }
+            - { name: EXECUTIONS_DATA_PRUNE_MAX_COUNT, value: "10000" }
+            # --- Task runners (Code node) in the sidecar
+            - { name: N8N_RUNNERS_MODE, value: external }
+            - { name: N8N_RUNNERS_BROKER_LISTEN_ADDRESS, value: 127.0.0.1 }
+            - name: N8N_RUNNERS_AUTH_TOKEN
+              valueFrom:
+                secretKeyRef: { name: n8n-secrets, key: runners-auth-token }
+            # --- Owner account from env (n8n 3.x): no "first visitor becomes owner" window after the apply. The
+            # password is random_password.n8n["owner"] (tofu output n8n_owner_password); managed-by-env accounts
+            # can't change email/password in the UI, so a new password = -replace + apply.
+            - { name: N8N_INSTANCE_OWNER_MANAGED_BY_ENV, value: "true" }
+            - { name: N8N_INSTANCE_OWNER_EMAIL, value: houndsolo@lylat.space }
+            - { name: N8N_INSTANCE_OWNER_FIRST_NAME, value: houndsolo }
+            - { name: N8N_INSTANCE_OWNER_LAST_NAME, value: lylat }
+            - name: N8N_INSTANCE_OWNER_PASSWORD_HASH
+              valueFrom:
+                secretKeyRef: { name: n8n-secrets, key: owner-password-hash }
+            # --- Housekeeping: no phone-home, Prometheus metrics on /metrics (scraped once in-cluster Alloy is in).
+            - { name: N8N_DIAGNOSTICS_ENABLED, value: "false" }
+            - { name: N8N_VERSION_NOTIFICATIONS_ENABLED, value: "false" }
+            - { name: N8N_METRICS, value: "true" }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true # writes only /home/node (.n8n config, .cache) and /tmp: emptyDirs below
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: home, mountPath: /home/node }
+            - { name: tmp, mountPath: /tmp }
+          # First start runs ~200 DB migrations (18-26 s locally on an empty database); later starts are faster.
+          startupProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 5
+            failureThreshold: 60 # 5 min: a slow migration on a major upgrade must not be killed half-way
+          readinessProbe: # 200 only when the database is reachable
+            httpGet: { path: /healthz/readiness, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe: # process only; a DB blip makes it unready, not restarted
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 6
+          resources:
+            requests: { cpu: 100m, memory: 384Mi } # measured 366 MiB idle after one run (local test)
+            limits: { memory: 1536Mi }
+        - name: runners
+          image: docker.io/n8nio/runners:3.4.2 # must equal the n8n tag
+          env:
+            - { name: N8N_RUNNERS_TASK_BROKER_URI, value: "http://127.0.0.1:5679" }
+            - name: N8N_RUNNERS_AUTH_TOKEN
+              valueFrom:
+                secretKeyRef: { name: n8n-secrets, key: runners-auth-token }
+            - { name: N8N_RUNNERS_AUTO_SHUTDOWN_TIMEOUT, value: "15" } # idle runners exit; the launcher restarts them
+            - { name: GENERIC_TIMEZONE, value: America/New_York }
+          ports:
+            - { name: launcher, containerPort: 5680 } # launcher health check
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: runner-home, mountPath: /home/runner }
+            - { name: runner-tmp, mountPath: /tmp }
+          livenessProbe:
+            httpGet: { path: /healthz, port: launcher }
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 6
+          resources:
+            requests: { cpu: 50m, memory: 128Mi } # measured 143 MiB with JS + Python runners up (local test)
+            limits: { memory: 768Mi }
+      volumes: # nothing shared between the two containers: user code never sees n8n's files
+        - name: home
+          emptyDir: { sizeLimit: 512Mi }
+        - name: tmp
+          emptyDir: { sizeLimit: 256Mi }
+        - name: runner-home
+          emptyDir: { sizeLimit: 64Mi }
+        - name: runner-tmp
+          emptyDir: { sizeLimit: 256Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: n8n
+  namespace: n8n
+spec:
+  type: ClusterIP # reached through the Gateway only (https://n8n.lylat.space): editor, API, /webhook/*, /mcp-server/*
+  selector: { app: n8n }
+  ports:
+    - { name: http, port: 80, targetPort: http }

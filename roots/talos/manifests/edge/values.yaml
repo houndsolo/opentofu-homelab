@@ -29,3 +29,5 @@ routes:
   matrix: { namespace: matrix, service: continuwuity, port: 80 }
   ntfy: { namespace: matrix, service: ntfy, port: 80 }
   nextcloud: { namespace: nextcloud, service: nextcloud, port: 80 }
+  # New apps
+  n8n: { namespace: n8n, service: n8n, port: 80 } # manifests/n8n (editor, API, webhooks, MCP)
