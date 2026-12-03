@@ -9,7 +9,8 @@ route forwarder: no route reflection, no VXLAN. Code: [modules/fabric/spines](..
 module call.
 
 The leaves come from `modules/fabric/leaves` (the physical `fabric.leaves` plus one per host in
-`nodes.proxmox`, greatfox included), shared with fabric-leaves and the services-config DNS records.
+`nodes.proxmox`, greatfox included), shared with fabric-leaves, the services-config DNS records and
+monitoring-config's scrape targets.
 11 leaves today, so each spine has 11 sessions. Leaf IDs must be unique (checked at plan).
 
 ## What each spine gets (spine 1, ID 1)

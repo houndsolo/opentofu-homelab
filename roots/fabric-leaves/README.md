@@ -4,8 +4,7 @@ Pushes the EVPN/VXLAN config to every leaf through the VyOS HTTPS API.
 [modules/fabric/leaf](../../modules/README.md#fabricleaf) renders plain VyOS `set` commands from
 the inventory, sent as one `vyoscmd_commands` resource per leaf (`<leaf>-system`, `save = true`:
 written to `/config/config.boot`, so a reboot keeps it). The plan shows the exact CLI. The excerpts
-below are from the leaf on venom (ID 17), 787 commands in total. (The RADIUS login resource `<leaf>-radius` was removed with FreeRADIUS on
-2026-11-30; the code is on branch `archive/radius`.)
+below are from the leaf on venom (ID 17).
 
 ## Which leaves
 
@@ -14,9 +13,8 @@ below are from the leaf on venom (ID 17), 787 commands in total. (The RADIUS log
 | `external_l2_01` (42), `external_l3_01` (18), `external_l3_02` (19) | `fabric.leaves` (physical) | as configured | as configured |
 | one per host in `nodes.proxmox`: IDs 11–17 and standalone greatfox (20) | `modules/fabric/leaves` | `proxmox` | `eth3` (spines + 1) |
 
-`modules/fabric/leaves` is shared with fabric-spines, the services-config DNS records,
-monitoring-config's scrape targets, so they all see the same
-leaves. API endpoint: host *ID* in
+`modules/fabric/leaves` is shared with fabric-spines, the services-config DNS records and
+monitoring-config's scrape targets, so they all see the same leaves. API endpoint: host *ID* in
 `fabric.settings.management_prefix` (`https://10.20.10.17`), key from `vyos_api_key` or
 `VYOS_API_KEY` (linked `vyos.secret.auto.tfvars`), TLS unverified (self-signed).
 
@@ -27,9 +25,13 @@ Every VRF (L3VNI) whose `roles` include the leaf's role, with all its VLANs (L2V
 
 | Role | VRFs (L3VNI) | VLANs |
 | --- | --- | --- |
-| `proxmox` | `lylat-edge` (5100), `lylat-app` (5200), `lylat-dns` (5300), `lylat-obs` (5400), `lylat-telemetry` (5500), `lylat-data` (5600), `lylat-lan` (6900), `lylat-ai` (6700) | 2, 8, 9, 10, 11, 12, 1201, 1301, 1401, 1501, 1601 |
+| `proxmox` | `lylat-edge` (5100), `lylat-app` (5200), `lylat-dns` (5300), `lylat-obs` (5400), `lylat-telemetry` (5500), `lylat-data` (5600), `lylat-miner` (5990), `hay-k8s` (6400), `lylat-k8s` (6500), `lylat-ai` (6700), `lylat-lan` (6900) | 2, 8, 9, 10, 11, 12, 33, 100, 999, 1201, 1301, 1401, 1501, 1601 |
 | `external_l2` | `lylat-lan`, `lylat-ai` | 9, 10, 11, 12 |
 | `external_l3` | `lylat-external` (6666) | none (routed only) |
+
+`lylat-k8s` also takes dynamic eBGP sessions from the Talos nodes (Cilium, `bgp_listen` in
+`vnis.auto.tfvars`, rendered by `modules/fabric/leaf/listen.tf`): the leaf accepts their
+LoadBalancer /32s and passes them into EVPN.
 
 The `proxmox` leaves also get the HA L2VNIs from
 [`l2vnis.auto.tfvars`](../../inventory/auto.tfvars/l2vnis.auto.tfvars) (VLAN 10aa / VNI 50aa,
@@ -115,7 +117,7 @@ set vrf name lylat-dns vni 5300
 set vrf name lylat-dns protocols bgp address-family l2vpn-evpn route-target export '700:5300'
 set vrf name lylat-dns protocols bgp address-family l2vpn-evpn route-target import '700:5200'   # one line per imported VRF
 # Local leaking between VRFs on the leaf (IPv4 VPN; same for ipv6-unicast):
-set vrf name lylat-dns protocols bgp address-family ipv4-unicast route-target vpn import '700:5100 700:5200 700:5400 700:5600 700:6900 700:6700 700:6666'
+set vrf name lylat-dns protocols bgp address-family ipv4-unicast route-target vpn import '700:5100 700:5200 700:5400 700:5600 700:6900 700:6700 700:6666 700:6400 700:6500 700:5990'
 set vrf name lylat-dns protocols bgp address-family ipv4-unicast redistribute connected route-map 'RM-LYLAT-DNS-CONNECTED-TO-BGP'
 set vrf name lylat-dns protocols bgp address-family l2vpn-evpn advertise ipv4 unicast route-map 'RM-LYLAT-DNS-BGP-TO-EVPN'
 ```
@@ -132,9 +134,9 @@ needs `ipv4_rt_imports`/`ipv4_rt_exports`; with both false it gets no VPN lines 
 | `local_as_rm` (as-path list `local_as_export`, `^$`) | underlay (ipv6-unicast) export to the spines | only routes the leaf originated (its VTEP); a leaf is never transit |
 | `PL-<VRF>-L2VNI-SUBNETS` / `PL6-…` | prefix lists | the VRF's VLAN subnets (lylat-dns: `10.53.0.0/16`, `10.8.0.0/16`) |
 | `RM-<VRF>-CONNECTED-TO-BGP` | redistribute connected | only the VLAN subnets; a VRF without VLANs: everything if external, nothing otherwise |
-| `RM-<VRF>-BGP-TO-LOCAL-VPN` | VPN export | same filter |
-| `RM-<VRF>-BGP-TO-EVPN` | type-5 advertisement | denies `0.0.0.0/0` and `::/0` in every VRF but `lylat-external`, so only the border leaves originate the default |
-| `RM-EVPN-SPINE-EXPORT` | EVPN export to the spines | rule 1 denies everything that already passed a spine (as-path list `AS-FROM-SPINES`: `_701_`, `_702_`), or the leaf would hand one spine's routes to the other; then denies type-5 for each VRF's own VLAN subnets (hosts are reachable by type-2, every leaf has the gateway subnet); permits the rest |
+| `RM-<VRF>-BGP-TO-LOCAL-VPN` | VPN export (leaking between VRFs on the leaf) | rule 1 drops paths learned over EVPN (a spine AS in the path: FRR would install the copy with a wrong VNI); then the same subnet filter; rule 30 adds the `bgp_listen` /32s |
+| `RM-<VRF>-BGP-TO-EVPN` | type-5 advertisement | rule 7 drops routes that carry a fabric route target (`EC-FABRIC-RT`: anything imported from another VRF, the imported default included), except in `lylat-external`, which originates fw-wan's default; rules 8/9 drop the VRF's own VLAN subnets (hosts come as type-2, every leaf has the gateway subnet); permits the rest |
+| `RM-EVPN-SPINE-EXPORT` | EVPN export to the spines | rule 1 denies everything that already passed a spine (as-path list `AS-FROM-SPINES`: `_701_`, `_702_`), or the leaf would hand one spine's routes to the other; permits the rest |
 
 ### System, monitoring, logs
 
