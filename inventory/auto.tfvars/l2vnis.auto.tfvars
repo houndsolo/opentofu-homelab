@@ -1,9 +1,7 @@
-# Standalone L2VNIs for HA peer traffic: no VRF, no anycast gateway, no DHCP. Zone design (Obsidian
-# homelab-docs/evpn-fabric/zone-design.md, DT-090): app id aa, VLAN 10aa / VNI 50aa / 10.50.aa.0/24
-# (IPv6 fd69:50aa::/64 on the VMs), host octet = the VM's host octet. VIPs stay on the client-facing NICs; only
-# unicast peer traffic (keepalived adverts, Kea HA, Loki/Mimir memberlist/gRPC, Grafana/Alertmanager gossip)
-# uses these. The old VLAN 211-220 / VNI 9211-9220 / 10.21.x segments were removed
-# on 2026-11-14 after every VM had moved.
+# Standalone L2VNIs for HA peer traffic: no VRF, no anycast gateway, no DHCP. Numbering: app id aa ->
+# VLAN 10aa / VNI 50aa / 10.50.aa.0/24 (IPv6 fd69:50aa::/64 on the VMs), host octet = the VM's host octet.
+# VIPs stay on the client-facing NICs; only unicast peer traffic (keepalived adverts, Kea HA, Loki/Mimir
+# memberlist/gRPC, Grafana/Alertmanager gossip) uses these.
 l2vnis = {
   ha_dhcp = {
     vni         = 5009

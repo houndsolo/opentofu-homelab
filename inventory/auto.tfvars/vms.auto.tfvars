@@ -7,7 +7,6 @@ vms = {
     vm_id              = 5301
     image              = "debian13"
     management_address = "10.20.53.1/16"
-    # No OOB default gateway is configured here.
     network_devices = [
       {
         bridge       = "vmbr4000"
@@ -30,8 +29,7 @@ vms = {
         ipv6_address = "fd69:5053::51/64"
       },
       {
-        # lylat-telemetry (VNI 5501): scrapes and log pushes. Flat 10.55.0.0/16, gateway 10.55.0.1 (no default
-        # route here, none needed: everything in the zone is on-link). Zone design: Obsidian zone-design.md.
+        # lylat-telemetry (VNI 5501): scrapes and log pushes. Flat 10.55.0.0/16, all on-link: no gateway.
         bridge       = "vmbr4000"
         vlan_id      = 1501
         ipv4_address = "10.55.53.51/16"
@@ -54,7 +52,6 @@ vms = {
     vm_id              = 5302
     image              = "debian13"
     management_address = "10.20.53.2/16"
-    # No OOB default gateway is configured here.
     network_devices = [
       {
         bridge       = "vmbr4000"
@@ -77,8 +74,7 @@ vms = {
         ipv6_address = "fd69:5053::52/64"
       },
       {
-        # lylat-telemetry (VNI 5501): scrapes and log pushes. Flat 10.55.0.0/16, gateway 10.55.0.1 (no default
-        # route here, none needed: everything in the zone is on-link). Zone design: Obsidian zone-design.md.
+        # lylat-telemetry (VNI 5501): scrapes and log pushes. Flat 10.55.0.0/16, all on-link: no gateway.
         bridge       = "vmbr4000"
         vlan_id      = 1501
         ipv4_address = "10.55.53.52/16"
@@ -129,11 +125,10 @@ vms = {
     vm_id              = 1130
     image              = "debian13"
     management_address = "10.20.11.30/16"
-    # No OOB default gateway is configured here.
     network_devices = [
       {
         # lylat-obs (VNI 5401): Prometheus/Alertmanager, Mimir, Loki query side and their VIPs; Grafana (lylat-app) queries it.
-        # Flat 10.54.0.0/16, default route via the anycast gateway 10.54.0.1 (zone design, Obsidian zone-design.md).
+        # Flat 10.54.0.0/16, default route via the anycast gateway 10.54.0.1.
         bridge       = "vmbr4000"
         vlan_id      = 1401
         ipv4_address = "10.54.16.30/16"
@@ -152,8 +147,7 @@ vms = {
         ipv6_address = "fd69:5016::30/64"
       },
       {
-        # lylat-telemetry (VNI 5501): scrapes and log pushes. Flat 10.55.0.0/16, gateway 10.55.0.1 (no default
-        # route here, none needed: everything in the zone is on-link). Zone design: Obsidian zone-design.md.
+        # lylat-telemetry (VNI 5501): scrapes and log pushes. Flat 10.55.0.0/16, all on-link: no gateway.
         bridge       = "vmbr4000"
         vlan_id      = 1501
         ipv4_address = "10.55.16.30/16"
@@ -164,7 +158,7 @@ vms = {
       tags         = ["opentofu", "debian", "monitoring"]
       cpu_cores    = 4
       memory_mb    = 8192
-      disk_size_gb = 200 # Prometheus TSDB (+ the retired Postgres and InfluxDB data dirs until they're removed).
+      disk_size_gb = 200 # Prometheus TSDB
       ssh_username = "mechanic"
       ssh_pubkeys  = ["desktop"]
     }
@@ -348,7 +342,7 @@ vms = {
     config = {
       tags         = ["opentofu", "debian", "hermes"]
       cpu_cores    = 4    # gateway + a few CLI sessions in herdr panes + Chromium for the browser tool
-      memory_mb    = 8192 # a0-nix today: Hermes processes ~1.7 GB RSS with 8 sessions, Chromium adds ~0.5-1 GB per browser
+      memory_mb    = 8192 # Hermes ~1.7 GB RSS with 8 sessions; Chromium adds ~0.5-1 GB per browser
       disk_size_gb = 40   # OS, Chromium, uv Python + venv (~2 GB), HERMES_HOME (~0.5 GB, state.db grows ~75 MB/week), caches
       ssh_username = "mechanic"
       ssh_pubkeys  = ["desktop"]
@@ -386,8 +380,7 @@ vms = {
         ipv6_address = "fd69:5010::50/64"
       },
       {
-        # lylat-telemetry (VNI 5501): scrapes and log pushes. Flat 10.55.0.0/16, gateway 10.55.0.1 (no default
-        # route here, none needed: everything in the zone is on-link). Zone design: Obsidian zone-design.md.
+        # lylat-telemetry (VNI 5501): scrapes and log pushes. Flat 10.55.0.0/16, all on-link: no gateway.
         bridge       = "vmbr4000"
         vlan_id      = 1501
         ipv4_address = "10.55.10.50/16"
@@ -435,8 +428,7 @@ vms = {
         ipv6_address = "fd69:5010::51/64"
       },
       {
-        # lylat-telemetry (VNI 5501): scrapes and log pushes. Flat 10.55.0.0/16, gateway 10.55.0.1 (no default
-        # route here, none needed: everything in the zone is on-link). Zone design: Obsidian zone-design.md.
+        # lylat-telemetry (VNI 5501): scrapes and log pushes. Flat 10.55.0.0/16, all on-link: no gateway.
         bridge       = "vmbr4000"
         vlan_id      = 1501
         ipv4_address = "10.55.10.51/16"
@@ -461,11 +453,11 @@ vms = {
     vm_id              = 1131
     image              = "debian13"
     management_address = "10.20.11.31/16"
-    # No OOB default gateway is configured here. Same NIC order as mon01.
+    # Same NIC order as mon01.
     network_devices = [
       {
         # lylat-obs (VNI 5401): Prometheus/Alertmanager, Mimir, Loki query side and their VIPs; Grafana (lylat-app) queries it.
-        # Flat 10.54.0.0/16, default route via the anycast gateway 10.54.0.1 (zone design, Obsidian zone-design.md).
+        # Flat 10.54.0.0/16, default route via the anycast gateway 10.54.0.1.
         bridge       = "vmbr4000"
         vlan_id      = 1401
         ipv4_address = "10.54.16.31/16"
@@ -484,8 +476,7 @@ vms = {
         ipv6_address = "fd69:5016::31/64"
       },
       {
-        # lylat-telemetry (VNI 5501): scrapes and log pushes. Flat 10.55.0.0/16, gateway 10.55.0.1 (no default
-        # route here, none needed: everything in the zone is on-link). Zone design: Obsidian zone-design.md.
+        # lylat-telemetry (VNI 5501): scrapes and log pushes. Flat 10.55.0.0/16, all on-link: no gateway.
         bridge       = "vmbr4000"
         vlan_id      = 1501
         ipv4_address = "10.55.16.31/16"
@@ -496,7 +487,7 @@ vms = {
       tags         = ["opentofu", "debian", "monitoring"]
       cpu_cores    = 4
       memory_mb    = 8192
-      disk_size_gb = 200 # Prometheus TSDB (+ the retired InfluxDB's data until it's removed).
+      disk_size_gb = 200 # Prometheus TSDB
       ssh_username = "mechanic"
       ssh_pubkeys  = ["desktop"]
     }
@@ -509,11 +500,10 @@ vms = {
     vm_id              = 1132
     image              = "debian13"
     management_address = "10.20.11.32/16"
-    # No OOB default gateway is configured here.
     network_devices = [
       {
         # lylat-app (VNI 5201): Grafana and its VIP; reaches Postgres (lylat-data) and obs over the zone imports.
-        # Flat 10.52.0.0/16, default route via the anycast gateway 10.52.0.1 (zone design, Obsidian zone-design.md).
+        # Flat 10.52.0.0/16, default route via the anycast gateway 10.52.0.1.
         bridge       = "vmbr4000"
         vlan_id      = 1201
         ipv4_address = "10.52.11.32/16"
@@ -528,8 +518,7 @@ vms = {
         ipv6_address = "fd69:5011::32/64"
       },
       {
-        # lylat-telemetry (VNI 5501): scrapes and log pushes. Flat 10.55.0.0/16, gateway 10.55.0.1 (no default
-        # route here, none needed: everything in the zone is on-link). Zone design: Obsidian zone-design.md.
+        # lylat-telemetry (VNI 5501): scrapes and log pushes. Flat 10.55.0.0/16, all on-link: no gateway.
         bridge       = "vmbr4000"
         vlan_id      = 1501
         ipv4_address = "10.55.11.32/16"
@@ -552,11 +541,10 @@ vms = {
     vm_id              = 1133
     image              = "debian13"
     management_address = "10.20.11.33/16"
-    # No OOB default gateway is configured here.
     network_devices = [
       {
         # lylat-app (VNI 5201): Grafana and its VIP; reaches Postgres (lylat-data) and obs over the zone imports.
-        # Flat 10.52.0.0/16, default route via the anycast gateway 10.52.0.1 (zone design, Obsidian zone-design.md).
+        # Flat 10.52.0.0/16, default route via the anycast gateway 10.52.0.1.
         bridge       = "vmbr4000"
         vlan_id      = 1201
         ipv4_address = "10.52.11.33/16"
@@ -571,8 +559,7 @@ vms = {
         ipv6_address = "fd69:5011::33/64"
       },
       {
-        # lylat-telemetry (VNI 5501): scrapes and log pushes. Flat 10.55.0.0/16, gateway 10.55.0.1 (no default
-        # route here, none needed: everything in the zone is on-link). Zone design: Obsidian zone-design.md.
+        # lylat-telemetry (VNI 5501): scrapes and log pushes. Flat 10.55.0.0/16, all on-link: no gateway.
         bridge       = "vmbr4000"
         vlan_id      = 1501
         ipv4_address = "10.55.11.33/16"
@@ -598,7 +585,7 @@ vms = {
     network_devices = [
       {
         # lylat-obs (VNI 5401): Prometheus/Alertmanager, Mimir, Loki query side and their VIPs; Grafana (lylat-app) queries it.
-        # Flat 10.54.0.0/16, default route via the anycast gateway 10.54.0.1 (zone design, Obsidian zone-design.md).
+        # Flat 10.54.0.0/16, default route via the anycast gateway 10.54.0.1.
         bridge       = "vmbr4000"
         vlan_id      = 1401
         ipv4_address = "10.54.18.34/16"
@@ -623,8 +610,7 @@ vms = {
         ipv6_address = "fd69:5018::34/64"
       },
       {
-        # lylat-telemetry (VNI 5501): scrapes and log pushes. Flat 10.55.0.0/16, gateway 10.55.0.1 (no default
-        # route here, none needed: everything in the zone is on-link). Zone design: Obsidian zone-design.md.
+        # lylat-telemetry (VNI 5501): scrapes and log pushes. Flat 10.55.0.0/16, all on-link: no gateway.
         bridge       = "vmbr4000"
         vlan_id      = 1501
         ipv4_address = "10.55.18.34/16"
@@ -651,7 +637,7 @@ vms = {
     network_devices = [
       {
         # lylat-obs (VNI 5401): Prometheus/Alertmanager, Mimir, Loki query side and their VIPs; Grafana (lylat-app) queries it.
-        # Flat 10.54.0.0/16, default route via the anycast gateway 10.54.0.1 (zone design, Obsidian zone-design.md).
+        # Flat 10.54.0.0/16, default route via the anycast gateway 10.54.0.1.
         bridge       = "vmbr4000"
         vlan_id      = 1401
         ipv4_address = "10.54.18.35/16"
@@ -676,8 +662,7 @@ vms = {
         ipv6_address = "fd69:5018::35/64"
       },
       {
-        # lylat-telemetry (VNI 5501): scrapes and log pushes. Flat 10.55.0.0/16, gateway 10.55.0.1 (no default
-        # route here, none needed: everything in the zone is on-link). Zone design: Obsidian zone-design.md.
+        # lylat-telemetry (VNI 5501): scrapes and log pushes. Flat 10.55.0.0/16, all on-link: no gateway.
         bridge       = "vmbr4000"
         vlan_id      = 1501
         ipv4_address = "10.55.18.35/16"
@@ -704,7 +689,7 @@ vms = {
     network_devices = [
       {
         # lylat-obs (VNI 5401): Prometheus/Alertmanager, Mimir, Loki query side and their VIPs; Grafana (lylat-app) queries it.
-        # Flat 10.54.0.0/16, default route via the anycast gateway 10.54.0.1 (zone design, Obsidian zone-design.md).
+        # Flat 10.54.0.0/16, default route via the anycast gateway 10.54.0.1.
         bridge       = "vmbr4000"
         vlan_id      = 1401
         ipv4_address = "10.54.18.36/16"
@@ -729,8 +714,7 @@ vms = {
         ipv6_address = "fd69:5018::36/64"
       },
       {
-        # lylat-telemetry (VNI 5501): scrapes and log pushes. Flat 10.55.0.0/16, gateway 10.55.0.1 (no default
-        # route here, none needed: everything in the zone is on-link). Zone design: Obsidian zone-design.md.
+        # lylat-telemetry (VNI 5501): scrapes and log pushes. Flat 10.55.0.0/16, all on-link: no gateway.
         bridge       = "vmbr4000"
         vlan_id      = 1501
         ipv4_address = "10.55.18.36/16"
@@ -758,7 +742,7 @@ vms = {
     network_devices = [
       {
         # lylat-obs (VNI 5401): Prometheus/Alertmanager, Mimir, Loki query side and their VIPs; Grafana (lylat-app) queries it.
-        # Flat 10.54.0.0/16, default route via the anycast gateway 10.54.0.1 (zone design, Obsidian zone-design.md).
+        # Flat 10.54.0.0/16, default route via the anycast gateway 10.54.0.1.
         bridge       = "vmbr4000"
         vlan_id      = 1401
         ipv4_address = "10.54.17.37/16"
@@ -778,8 +762,7 @@ vms = {
         ipv6_address = "fd69:5017::37/64"
       },
       {
-        # lylat-telemetry (VNI 5501): scrapes and log pushes. Flat 10.55.0.0/16, gateway 10.55.0.1 (no default
-        # route here, none needed: everything in the zone is on-link). Zone design: Obsidian zone-design.md.
+        # lylat-telemetry (VNI 5501): scrapes and log pushes. Flat 10.55.0.0/16, all on-link: no gateway.
         bridge       = "vmbr4000"
         vlan_id      = 1501
         ipv4_address = "10.55.17.37/16"
@@ -806,7 +789,7 @@ vms = {
     network_devices = [
       {
         # lylat-obs (VNI 5401): Prometheus/Alertmanager, Mimir, Loki query side and their VIPs; Grafana (lylat-app) queries it.
-        # Flat 10.54.0.0/16, default route via the anycast gateway 10.54.0.1 (zone design, Obsidian zone-design.md).
+        # Flat 10.54.0.0/16, default route via the anycast gateway 10.54.0.1.
         bridge       = "vmbr4000"
         vlan_id      = 1401
         ipv4_address = "10.54.17.38/16"
@@ -826,8 +809,7 @@ vms = {
         ipv6_address = "fd69:5017::38/64"
       },
       {
-        # lylat-telemetry (VNI 5501): scrapes and log pushes. Flat 10.55.0.0/16, gateway 10.55.0.1 (no default
-        # route here, none needed: everything in the zone is on-link). Zone design: Obsidian zone-design.md.
+        # lylat-telemetry (VNI 5501): scrapes and log pushes. Flat 10.55.0.0/16, all on-link: no gateway.
         bridge       = "vmbr4000"
         vlan_id      = 1501
         ipv4_address = "10.55.17.38/16"
@@ -854,7 +836,7 @@ vms = {
     network_devices = [
       {
         # lylat-obs (VNI 5401): Prometheus/Alertmanager, Mimir, Loki query side and their VIPs; Grafana (lylat-app) queries it.
-        # Flat 10.54.0.0/16, default route via the anycast gateway 10.54.0.1 (zone design, Obsidian zone-design.md).
+        # Flat 10.54.0.0/16, default route via the anycast gateway 10.54.0.1.
         bridge       = "vmbr4000"
         vlan_id      = 1401
         ipv4_address = "10.54.17.39/16"
@@ -874,8 +856,7 @@ vms = {
         ipv6_address = "fd69:5017::39/64"
       },
       {
-        # lylat-telemetry (VNI 5501): scrapes and log pushes. Flat 10.55.0.0/16, gateway 10.55.0.1 (no default
-        # route here, none needed: everything in the zone is on-link). Zone design: Obsidian zone-design.md.
+        # lylat-telemetry (VNI 5501): scrapes and log pushes. Flat 10.55.0.0/16, all on-link: no gateway.
         bridge       = "vmbr4000"
         vlan_id      = 1501
         ipv4_address = "10.55.17.39/16"
@@ -893,7 +874,7 @@ vms = {
   }
 
   ebgptest11 = {
-    # Test host behind leaf-11 (VLAN 33, hay-k8s L2VNI 9033) used to verify the eBGP fabric, no HA. Remove with commit 15eac25.
+    # Temporary test host behind leaf-11 (VLAN 33, hay-k8s L2VNI 9033) for the eBGP fabric; reverting commit 15eac25 removes it.
     owner              = "workloads"
     node               = "fichina"
     vm_id              = 9011
@@ -917,7 +898,7 @@ vms = {
     }
   }
   ebgptest15 = {
-    # Test host behind leaf-15 (VLAN 33, hay-k8s L2VNI 9033) used to verify the eBGP fabric, no HA. Remove with commit 15eac25.
+    # Temporary test host behind leaf-15, see ebgptest11.
     owner              = "workloads"
     node               = "fortuna"
     vm_id              = 9015
@@ -1072,7 +1053,7 @@ vms = {
       cpu_type     = "x86-64-v3" # cephcsi v3.18 images need x86-64-v3 (glibc check); every PVE host is Zen 2+
       tags         = ["opentofu", "talos", "k8s-worker"]
       cpu_cores    = 4
-      memory_mb    = 16384 # workloads (web apps + CNPG moved in 2026-11-29); 3 x 16 GiB fits the free RAM on any 6 of the 7 hosts
+      memory_mb    = 16384 # web apps + CNPG; 3 x 16 GiB fits the free RAM on any 6 of the 7 hosts
       disk_size_gb = 50    # container images + emptyDir; PVCs live in Ceph (ceph-csi), not here
     }
   }
@@ -1108,7 +1089,7 @@ vms = {
       cpu_type     = "x86-64-v3" # cephcsi v3.18 images need x86-64-v3 (glibc check); every PVE host is Zen 2+
       tags         = ["opentofu", "talos", "k8s-worker"]
       cpu_cores    = 4
-      memory_mb    = 16384 # workloads (web apps + CNPG moved in 2026-11-29); 3 x 16 GiB fits the free RAM on any 6 of the 7 hosts
+      memory_mb    = 16384 # web apps + CNPG; 3 x 16 GiB fits the free RAM on any 6 of the 7 hosts
       disk_size_gb = 50    # container images + emptyDir; PVCs live in Ceph (ceph-csi), not here
     }
   }
@@ -1144,7 +1125,7 @@ vms = {
       cpu_type     = "x86-64-v3" # cephcsi v3.18 images need x86-64-v3 (glibc check); every PVE host is Zen 2+
       tags         = ["opentofu", "talos", "k8s-worker"]
       cpu_cores    = 4
-      memory_mb    = 16384 # workloads (web apps + CNPG moved in 2026-11-29); 3 x 16 GiB fits the free RAM on any 6 of the 7 hosts
+      memory_mb    = 16384 # web apps + CNPG; 3 x 16 GiB fits the free RAM on any 6 of the 7 hosts
       disk_size_gb = 50    # container images + emptyDir; PVCs live in Ceph (ceph-csi), not here
     }
   }

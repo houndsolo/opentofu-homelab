@@ -2,10 +2,9 @@
 # the rest (roots/services-config/dns-records.tf):
 #   <vm>         every service/workload VM's service address (the NIC with the default gateway)
 #   <vm>.mgmt    every VM's management address (also <node>.mgmt, leaf-<id>.mgmt, spine-<id>.mgmt)
-#   <vip>        every keepalived VIP in vips.auto.tfvars, all named <service>-vip (grafana-vip, logs-vip,
-#                loki-vip, wlc-telemetry-vip, monitoring-vip, mimir-vip, proxy-vip, dns-vip)
+#   <vip>        every keepalived VIP in vips.auto.tfvars (all named <service>-vip)
 #   <web UI>     CNAME to proxy-vip.lylat.space for every reverse proxy host and alias (services-config
-#                var.proxy.hosts: grafana, bao, the arr apps)
+#                var.proxy.hosts)
 #   <node>, leaf-<id>, spine-<id>, and the DNS servers' own records
 # A name here that is also generated fails the dns_hosts_not_generated check.
 dns_hosts = {
@@ -42,7 +41,7 @@ dns_hosts = {
   drawio   = { CNAME = "gateway.lylat.space." } # roots/talos/manifests/drawio
   n8n      = { CNAME = "gateway.lylat.space." } # roots/talos/manifests/n8n
   searxng  = { CNAME = "gateway.lylat.space." } # roots/talos/manifests/searxng
-  # Moved off the VMs 2026-11-29: HTTPRoutes on the Gateway (manifests/edge values routes).
+  # Apps on lylat-k8s: HTTPRoutes on the Gateway (manifests/edge values routes).
   dark-triage = { CNAME = "gateway.lylat.space." }
   triage      = { CNAME = "gateway.lylat.space." }
   nextcloud   = { CNAME = "gateway.lylat.space." }

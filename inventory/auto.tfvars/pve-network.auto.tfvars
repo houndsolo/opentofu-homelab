@@ -1,4 +1,4 @@
-# Host-side networking intent for the hypervisor fleet
+# Network of every Proxmox cluster host (roots/proxmox-network); same NIC names on all of them.
 pve_network = {
   eths = {
     0 = {

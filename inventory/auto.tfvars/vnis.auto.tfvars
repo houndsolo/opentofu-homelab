@@ -7,7 +7,7 @@ vnis = [
     vrf_table = 6666
     ext_l3    = true
     ext_l3_peer = {
-      remote_as   = 420 # fw-wan (VXLAN_Border_Spine in its lylat-external VRF)
+      remote_as   = 420 # fw-wan
       description = "lylat-external L3 external connectivity"
     }
     ipv4_rt_imports = "700:6900 700:6700 700:5100 700:5200 700:5300 700:5400 700:6400 700:6500 700:5990" # not 5600: lylat-data has no external reach
@@ -91,8 +91,8 @@ vnis = [
     }
   },
 
-  # lylat-edge (zone design, DT-090): VLAN 2 / VNI 9002 / 10.2.0.0/16 kept as it was (moved from lylat_infra):
-  # the nginx front end (proxy-vip 10.2.11.107) and other VLAN 2 hosts. 10.51.0.0/16 stays reserved, unused.
+  # lylat-edge (zone 51): the nginx front end (proxy-vip 10.2.11.107) and other hosts on the legacy VLAN 2 /
+  # VNI 9002 / 10.2.0.0/16. No zone segment; 10.51.0.0/16 stays reserved.
   {
     vlan_id         = 1100
     vni             = 5100
@@ -168,8 +168,8 @@ vnis = [
     }
   },
 
-  # lylat-dns: dns01/02, VIP 10.53.53.53 on 1301 and the kept VLAN 8 / 9008 / 10.8.0.0/16 (VIP 10.8.53.53,
-  # gateway 10.8.0.1) moved from lylat_service. Imports every zone and client VRF it answers.
+  # lylat-dns: dns01/02 with the VIP 10.53.53.53 on 1301, plus the legacy VLAN 8 / 9008 / 10.8.0.0/16 (VIP
+  # 10.8.53.53, gateway 10.8.0.1). Imports every zone and client VRF it answers.
   {
     vlan_id         = 1300
     vni             = 5300
@@ -226,9 +226,9 @@ vnis = [
   },
 
   # lylat-obs: Prometheus/Alertmanager, Mimir, Loki query side (VIPs 10.54.16.102, .17.103, .18.101). 10.54.0.0/16.
-  # lylat-obs and lylat-k8s import each other (700:5400 <-> 700:6500, 2026-11-30, same pattern as lylat-lan):
-  # mon01/02 reach kube-state-metrics' LB IP, the nodes' zone IPs (ceph-csi, cilium-operator metrics) and the
-  # Gateway (blackbox probes) directly, not via the border-leaf hairpin. Each side's export filter limits what
+  # lylat-obs and lylat-k8s import each other (700:5400 <-> 700:6500, same pattern as lylat-lan): mon01/02
+  # reach kube-state-metrics' LB IP, the nodes' zone IPs (ceph-csi, cilium-operator metrics) and the Gateway
+  # (blackbox probes) directly, not via the border-leaf hairpin. Each side's export filter limits what
   # crosses: from obs only 10.54.0.0/16, from k8s 10.100.0.0/16 + the 10.101 /32s.
   {
     vlan_id         = 1400
@@ -264,7 +264,7 @@ vnis = [
     }
   },
 
-  # lylat-data: no VMs since Patroni (pg01-03) was retired 2026-11-30. 10.56.0.0/16.
+  # lylat-data: currently no VMs (the databases run on lylat-k8s). 10.56.0.0/16.
   {
     vlan_id         = 1600
     vni             = 5600
@@ -298,18 +298,18 @@ vnis = [
     }
   },
 
-  # lylat-k8s: the Talos Kubernetes cluster (roots/talos). Own address block 10.100.0.0/13: L2 segment 10.100/16
-  # (VLAN 100, L2VNI 9000 + VLAN like hay-k8s, gw 10.100.0.1), nodes 10.100.100.<h>; LoadBalancer pool 10.101.0.0/16
-  # advertised by Cilium over BGP (bgp_listen) as /32s; pods 10.102/16 and Services 10.103/16 stay inside the cluster
-  # (native routing on VLAN 100, masqueraded when leaving; never advertised); 10.104-10.107 reserved. L3VNI/table/RT
-  # 6500 / 6500 / 700:6500 (L3 VLAN 2500 = VNI - 4000, as in the other zones). The pool is not an L2 subnet: bgp_listen also adds it to the VRF's local leak
-  # (RM-LYLAT-K8S-BGP-TO-LOCAL-VPN rule 30), so lylat-dns/lylat-external on the same leaf see the /32s too. Imports DNS directly and 6666 (egress, and the border-leaf hairpin every zone uses to reach the others);
-  # lylat-external and lylat-dns import 700:6500 back. lylat-lan and lylat-k8s import each other (700:6900 <->
-  # 700:6500, 2026-11-28): LAN clients reach the nodes and LB IPs directly from their own leaf, not via the
-  # border-leaf hairpin. What crosses is limited by each VRF's export filter: from k8s only 10.100.0.0/16 and the
-  # 10.101 /32s (PL-LYLAT-K8S-L2VNI-SUBNETS, PL-LYLAT-K8S-K8S_NODES-IN); from lan 10.9/10.10/10.11 /16. Pods and
-  # Services (10.102/10.103) never leave the cluster. lylat-obs <-> lylat-k8s the same way (700:5400 <-> 700:6500,
-  # 2026-11-30, monitoring scrapes/probes). Other zones (the proxy in lylat-edge) still use the hairpin.
+  # lylat-k8s: the Talos Kubernetes cluster (roots/talos), address block 10.100.0.0/13. L2 segment 10.100/16 (VLAN
+  # 100, L2VNI 9000 + VLAN, gw 10.100.0.1), nodes 10.100.100.<h>. LoadBalancer pool 10.101.0.0/16, advertised by
+  # Cilium over BGP (bgp_listen) as /32s. Pods 10.102/16 and Services 10.103/16 never leave the cluster (native
+  # routing on VLAN 100, masqueraded when leaving); 10.104-10.107 reserved. L3VNI/table/RT 6500 / 6500 / 700:6500,
+  # L3 VLAN 2500 = VNI - 4000.
+  # The pool is not an L2 subnet: bgp_listen also adds it to the VRF's local leak (RM-LYLAT-K8S-BGP-TO-LOCAL-VPN
+  # rule 30), so lylat-dns/lylat-external on the same leaf see the /32s too. Imports DNS and 6666 (egress, and
+  # the border-leaf hairpin the other zones use to reach it); lylat-external and lylat-dns import 700:6500 back.
+  # lylat-lan (700:6900) and lylat-obs (700:5400) import it and are imported directly, so LAN clients and
+  # monitoring reach the nodes and LB IPs from their own leaf, not via the hairpin. Each VRF's export filter
+  # limits what crosses: from k8s only 10.100.0.0/16 and the 10.101 /32s (PL-LYLAT-K8S-L2VNI-SUBNETS,
+  # PL-LYLAT-K8S-K8S_NODES-IN); from lan 10.9/10.10/10.11 /16.
   {
     vlan_id         = 2500
     vni             = 6500
@@ -351,8 +351,7 @@ vnis = [
     }
   },
 
-  # lylat-telemetry (zone design, Obsidian homelab-docs/evpn-fabric/zone-design.md): scrapes and log
-  # pushes from every service VM, one flat /16 segment, gateway .0.1. Isolated: no
+  # lylat-telemetry: scrapes and log pushes from every service VM, one flat /16 segment, gateway .0.1. Isolated: no
   # ipv4 VPN leaking, EVPN RTs only its own, no DHCP. Numbering: L3VNI/table Z00, L3 VLAN Z00-4000,
   # segment L2VNI Z01, VLAN = VNI - 4000, 10.Z.0.0/16 (Z = 55).
   {
@@ -421,8 +420,8 @@ vnis = [
     }
   },
 
-  # hay-k8s: a second Talos Kubernetes cluster (parallel to lylat-k8s), reachable from haystack (fw-wan
-  # PL_HAY_EXPORT) with internet egress (fw-wan nat source rule 330). One flat /16, legacy numbering:
+  # hay-k8s: a second Talos Kubernetes cluster (parallel to lylat-k8s), reachable from haystack, with internet
+  # egress through fw-wan. One flat /16, legacy numbering:
   # L2VNI 9000 + VLAN, gateway 10.<vlan>.0.1. Imports lylat-external (default) and lylat-dns.
   {
     vlan_id         = 64
@@ -455,8 +454,8 @@ vnis = [
   },
 
   # lylat-miner: the Monero miner VMs (roots/miner-vms, xmr-<node>), one per Proxmox host. Outbound only: default
-  # route from lylat-external (fw-wan nat source rule 990) and DNS from lylat-dns; no other VRF imports it, and
-  # haystack gets no export. Owner's numbering: segment VLAN 999 / L2VNI 5999, 10.99.0.0/24, gateway 10.99.0.1,
+  # route from lylat-external (NAT on fw-wan) and DNS from lylat-dns; no other VRF imports it, and haystack gets
+  # no export. Owner's numbering: segment VLAN 999 / L2VNI 5999, 10.99.0.0/24, gateway 10.99.0.1,
   # hosts .<node id>; L3VNI/table/RT 5990 / 5990 / 700:5990 (L3 VLAN 1990 = VNI - 4000).
   {
     vlan_id         = 1990

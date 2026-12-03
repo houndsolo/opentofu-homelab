@@ -1,7 +1,7 @@
 # Every pinned software version the OpenTofu roots deploy: container images. Change a version
 # here, plan the roots named in the section, apply. Schema: inventory/schema/software-versions.tf.
 #
-# Not covered here: dark-triage (lylat-k8s, roots/talos/manifests/dark-triage); Hermes Agent, uv and herdr
+# Not covered here: the lylat-k8s manifests (roots/talos/manifests, their own tags); Hermes Agent, uv and herdr
 # on hermes01 (commit + sha256 pins in services-config var.hermes, hermes.tf); the PVE nodes' Alloy (a
 # .deb pinned by ALLOY_VERSION + ALLOY_SHA256 in roots/monitoring-config/log-senders/pve-alloy-install.sh, run by
 # hand: keep it in step with containers.alloy); the OpenTofu providers (inventory/versions/).
@@ -38,7 +38,7 @@ containers = {
   bind_exporter  = { image = "docker.io/prometheuscommunity/bind-exporter", version = "v0.8.0" }
   nginx          = { image = "docker.io/library/nginx", version = "1.30.6" } # nginx stable
   nginx_exporter = { image = "docker.io/nginx/nginx-prometheus-exporter", version = "1.5.3" }
-  # netbox, nextcloud, forgejo, continuwuity, ntfy, drawio: lylat-k8s (roots/talos/manifests), tags copied there by hand.
+  # Run on lylat-k8s: roots/talos/manifests carry their own tags, copied from here by hand.
   drawio       = { image = "docker.io/jgraph/drawio", version = "32.7.4" }
   netbox       = { image = "docker.io/netboxcommunity/netbox", version = "v4.7.5-5.1.2" }
   nextcloud    = { image = "docker.io/library/nextcloud", version = "35.0.3-fpm" }           # php-fpm variant (Debian trixie, PHP 8.5); one major at a time
