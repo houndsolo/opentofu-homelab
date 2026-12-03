@@ -4,7 +4,7 @@ The three custom providers, built from source (git submodules) instead of downlo
 
 | Provider | `source` | Talks to | Used by |
 | --- | --- | --- | --- |
-| `proxmox` | `local/mechanic/proxmox` | Proxmox VE API (and SSH to the nodes) | proxmox-download-files, proxmox-network, proxmox-settings, fabric-vms, services-vms, monitoring-config, workloads |
+| `proxmox` | `local/mechanic/proxmox` | Proxmox VE API (and SSH to the nodes) | proxmox-download-files, proxmox-network, proxmox-settings, fabric-vms, services-vms, miner-vms, workloads, talos, monitoring-config |
 | `vyoscmd` | `local/mechanic/vyoscmd` | VyOS HTTPS API | fabric-leaves, services-config |
 | `routeros` | `local/mechanic/routeros` | RouterOS REST API | fabric-spines |
 
@@ -15,7 +15,8 @@ The three custom providers, built from source (git submodules) instead of downlo
 | `terraform-provider-routeros` | `git@github.com:houndsolo/terraform-provider-routeros.git` (fork of the community RouterOS provider) |
 
 Versions are pinned in `tooling/provider-manifest.json` and `inventory/versions/*.tf`. Registry
-providers (`hashicorp/dns`, `hashicorp/random`, `vancluever/acme`) download normally.
+providers (`hashicorp/dns`, `hashicorp/random`, `hashicorp/local`, `hashicorp/helm`,
+`hashicorp/kubernetes`, `siderolabs/talos`, `vancluever/acme`) download normally.
 
 `local/mechanic` isn't a real registry, so OpenTofu never tries to download these; the CLI config
 written by `tooling/install-providers` points it at `.tofu-provider-mirror/`. The Git URL and the
@@ -58,7 +59,8 @@ tofu -chdir=roots/fabric-leaves init -upgrade   # in each root that uses it (loc
 If the **version number** changes, update every pin:
 
 - `tooling/provider-manifest.json`
-- `inventory/versions/pve-versions.tf`, `vyos-versions.tf` or `routeros-versions.tf`
+- `inventory/versions/pve-versions.tf` and `talos-versions.tf` (proxmox), `vyos-versions.tf` or
+  `routeros-versions.tf`
 - `roots/services-config/providers.tf` (own `vyoscmd` pin)
 - `roots/monitoring-config/providers.tf` (own `proxmox` pin)
 
