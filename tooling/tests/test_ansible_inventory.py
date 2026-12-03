@@ -33,7 +33,8 @@ class AnsibleInventoryTests(unittest.TestCase):
   }
 }
 ''')
-            inventory = json.loads(run("--list", "--file", str(path)))
+            inventory = json.loads(run("--list", "--file", str(path), "--miners-file", str(path) + ".none"))
+        self.assertEqual(inventory["miners"]["hosts"], [])  # no miner-vms tfvars: empty group
         self.assertEqual(inventory["cluster"]["hosts"], ["b", "c"])  # id order, standalone left out
         self.assertEqual(inventory["ceph"]["hosts"], ["b", "c"])
         self.assertEqual(inventory["standalone"]["hosts"], ["s"])
@@ -48,11 +49,27 @@ class AnsibleInventoryTests(unittest.TestCase):
         prefix = ipaddress.ip_network(nodes["management_prefix"])
         inventory = json.loads(run("--list"))
         hostvars = inventory["_meta"]["hostvars"]
-        self.assertEqual(set(hostvars), set(nodes["proxmox"]))
+        self.assertEqual(set(inventory["pve"]["hosts"]), set(nodes["proxmox"]))
         for name, node in nodes["proxmox"].items():
             self.assertEqual(hostvars[name]["ansible_host"], str(prefix[node["id"]]))
             group = "standalone" if node.get("standalone") else "cluster"
             self.assertIn(name, inventory[group]["hosts"])
+
+    def test_real_miners_match_tofu(self):
+        import hcl2
+        with NODES.open() as source:
+            nodes = hcl2.load(source)["nodes"]
+        with (REPO / "inventory/auto.tfvars/miner-vms.auto.tfvars").open() as source:
+            cfg = hcl2.load(source)["miner_vms"]
+        prefix = ipaddress.ip_network(cfg["management_prefix"])
+        inventory = json.loads(run("--list"))
+        hostvars = inventory["_meta"]["hostvars"]
+        self.assertEqual(len(inventory["miners"]["hosts"]), len(nodes["proxmox"]))
+        for name, node in nodes["proxmox"].items():
+            vars_ = hostvars[f"xmr-{name}"]
+            self.assertEqual(vars_["ansible_host"], str(prefix[node["id"]]))
+            self.assertEqual(vars_["vm_id"], 9900 + node["id"])
+            self.assertEqual(vars_["ansible_user"], "mechanic")
 
     def test_host_mode_and_yaml(self):
         self.assertEqual(json.loads(run("--host", "anything")), {})

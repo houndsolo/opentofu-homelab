@@ -8,6 +8,8 @@ inventory can't drift from the repo. Groups:
   cluster     hosts without standalone = true (id order = reboot.yml order)
   ceph        same as cluster (every cluster node runs Ceph)
   standalone  hosts with standalone = true (greatfox)
+  miners      one xmr-<node> VM per host (roots/miner-vms), address = cidrhost(miner_vms.management_prefix, id),
+              user from miner_vms.ssh_username (inventory/auto.tfvars/miner-vms.auto.tfvars; group empty without it)
 Hosts that aren't Proxmox nodes (gf.pbs) live in static.yml next to this script.
 
   ./tfvars.py --list          JSON for Ansible (what ansible-playbook calls)
@@ -23,6 +25,7 @@ import sys
 
 REPO = Path(__file__).resolve().parents[2]
 NODES_TFVARS = REPO / "inventory/auto.tfvars/nodes.auto.tfvars"
+MINERS_TFVARS = REPO / "inventory/auto.tfvars/miner-vms.auto.tfvars"
 
 
 def unquote(value):
@@ -51,16 +54,35 @@ def load_nodes(path=NODES_TFVARS):
     return hosts
 
 
-def build(hosts):
+def load_miners(hosts, path=MINERS_TFVARS):
+    """The miner VMs roots/miner-vms creates: same defaults as inventory/schema/miner-vms.tf."""
+    if not Path(path).exists():
+        return []
+    import hcl2
+    with open(path) as source:
+        cfg = hcl2.load(source)["miner_vms"]
+    prefix = ipaddress.ip_network(unquote(cfg["management_prefix"]))
+    name_prefix = unquote(cfg.get("hostname_prefix", "xmr-"))
+    offset = int(cfg.get("vm_id_offset", 9900))
+    user = unquote(cfg.get("ssh_username", "mechanic"))
+    return [{"name": f"{name_prefix}{h['name']}", "address": str(prefix[h["id"]]), "user": user,
+             "node": h["name"], "vm_id": offset + h["id"]} for h in hosts]
+
+
+def build(hosts, miners=()):
     cluster = [h["name"] for h in hosts if not h["standalone"]]
     standalone = [h["name"] for h in hosts if h["standalone"]]
+    hostvars = {h["name"]: {"ansible_host": h["address"], "pve_node_id": h["id"]} for h in hosts}
+    hostvars.update({m["name"]: {"ansible_host": m["address"], "ansible_user": m["user"], "pve_node": m["node"],
+                                 "vm_id": m["vm_id"]} for m in miners})
     return {
-        "_meta": {"hostvars": {h["name"]: {"ansible_host": h["address"], "pve_node_id": h["id"]} for h in hosts}},
-        "all": {"children": ["pve", "cluster", "ceph", "standalone"], "vars": {"ansible_user": "root"}},
+        "_meta": {"hostvars": hostvars},
+        "all": {"children": ["pve", "cluster", "ceph", "standalone", "miners"], "vars": {"ansible_user": "root"}},
         "pve": {"hosts": [h["name"] for h in hosts]},
         "cluster": {"hosts": cluster},
         "ceph": {"hosts": list(cluster)},
         "standalone": {"hosts": standalone},
+        "miners": {"hosts": [m["name"] for m in miners]},
     }
 
 
@@ -72,7 +94,7 @@ def to_yaml(inventory):
         lines += [f"    {group}:", "      hosts:"]
         for name in inventory[group]["hosts"]:
             lines.append(f"        {name}:")
-            if group == "pve":
+            if group in ("pve", "miners"):
                 for key, value in hostvars[name].items():
                     lines.append(f"          {key}: {value}")
     return "\n".join(lines) + "\n"
@@ -85,9 +107,11 @@ def main():
     mode.add_argument("--host")
     mode.add_argument("--yaml", action="store_true")
     parser.add_argument("--file", type=Path, default=NODES_TFVARS, help=argparse.SUPPRESS)
+    parser.add_argument("--miners-file", type=Path, default=MINERS_TFVARS, help=argparse.SUPPRESS)
     args = parser.parse_args()
     try:
-        inventory = build(load_nodes(args.file))
+        hosts = load_nodes(args.file)
+        inventory = build(hosts, load_miners(hosts, args.miners_file))
     except ImportError:
         sys.exit("python-hcl2 is missing: run inside the repo shell (direnv or nix-shell)")
     if args.host is not None:

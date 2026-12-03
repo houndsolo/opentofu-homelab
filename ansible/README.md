@@ -7,10 +7,12 @@ monitoring in `monitoring-config`. Moved here from `~/network_automation/ansible
 | File | What it does |
 |---|---|
 | `inventory/tfvars.py` | Dynamic inventory: the Proxmox nodes from `inventory/auto.tfvars/nodes.auto.tfvars`, address = `cidrhost(management_prefix, id)` like the roots. Groups `pve` (all), `cluster` (not standalone; id order), `ceph` (= cluster), `standalone` (greatfox). |
+| (same script) | Group `miners`: the `xmr-<node>` VMs from `inventory/auto.tfvars/miner-vms.auto.tfvars` (roots/miner-vms), address `cidrhost(miner_vms.management_prefix, id)`, user `mechanic` (sudo). Not part of `pve`. |
 | `inventory/static.yml` | Hosts outside the tfvars: `pbs` = gf.pbs (PBS VM 100 on greatfox, 10.20.8.20). |
 | `host_vars/` | Per-host variables (macbeth: `smartd_always_alert`). |
 | `setup.pve.yml` | Marked block in root's existing `.bashrc` (vi mode, colour `ls`/`ip`/`grep`; rest of the file untouched), the no-subscription popup patch + apt hook, and on the PVE nodes `tasks/smartd.yml` (smartd alerts on sectors 197/198 only when the count grows, except disks in `smartd_always_alert`). |
 | `update-packages.yml` | `apt update` + `apt dist-upgrade` (never plain `apt upgrade`), then says whether a reboot is needed for a new kernel. |
+| `xmrig.yml` | Monero miner on `miners`: our 0%-fee xmrig build from `~/xmrig-dist/<version>/` (checksum-checked), user `xmrig`, 2 MB hugepages, `/etc/xmrig/config.json` (SupportXMR, TLS, worker = hostname), systemd `xmrig.service` enabled. Wallet from the git-ignored `inventory/auto.tfvars.secret/xmr-wallet.txt`. `-e xmrig_state=stopped` stops + disables it. |
 | `reboot.yml` | Rolling reboot of `cluster`, one node at a time in id order, Ceph `noout`, waits for quorum and `active+clean` between nodes. |
 
 Run from this folder, in the repo shell (direnv or `nix-shell`, which provides `ansible` and python-hcl2):

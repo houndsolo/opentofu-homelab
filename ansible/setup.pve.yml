@@ -1,5 +1,5 @@
 ---
-- hosts: all
+- hosts: pve:pbs
   tasks:
 
   # Only adds a marked block to root's existing .bashrc; the rest of the file

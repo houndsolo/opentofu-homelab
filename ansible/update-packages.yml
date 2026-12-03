@@ -1,5 +1,5 @@
 ---
-- hosts: all
+- hosts: pve:pbs
   tasks:
   # Installs the apt hook before upgrading, so the dist-upgrade below re-patches
   # proxmoxlib.js if it brings in a new proxmox-widget-toolkit.
