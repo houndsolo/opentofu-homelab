@@ -2,7 +2,8 @@
 # The repo is the source of truth: roots/talos/manifests/homepage/site/index.html. talos-addons puts it in the
 # ConfigMap homepage-site (read-only mount, nginx serves it as is) and stamps its sha256 on the pod template
 # (annotation lylat.space/site-sha256), so changing the file + apply rolls both pods onto the new page.
-# Edit: change site/index.html, commit, `tofu -chdir=roots/talos-addons apply`.
+# Edit: change site/index.html, commit, `tofu -chdir=roots/talos-addons apply`. The font (Atkinson Hyperlegible
+# Mono, OFL) is site/atkinson-hyperlegible-mono.woff2, served from the same ConfigMap (binary_data).
 # 2 replicas on 2 nodes, so a rollout or a drain never empties it.
 apiVersion: v1
 kind: Namespace

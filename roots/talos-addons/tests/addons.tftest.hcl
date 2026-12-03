@@ -50,7 +50,8 @@ run "objects" {
       try(local.objects["Service/homepage/homepage"].spec.type, "ClusterIP") == "ClusterIP" &&
       local.namespaces["Namespace/_/homepage"].metadata.labels["pod-security.kubernetes.io/enforce"] == "restricted" &&
       strcontains(kubernetes_config_map_v1.homepage_site.data["index.html"], "<title>") &&
-      local.objects["Deployment/homepage/homepage"].spec.template.metadata.annotations["lylat.space/site-sha256"] == sha256(file("../talos/manifests/homepage/site/index.html")) &&
+      length(kubernetes_config_map_v1.homepage_site.binary_data["atkinson-hyperlegible-mono.woff2"]) > 0 &&
+      local.objects["Deployment/homepage/homepage"].spec.template.metadata.annotations["lylat.space/site-sha256"] == sha256("${file("../talos/manifests/homepage/site/index.html")}${filebase64("../talos/manifests/homepage/site/atkinson-hyperlegible-mono.woff2")}") &&
       local.objects["Deployment/homepage/homepage"].spec.template.metadata.labels.app == "homepage"
     )
     error_message = "homepage: ClusterIP behind the Gateway, restricted namespace, site ConfigMap = site/index.html, pods stamped with its sha256."

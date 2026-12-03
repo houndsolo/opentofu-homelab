@@ -11,12 +11,16 @@
     --amber: #3dffa0; --pink: #ff3fae;
     --glow: 0 0 2px hsl(var(--hue) 100% 70%), 0 0 8px hsl(var(--hue) 100% 65% / .55);
   }
+  /* Atkinson Hyperlegible Mono (Braille Institute, OFL): built for legibility (0/O, 1/l/I, rn/m stay distinct).
+     Served from the same ConfigMap as this page (no external font fetch). */
+  @font-face { font-family: "Atkinson Hyperlegible Mono"; font-style: normal; font-weight: 200 800;
+    font-display: swap; src: url(atkinson-hyperlegible-mono.woff2) format("woff2"); }
   * { margin: 0; padding: 0; box-sizing: border-box; }
   @property --hue { syntax: '<number>'; inherits: true; initial-value: 265; }
   html { background: var(--bg); animation: hue 24s ease-in-out infinite alternate; }
   @keyframes hue { from { --hue: 215; } to { --hue: 350; } }
   html, body { min-height: 100%; color: var(--g);
-    font-family: "JetBrainsMono Nerd Font", "JetBrains Mono", monospace; }
+    font-family: "Atkinson Hyperlegible Mono", "JetBrains Mono", monospace; line-height: 1.45; }
   body { display: grid; place-items: center; padding: 40px 16px; min-height: 100vh;
     background: radial-gradient(ellipse at center, hsl(var(--hue) 70% 9%) 0%, #030207 75%); text-shadow: var(--glow); }
   ::selection { background: var(--g); color: var(--bg); text-shadow: none; }
@@ -33,7 +37,7 @@
   main { width: min(860px, 94vw); animation: flicker 6s infinite; }
 
   /* ── header ── */
-  .motd { font-size: 12px; color: var(--g-dim); margin-bottom: 6px; }
+  .motd { font-size: 14px; color: var(--g-dim); margin-bottom: 6px; }
   .motd b { color: var(--amber); font-weight: 400; text-shadow: 0 0 6px #3dffa088; }
   .motd i { color: var(--pink); font-style: normal; text-shadow: 0 0 6px #ff3fae88; }
   h1 { font-size: 34px; font-weight: 400; white-space: nowrap; }
@@ -41,11 +45,11 @@
     animation: type 1.4s steps(11, end) .3s forwards; }
   h1 .cur, .cur { display: inline-block; width: .6em; background: var(--g); box-shadow: var(--glow);
     animation: blink 1s steps(1) infinite; color: transparent; }
-  .sys { font-size: 12px; color: var(--g-dim); margin-top: 4px; }
+  .sys { font-size: 14px; color: var(--g-dim); margin-top: 4px; }
   .sys span { color: var(--amber); text-shadow: 0 0 6px #3dffa088; }
 
   /* ── search as a shell prompt ── */
-  form { margin: 22px 0 34px; display: flex; align-items: center; gap: 10px; font-size: 15px;
+  form { margin: 22px 0 34px; display: flex; align-items: center; gap: 10px; font-size: 16px;
     border: 1px solid var(--g-mute); padding: 10px 14px; background: var(--panel); }
   form label { color: var(--amber); text-shadow: 0 0 6px #3dffa088; white-space: nowrap; }
   form label .p { color: var(--pink); text-shadow: 0 0 6px #ff3fae88; }
@@ -55,22 +59,22 @@
   form:focus-within { border-color: var(--g); box-shadow: 0 0 14px hsl(var(--hue) 100% 65% / .2), inset 0 0 14px hsl(var(--hue) 100% 65% / .08); }
 
   /* ── panes: TUI boxes with titles in the border ── */
-  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 26px 16px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 26px 16px; }
   section { position: relative; background: var(--panel); border: 1px solid var(--g-mute);
     padding: 18px 14px 12px; transition: border-color .2s, box-shadow .2s; }
   section:hover { border-color: var(--g); box-shadow: 0 0 16px hsl(var(--hue) 100% 65% / .17), inset 0 0 16px hsl(var(--hue) 100% 65% / .06); }
   h2 { position: absolute; top: -.75em; left: 10px; padding: 0 6px; background: var(--bg);
-    font-size: 12px; font-weight: 400; letter-spacing: 1px; color: var(--amber); text-shadow: 0 0 6px #3dffa088; }
+    font-size: 14px; font-weight: 700; letter-spacing: 1px; color: var(--amber); text-shadow: 0 0 6px #3dffa088; }
   h2::before { content: "[ "; color: var(--g-dim); }
   h2::after { content: " ]"; color: var(--g-dim); }
-  section a { display: block; color: var(--g-dim); text-decoration: none; font-size: 13px; padding: 1px 4px;
+  section a { display: block; color: var(--g-dim); text-decoration: none; font-size: 15px; padding: 2px 4px;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: none; }
   section a::before { content: "  "; white-space: pre; }
   section a:hover, section a:focus { background: var(--g); color: var(--bg); outline: none; }
   section a:hover::before, section a:focus::before { content: "> "; }
   .full { grid-column: 1 / -1; }
-  .menus { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 2px 16px; }
-  span.parent { display: block; color: var(--g-dim); font-size: 13px; padding: 1px 4px; cursor: default;
+  .menus { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 2px 16px; }
+  span.parent { display: block; color: var(--g-dim); font-size: 15px; padding: 2px 4px; cursor: default;
     white-space: nowrap; text-shadow: none; outline: none; }
   span.parent i { font-style: normal; color: var(--g-mute); }
   .drop:hover span.parent, .drop:focus-within span.parent { background: var(--g); color: var(--bg); }
@@ -82,7 +86,7 @@
     background: var(--bg); border: 1px solid var(--g); padding: 4px; box-shadow: 0 0 18px hsl(var(--hue) 100% 65% / .2); }
   .drop:hover .menu, .drop:focus-within .menu { display: block; }
 
-  footer { margin-top: 26px; font-size: 12px; color: var(--g-mute); }
+  footer { margin-top: 26px; font-size: 14px; color: var(--g-mute); }
 
   @keyframes type { to { width: 11.2ch; } }
   @keyframes blink { 50% { opacity: 0; } }
@@ -101,7 +105,7 @@
 <main>
   <div class="motd">houndsolo@<b>archlinux</b>:<i>~</i>$ cat /etc/motd</div>
   <h1>&gt; <span class="typed">lylat.space</span><span class="cur">_</span></h1>
-  <div class="sys">tty1 :: <span id="clock">--:--:--</span> :: 7 nodes // cluster <span>lylat</span> // status <span>[ OK ]</span></div>
+  <div class="sys">tty1 :: <span id="clock">--:--:--</span> :: 7 nodes // cluster <span>lylat</span> // k8s <span>lylat-k8s</span> // status <span>[ OK ]</span></div>
   <form action="https://duckduckgo.com/" method="get">
     <label for="q">houndsolo@lylat<span class="p">:~$</span> ddg</label>
     <input id="q" name="q" placeholder="query_" autocomplete="off" autofocus>
@@ -112,26 +116,45 @@
       <div class="drop">
         <a class="parent" href="https://pve.lylat.space">pve</a>
         <div class="menu">
-          <a href="https://10.20.7.11:8006">fichina</a>
-          <a href="https://10.20.7.12:8006">macbeth</a>
-          <a href="https://10.20.7.13:8006">titania</a>
-          <a href="https://10.20.7.14:8006">zoness</a>
-          <a href="https://10.20.7.15:8006">fortuna</a>
-          <a href="https://10.20.7.16:8006">eldarad</a>
-          <a href="https://10.20.7.17:8006">venom</a>
-          <a href="https://10.20.7.20:8006">greatfox</a>
+          <a href="https://pve-fichina.lylat.space">fichina</a>
+          <a href="https://pve-macbeth.lylat.space">macbeth</a>
+          <a href="https://pve-titania.lylat.space">titania</a>
+          <a href="https://pve-zoness.lylat.space">zoness</a>
+          <a href="https://pve-fortuna.lylat.space">fortuna</a>
+          <a href="https://pve-eldarad.lylat.space">eldarad</a>
+          <a href="https://pve-venom.lylat.space">venom</a>
+          <a href="https://pve-greatfox.lylat.space">greatfox</a>
         </div>
       </div>
+      <div class="drop">
+        <a class="parent" href="https://pbs.lylat.space">pbs</a>
+        <div class="menu">
+          <a href="https://pbs.lylat.space">pbs</a>
+          <a href="https://gf-pbs.lylat.space">gf-pbs (greatfox)</a>
+        </div>
+      </div>
+      <a href="https://pdm.lylat.space">datacenter manager</a>
       <a href="https://10.20.1.1">wlc-1</a>
       <a href="https://10.20.1.2">wlc-2</a>
-      <a href="https://grafana.lylat.space">grafana</a>
-      <a href="https://dark-triage.lylat.space">dark-triage</a>
+      <a href="https://bao.lylat.space">openbao</a>
       <a href="https://netbox.lylat.space">netbox</a>
-      <a href="https://git.lylat.space">gitea</a>
+      <a href="https://dark-triage.lylat.space">dark-triage</a>
+      <a href="https://proxy.lylat.space">proxy</a>
+    </section>
+    <section>
+      <h2>monitoring</h2>
+      <a href="https://grafana.lylat.space">grafana</a>
+      <a href="http://prometheus.lylat.space:9090">prometheus</a>
+      <a href="http://alertmanager.lylat.space:9093">alertmanager</a>
+      <a href="https://hubble.lylat.space">hubble</a>
+    </section>
+    <section>
+      <h2>apps</h2>
+      <a href="https://git.lylat.space">forgejo</a>
       <a href="https://nextcloud.lylat.space">nextcloud</a>
       <a href="https://drawio.lylat.space">draw.io</a>
-      <a href="https://10.20.8.20:8007">pbs</a>
-      <a href="https://proxy.lylat.space">proxy</a>
+      <a href="https://matrix.lylat.space">matrix</a>
+      <a href="https://ntfy.lylat.space">ntfy</a>
     </section>
     <section>
       <h2>media</h2>
@@ -147,7 +170,7 @@
       <h2>git</h2>
       <a href="https://git.lylat.space/houndsolo/opentofu-homelab">opentofu-homelab</a>
       <a href="https://github.com">github</a>
-      <a href="https://github.com/houndsolo/opentofu-homelab">opentofu-homelab (mirror)</a>
+      <a href="https://github.com/houndsolo/opentofu-homelab">github mirror</a>
       <a href="https://github.com/FRRouting/frr">frr</a>
       <a href="https://github.com/vyos/vyos-1x">vyos</a>
       <a href="https://github.com/proxmox">pve</a>
@@ -172,24 +195,42 @@
           </div>
         </div>
         <div class="drop">
-          <span class="parent" tabindex="0">dns · dhcp · lb <i>(4)</i></span>
+          <span class="parent" tabindex="0">dns · dhcp · proxy <i>(4)</i></span>
           <div class="menu">
             <a href="https://bind9.readthedocs.io/en/latest/">bind</a>
             <a href="https://kea.readthedocs.io/en/latest/">kea</a>
-            <a href="https://docs.haproxy.org/">haproxy</a>
+            <a href="https://nginx.org/en/docs/">nginx</a>
             <a href="https://keepalived.readthedocs.io/en/latest/">keepalived</a>
           </div>
         </div>
         <div class="drop">
-          <span class="parent" tabindex="0">os · virt <i>(7)</i></span>
+          <span class="parent" tabindex="0">os · virt <i>(9)</i></span>
           <div class="menu">
-            <a href="https://pve.proxmox.com/pve-docs/">proxmox</a>
+            <a href="https://pve.proxmox.com/pve-docs/">proxmox ve</a>
+            <a href="https://pbs.proxmox.com/docs/">proxmox backup</a>
+            <a href="https://pdm.proxmox.com/docs/">datacenter manager</a>
             <a href="https://www.qemu.org/docs/master/">qemu</a>
             <a href="https://manpages.debian.org/stable/corosync/corosync.conf.5.en.html">corosync</a>
             <a href="https://cloudinit.readthedocs.io/en/latest/">cloud-init</a>
             <a href="https://docs.podman.io/en/latest/">podman</a>
             <a href="https://nixos.org/manual/nixos/stable/">nixos</a>
             <a href="https://wiki.archlinux.org">archwiki</a>
+          </div>
+        </div>
+        <div class="drop">
+          <span class="parent" tabindex="0">kubernetes <i>(11)</i></span>
+          <div class="menu">
+            <a href="https://kubernetes.io/docs/home/">kubernetes</a>
+            <a href="https://kubernetes.io/docs/reference/kubectl/">kubectl</a>
+            <a href="https://docs.siderolabs.com/talos/">talos</a>
+            <a href="https://docs.cilium.io/en/stable/">cilium</a>
+            <a href="https://docs.cilium.io/en/stable/observability/hubble/">hubble</a>
+            <a href="https://gateway-api.sigs.k8s.io/">gateway api</a>
+            <a href="https://www.envoyproxy.io/docs">envoy</a>
+            <a href="https://cert-manager.io/docs/">cert-manager</a>
+            <a href="https://helm.sh/docs/">helm</a>
+            <a href="https://k9scli.io/">k9s</a>
+            <a href="https://github.com/kubernetes-sigs/metrics-server">metrics-server</a>
           </div>
         </div>
         <div class="drop">
@@ -201,18 +242,20 @@
           </div>
         </div>
         <div class="drop">
-          <span class="parent" tabindex="0">storage · db <i>(6)</i></span>
+          <span class="parent" tabindex="0">storage · db <i>(8)</i></span>
           <div class="menu">
             <a href="https://docs.ceph.com/en/latest/">ceph</a>
+            <a href="https://github.com/ceph/ceph-csi">ceph-csi</a>
             <a href="https://www.postgresql.org/docs/current/">postgres</a>
-            <a href="https://patroni.readthedocs.io/en/latest/">patroni</a>
+            <a href="https://cloudnative-pg.io/documentation/current/">cloudnativepg</a>
+            <a href="https://cloudnative-pg.io/plugin-barman-cloud/">barman cloud</a>
             <a href="https://etcd.io/docs/latest/">etcd</a>
             <a href="https://valkey.io/docs/">valkey</a>
             <a href="https://valkey.io/topics/sentinel/">sentinel</a>
           </div>
         </div>
         <div class="drop">
-          <span class="parent" tabindex="0">observability <i>(7)</i></span>
+          <span class="parent" tabindex="0">observability <i>(8)</i></span>
           <div class="menu">
             <a href="https://grafana.com/docs/grafana/latest/">grafana</a>
             <a href="https://prometheus.io/docs/">prometheus</a>
@@ -220,15 +263,20 @@
             <a href="https://grafana.com/docs/mimir/latest/">mimir</a>
             <a href="https://grafana.com/docs/loki/latest/">loki</a>
             <a href="https://grafana.com/docs/alloy/latest/">alloy</a>
+            <a href="https://github.com/kubernetes/kube-state-metrics">kube-state-metrics</a>
             <a href="https://docs.influxdata.com/telegraf/v1/">telegraf</a>
           </div>
         </div>
         <div class="drop">
-          <span class="parent" tabindex="0">apps <i>(3)</i></span>
+          <span class="parent" tabindex="0">apps <i>(7)</i></span>
           <div class="menu">
             <a href="https://netboxlabs.com/docs/netbox/">netbox</a>
             <a href="https://docs.nextcloud.com/server/latest/admin_manual/">nextcloud</a>
-            <a href="https://docs.gitea.com/">gitea</a>
+            <a href="https://forgejo.org/docs/latest/">forgejo</a>
+            <a href="https://continuwuity.org/">continuwuity</a>
+            <a href="https://docs.ntfy.sh/">ntfy</a>
+            <a href="https://openbao.org/docs/">openbao</a>
+            <a href="https://www.drawio.com/docs">draw.io</a>
           </div>
         </div>
         <div class="drop">

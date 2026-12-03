@@ -59,6 +59,8 @@ locals {
   # homepage: the page's hash on the pod template, so a changed site/index.html rolls the pods (the ConfigMap
   # alone would only reach the pods' mount after the kubelet's sync delay, and nothing would show in the plan).
   homepage_html = file("${local.manifests}/homepage/site/index.html")
+  # The page's self-hosted font (binary, so binary_data in the ConfigMap; its hash rolls the pods too).
+  homepage_font = filebase64("${local.manifests}/homepage/site/atkinson-hyperlegible-mono.woff2")
   # merge() rather than a for-expression with a conditional: a conditional forces every manifest to one common
   # type and breaks kubernetes_manifest ("Failed to transform Object element").
   homepage_deploy = local.objects_raw["Deployment/homepage/homepage"]
@@ -66,7 +68,7 @@ locals {
     "Deployment/homepage/homepage" = merge(local.homepage_deploy, {
       spec = merge(local.homepage_deploy.spec, {
         template = merge(local.homepage_deploy.spec.template, {
-          metadata = merge(local.homepage_deploy.spec.template.metadata, { annotations = { "lylat.space/site-sha256" = sha256(local.homepage_html) } })
+          metadata = merge(local.homepage_deploy.spec.template.metadata, { annotations = { "lylat.space/site-sha256" = sha256("${local.homepage_html}${local.homepage_font}") } })
         })
       })
     })
@@ -112,6 +114,9 @@ resource "kubernetes_config_map_v1" "homepage_site" {
   }
   data = {
     "index.html" = local.homepage_html
+  }
+  binary_data = {
+    "atkinson-hyperlegible-mono.woff2" = local.homepage_font
   }
 
   depends_on = [kubernetes_manifest.namespace]
