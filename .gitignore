@@ -17,6 +17,11 @@ crash.log
 tmp/
 KNOWN-ISSUES.md
 
+# fw-wan's firewall/NAT/interface snapshot and the Edge dashboards built from it (they embed the rule tables):
+# edge config stays out of the public repo. They exist only in the main checkout; plan-worktree.sh copies them.
+modules/services/monitoring/dashboards/fwwan_snapshot.py
+modules/services/monitoring/dashboards/Edge/fw-wan-*.json
+
 # arr stack (arr01): kept out of the public repo/GitHub mirror, exists only in the main checkout.
 # Small mentions stay public (VM entry, proxy hosts, DNS, image pins). Worktrees: link them (plan-worktree.sh).
 roots/services-config/arr.tf

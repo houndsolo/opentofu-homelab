@@ -300,7 +300,9 @@ Never edit the JSON by hand; regenerate it, review the diff, apply. File and fol
   `theme.py` is the palette pass both scripts apply.
 - **fw-wan snapshot:** after changing fw-wan's firewall, NAT, interfaces or VRFs, run
   `python3 -I modules/services/monitoring/dashboards/fwwan_config.py` (reads the config over
-  `ssh vyos@10.20.10.255`), then `custom.py`, and commit both.
+  `ssh vyos@10.20.10.255`), then `custom.py`. The snapshot and the `Edge/fw-wan-*.json` dashboards built from it
+  are git-ignored (edge config stays out of the public repo): they live only in the main checkout, and a checkout
+  without them builds and tests everything else.
 
 ## fw-wan (VyOS edge router, configured by hand)
 
@@ -316,59 +318,13 @@ scripts run every minute from the task scheduler and write node_exporter's textf
 - [`vyos/status-metrics.py`](vyos/status-metrics.py): `vyos_interface_{state,link,info}`, `vyos_service_status`
   (runs VyOS's own Telegraf exec scripts and converts the output).
 
-Install: `sudo install -m 0755 vpn-metrics.py nft-metrics.py status-metrics.py /config/scripts/` on the router.
-Live config (checked 2026-11-15; zabbix-agent lines omitted):
+Install: `sudo install -m 0755 vpn-metrics.py nft-metrics.py status-metrics.py /config/scripts/` on the router,
+then on fw-wan (by hand; its config is not kept in this repo): node-exporter (textfile collector) and frr-exporter
+in the mgmt VRF, Telegraf's prometheus-client in `lylat-external` allowing mon01/mon02, input-filter rules that
+allow exactly those scrapes, a task-scheduler task per script (interval 1m), and remote syslog over TCP
+(RFC 5424, octet-counted) to the Alloy VIP 10.5.11.101 from `lylat-external`.
 
-```
-set service monitoring prometheus node-exporter listen-address '10.20.10.255'
-set service monitoring prometheus node-exporter vrf 'mgmt'
-set service monitoring prometheus node-exporter collectors textfile
-set service monitoring prometheus frr-exporter listen-address '10.20.10.255'
-set service monitoring prometheus frr-exporter vrf 'mgmt'
-set service monitoring prometheus frr-exporter collector bgp-l2-vpn
-set service monitoring prometheus frr-exporter collector bgp peer-hostname
-set service monitoring prometheus frr-exporter collector bgp peer-description 'plain-text'
-set service monitoring telegraf vrf 'lylat-external'
-set service monitoring telegraf prometheus-client listen-address '10.5.0.255'
-set service monitoring telegraf prometheus-client port '9273'
-set service monitoring telegraf prometheus-client allow-from '10.5.11.30/32'
-set service monitoring telegraf prometheus-client allow-from '10.5.11.31/32'
-set firewall ipv4 input filter rule 9100 action 'accept'
-set firewall ipv4 input filter rule 9100 destination port '9100,9342'
-set firewall ipv4 input filter rule 9100 inbound-interface name 'mgmt'
-set firewall ipv4 input filter rule 9100 protocol 'tcp'
-set firewall ipv4 input filter rule 9100 source address '10.20.11.30'
-set firewall ipv4 input filter rule 9101 action 'accept'
-set firewall ipv4 input filter rule 9101 destination port '9100,9342'
-set firewall ipv4 input filter rule 9101 inbound-interface name 'mgmt'
-set firewall ipv4 input filter rule 9101 protocol 'tcp'
-set firewall ipv4 input filter rule 9101 source address '10.20.11.31'
-set firewall ipv4 input filter rule 9273 action 'accept'
-set firewall ipv4 input filter rule 9273 destination port '9273'
-set firewall ipv4 input filter rule 9273 inbound-interface name 'lylat-external'
-set firewall ipv4 input filter rule 9273 protocol 'tcp'
-set firewall ipv4 input filter rule 9273 source address '10.5.11.30'
-set firewall ipv4 input filter rule 9274 action 'accept'
-set firewall ipv4 input filter rule 9274 destination port '9273'
-set firewall ipv4 input filter rule 9274 inbound-interface name 'lylat-external'
-set firewall ipv4 input filter rule 9274 protocol 'tcp'
-set firewall ipv4 input filter rule 9274 source address '10.5.11.31'
-set system task-scheduler task vpn-metrics interval '1m'
-set system task-scheduler task vpn-metrics executable path '/config/scripts/vpn-metrics.py'
-set system task-scheduler task nft-metrics interval '1m'
-set system task-scheduler task nft-metrics executable path '/config/scripts/nft-metrics.py'
-set system task-scheduler task status-metrics interval '1m'
-set system task-scheduler task status-metrics executable path '/config/scripts/status-metrics.py'
-set system syslog remote 10.5.11.101 facility all level 'info'
-set system syslog remote 10.5.11.101 port '514'
-set system syslog remote 10.5.11.101 protocol 'tcp'
-set system syslog remote 10.5.11.101 format include-timezone
-set system syslog remote 10.5.11.101 format octet-counted
-set system syslog remote 10.5.11.101 vrf 'lylat-external'
-set system syslog remote 10.5.11.101 source-address '10.5.0.255'
-```
-
-The syslog lines send fw-wan's log (firewall `log` rules, strongSwan, FRR; `info` and up) to the Alloy VIP. In
+Syslog carries fw-wan's log (firewall `log` rules, strongSwan, FRR; `info` and up) to the Alloy VIP. In
 Loki: `{host="fw-wan"}`; firewall lines are `app="kernel"` with VyOS's `[ipv4-<hook>-<chain>-<rule>-<A|D|R>]`
 prefix. Other hand-configured log senders: [log-senders](log-senders/README.md).
 

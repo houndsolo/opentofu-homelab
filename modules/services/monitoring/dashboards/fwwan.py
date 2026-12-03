@@ -29,7 +29,11 @@ from custom import (
 )
 from logs import log_table, lq, on_loki
 from theme import ACCENT, ACCENT2, INFO
-import fwwan_snapshot as snap
+try:
+    import fwwan_snapshot as snap  # git-ignored: fw-wan's firewall/NAT config never goes into the public repo
+except ImportError:  # a checkout without it builds every dashboard except the Edge/fw-wan-* ones
+    import types
+    snap = types.SimpleNamespace(TAKEN=None, CHAINS={}, NAT=[], INTERFACES={})
 
 FW = 'host="fw-wan"'
 UIDS = {"overview": "fw-wan-overview", "firewall": "fw-wan-firewall", "vpn": "fw-wan-vpn",
@@ -367,9 +371,14 @@ def overview_row(b):
         q(f"vyos_ipsec_ike_up{{{FW}}}", "{{connection}}"),
     ], text_mode="value_and_name", mappings=UP_MAP, thresholds=UP_STEPS, orientation="horizontal",
         links=[go("fw-wan VPNs", "vpn")], desc="IPsec IKE SAs on fw-wan (WireGuard road-warrior peers are not shown)."), 6, 5)
-    b.add(stat("Firewall drops + rejects", [q(deny_rate() + " or vector(0)")], unit="pps", decimals=2,
-               thresholds=steps(("green", None), ("orange", 1), ("red", 50)), graph=True, color_mode="value",
-               links=[go("fw-wan firewall", "firewall")], desc="Dropped or rejected by any fw-wan filter chain."), 5, 5)
+    # No snapshot data here on purpose: Overview/overview.json is public, the rule -> action map (fw-wan config) is not.
+    b.add(stat("Firewall default drops", [q(
+        f'sum(rate(vyos_firewall_rule_packets_total{{{FW}, kind="base", chain=~"input|forward", '
+        'rule="default-action"}[$__rate_interval])) or vector(0)')], unit="pps", decimals=2,
+        thresholds=steps(("green", None), ("orange", 1), ("red", 50)), graph=True, color_mode="value",
+        links=[go("fw-wan firewall", "firewall")],
+        desc="Packets that fell through every rule of the input and forward filters to their default action (drop). "
+             "Per-rule drops and rejects: the fw-wan firewall dashboard."), 5, 5)
     b.add(gauge("fw-wan conntrack", [q(f"node_nf_conntrack_entries{{{FW}}} / node_nf_conntrack_entries_limit{{{FW}}}")],
                 unit="percentunit", min_=0, max_=1, decimals=2,
                 thresholds=steps(("green", None), ("orange", 0.75), ("red", 0.9)), links=link), 4, 5)
@@ -984,4 +993,4 @@ DASHBOARDS = {
     "Edge/fw-wan-firewall.json": firewall,
     "Edge/fw-wan-vpn.json": vpn,
     "Edge/fw-wan-routing.json": routing,
-}
+} if snap.TAKEN else {}

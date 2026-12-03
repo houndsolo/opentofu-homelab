@@ -82,7 +82,7 @@ run "inventory_targets" {
       strcontains(module.monitoring.dashboard_providers_config, "\"path\": \"/etc/grafana/provisioning/dashboards/files\"") &&
       strcontains(module.monitoring.dashboard_providers_config, "\"foldersFromFilesStructure\": true") &&
       strcontains(module.monitoring.dashboard_providers_config, "\"allowUiUpdates\": false") &&
-      { for rel, content in module.monitoring.dashboards : rel => jsondecode(content).uid } == {
+      { for rel, content in module.monitoring.dashboards : rel => jsondecode(content).uid } == merge({
         "Databases/prometheus.json"                        = "prometheus-server"
         "Databases/cloudnative-pg.json"                    = "cloudnative-pg"
         "Kubernetes/k8s-overview.json"                     = "k8s-overview"
@@ -99,10 +99,6 @@ run "inventory_targets" {
         "Databases/mimir.json"                             = "mimir"
         "Databases/loki.json"                              = "loki"
         "Databases/telegraf.json"                          = "telegraf"
-        "Edge/fw-wan-firewall.json"                        = "fw-wan-firewall"
-        "Edge/fw-wan-overview.json"                        = "fw-wan-overview"
-        "Edge/fw-wan-routing.json"                         = "fw-wan-routing"
-        "Edge/fw-wan-vpn.json"                             = "fw-wan-vpn"
         "Hosts/node-exporter-full.json"                    = "node-exporter-full"
         "Logs/fw-wan-logs.json"                            = "logs-fw-wan"
         "Logs/logs-overview.json"                          = "logs-overview"
@@ -141,7 +137,13 @@ run "inventory_targets" {
         "Storage/ceph-pools-overview.json"                 = "ceph-pools-overview"
         "Storage/ceph-rbd-details.json"                    = "ceph-rbd-details"
         "Storage/ceph-rbd-overview.json"                   = "ceph-rbd-overview"
-      }
+        # The Edge/fw-wan-* dashboards are git-ignored (they embed fw-wan's rule tables): only the main checkout has them.
+        }, fileexists("../../modules/services/monitoring/dashboards/Edge/fw-wan-overview.json") ? {
+        "Edge/fw-wan-firewall.json" = "fw-wan-firewall"
+        "Edge/fw-wan-overview.json" = "fw-wan-overview"
+        "Edge/fw-wan-routing.json"  = "fw-wan-routing"
+        "Edge/fw-wan-vpn.json"      = "fw-wan-vpn"
+      } : {})
     )
     error_message = "Provision the dashboards from dashboards/<Folder>/*.json, with fixed uids, through a file provider that the UI can't save over."
   }
@@ -187,7 +189,8 @@ run "inventory_targets" {
       contains(jsondecode(content).tags, "fw-wan") &&
       length([for l in jsondecode(content).links : l if l.type == "dashboards" && contains(l.tags, "fw-wan")]) == 1
       ) if startswith(rel, "Edge/")]) && (
-      [for v in jsondecode(module.monitoring.dashboards["Edge/fw-wan-routing.json"]).templating.list : v.current.value if v.name == "host"] == ["fw-wan"]
+      !contains(keys(module.monitoring.dashboards), "Edge/fw-wan-routing.json") ||
+      [for v in jsondecode(lookup(module.monitoring.dashboards, "Edge/fw-wan-routing.json", "{\"templating\":{\"list\":[]}}")).templating.list : v.current.value if v.name == "host"] == ["fw-wan"]
     )
     error_message = "The fw-wan dashboards carry the fw-wan tag and dropdown, and the routing one defaults to fw-wan."
   }
