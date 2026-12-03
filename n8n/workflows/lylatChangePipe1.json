@@ -4,7 +4,7 @@
   "active": false,
   "nodes": [
     {
-      "id": "498e5994-3559-4731-8501-7d9c65d3fd54",
+      "id": "adc0da7a-16fe-4aa0-91af-923d79fdef7c",
       "name": "Note 0",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
@@ -20,7 +20,7 @@
       }
     },
     {
-      "id": "ded51ac1-2a85-4020-88ed-abc21bb407a4",
+      "id": "148b2758-d7ab-4928-89e4-69e6ec62b2c8",
       "name": "Forgejo PR event",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
@@ -43,10 +43,10 @@
           "name": "Forgejo → n8n webhook token"
         }
       },
-      "webhookId": "01e109aa-f2f4-491d-8e53-53b9053212e5"
+      "webhookId": "2648ee38-e074-45eb-a156-63abc1f254b8"
     },
     {
-      "id": "34c45b0b-74ba-4652-9dc8-5b2c121f3ee1",
+      "id": "d450fe4a-ec4f-417b-b306-d1a8e5eeac76",
       "name": "Run by hand",
       "type": "n8n-nodes-base.manualTrigger",
       "typeVersion": 1,
@@ -57,7 +57,7 @@
       "parameters": {}
     },
     {
-      "id": "d6ef7daf-fc6b-4f23-825f-8b1fc7b052dc",
+      "id": "d67e55fd-642b-4a42-aef9-c00b8a64c1b9",
       "name": "Branch to plan (edit me)",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -72,7 +72,7 @@
       }
     },
     {
-      "id": "6b2cb9b1-ca0a-4f11-8042-d6c80c605686",
+      "id": "85940927-468f-453d-864a-7a50b48d73f1",
       "name": "Normalize PR event",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -87,7 +87,7 @@
       }
     },
     {
-      "id": "88400744-7281-44dd-bbda-f57e4c407c09",
+      "id": "37176e84-d977-4993-bc49-d76fcfc6e625",
       "name": "Job: plan branch",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -102,7 +102,7 @@
       }
     },
     {
-      "id": "354121d6-975a-4b4e-a485-eec1f5fbc8eb",
+      "id": "d3447490-96fd-45d0-adf2-0806e5214606",
       "name": "Plan on a0-nix",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
@@ -124,7 +124,7 @@
       }
     },
     {
-      "id": "5bd05592-4dd6-4140-aef8-77f42b8e255d",
+      "id": "46743741-9466-4472-ab5f-5241f323ca74",
       "name": "Plan summary",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -139,7 +139,7 @@
       }
     },
     {
-      "id": "25f9fb09-716e-47cc-98ec-c46a907dc394",
+      "id": "fb82860d-eabc-48d0-b341-facdff0ac0f1",
       "name": "PR to comment on?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
@@ -157,7 +157,7 @@
           },
           "conditions": [
             {
-              "id": "252f3f08-8257-4efe-8515-af717765a627",
+              "id": "a425799a-a905-4750-be1e-a9c573581a81",
               "leftValue": "={{ $json.pr }}",
               "operator": {
                 "type": "string",
@@ -174,7 +174,7 @@
       }
     },
     {
-      "id": "0e7c0b8d-2666-49ac-9c35-d29b1062ae47",
+      "id": "5306f3f5-1516-4570-9b7c-709acb175a5a",
       "name": "Comment plan on PR",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -203,7 +203,7 @@
       "onError": "continueRegularOutput"
     },
     {
-      "id": "6fb4416a-de03-4a2c-bdcd-be121f035c2b",
+      "id": "964a870c-7c87-4b74-9d87-8f9f9cdf5a86",
       "name": "Plan context",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -218,7 +218,7 @@
       }
     },
     {
-      "id": "7462766c-977b-4534-8717-c16e21c46044",
+      "id": "4562be7f-bb42-40b2-8426-465e3e37952d",
       "name": "Changes to apply?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
@@ -236,7 +236,7 @@
           },
           "conditions": [
             {
-              "id": "15d2b1ae-a1c4-4100-a98c-224f6cc13b9e",
+              "id": "30bcab0e-d857-4102-95d4-4936a1515607",
               "leftValue": "={{ $json.state }}",
               "operator": {
                 "type": "string",
@@ -252,7 +252,7 @@
       }
     },
     {
-      "id": "d6e1b70f-e53b-4879-a7b9-e0350dd9eb6d",
+      "id": "5f3f5638-3870-4a14-b490-b6081dfc8352",
       "name": "ntfy: approve?",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -272,7 +272,7 @@
       }
     },
     {
-      "id": "10e6d28e-9006-4f77-b605-d98739a296a2",
+      "id": "c87a7463-19c1-4a0d-8feb-d845d0dfae43",
       "name": "Wait for decision (24 h)",
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
@@ -289,10 +289,10 @@
         "resumeUnit": "hours",
         "options": {}
       },
-      "webhookId": "d1b33135-c543-4456-888c-23e09e421e52"
+      "webhookId": "6d16ee18-5521-46dd-aba4-b180cb69ca38"
     },
     {
-      "id": "6fb6ef29-51ad-4302-9ba2-4ee3f0dbdb91",
+      "id": "38018b47-b29a-4b06-9af6-6c5f2577bffa",
       "name": "Decision",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -307,7 +307,7 @@
       }
     },
     {
-      "id": "5e6f12d6-6a48-46bf-a6c4-36a4d1c61ee8",
+      "id": "9a27d858-88c1-42ad-afbf-c19ee8f6cf32",
       "name": "Approved?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
@@ -325,7 +325,7 @@
           },
           "conditions": [
             {
-              "id": "4bdf9e7b-f96d-46f2-89ef-149de2f865ab",
+              "id": "a25b59fd-92e8-4269-912e-cbc40b9475b1",
               "leftValue": "={{ $json.decision }}",
               "operator": {
                 "type": "string",
@@ -341,7 +341,7 @@
       }
     },
     {
-      "id": "97cf0164-b995-4185-a7d1-6ed0e25dacb2",
+      "id": "1fdb8b32-06d5-49e8-92f1-75ffae3b16ec",
       "name": "Merge PR on Forgejo",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -369,7 +369,7 @@
       }
     },
     {
-      "id": "502037be-70f0-4c62-872a-b0c27da801b8",
+      "id": "d480865f-9b38-4e80-b042-e325a28f5ab0",
       "name": "Job: apply approved plan",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -384,7 +384,7 @@
       }
     },
     {
-      "id": "56525957-bdb8-4e53-a4d1-7a8323563d13",
+      "id": "176ea1b1-6426-4cd5-9ea4-5cd69371a71f",
       "name": "Apply on a0-nix",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
@@ -406,7 +406,7 @@
       }
     },
     {
-      "id": "01b9a04d-f462-4bf3-a28e-93a618b518db",
+      "id": "1db53334-fb03-43a1-9576-d4155ec17dbe",
       "name": "Post-check: targets down",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -433,7 +433,7 @@
       "onError": "continueRegularOutput"
     },
     {
-      "id": "72a4ba4a-b252-4fbe-864d-7d50f9365d9b",
+      "id": "31d0b664-0589-4877-9b02-52440950fd13",
       "name": "Post-check: firing alerts",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -460,7 +460,7 @@
       "onError": "continueRegularOutput"
     },
     {
-      "id": "844ac339-1162-4313-bf9a-31c172993f20",
+      "id": "b7d6467b-2f5a-422a-b87f-43fdf6062541",
       "name": "Apply report",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -475,7 +475,7 @@
       }
     },
     {
-      "id": "c7162d08-8dc3-49e1-87ac-4165f86e0838",
+      "id": "ba26d851-35e8-479a-baaf-0e891fb797fa",
       "name": "Not applied",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -490,7 +490,7 @@
       }
     },
     {
-      "id": "63449337-afe4-404a-b4d1-f6fc20647e7b",
+      "id": "ade9b2b4-efdd-45f8-8fa3-4266ccfdba9b",
       "name": "Nothing to apply / plan failed",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -505,7 +505,7 @@
       }
     },
     {
-      "id": "d1f049e4-e1b4-4a7b-8e64-8b6c58da784d",
+      "id": "9edfa3da-6cf5-4b15-8b53-031d05d51433",
       "name": "Comment result on PR",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -534,7 +534,7 @@
       "onError": "continueRegularOutput"
     },
     {
-      "id": "2ecbe2f1-bccb-4df8-ac76-afc535add3ef",
+      "id": "11ebcd49-428a-4c22-95fd-b76a19fbeb1d",
       "name": "ntfy: result",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -554,7 +554,7 @@
       }
     },
     {
-      "id": "45498458-5758-417e-853d-e8080da4a760",
+      "id": "4d125e7f-a59c-4c98-926c-bc8f38884479",
       "name": "Result",
       "type": "n8n-nodes-base.noOp",
       "typeVersion": 1,
@@ -565,7 +565,7 @@
       "parameters": {}
     },
     {
-      "id": "a271214e-9a3f-47fd-9b46-0922e47ba81a",
+      "id": "642aad48-fcfc-4a81-b306-d70019d5f970",
       "name": "Comment to post?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
@@ -583,7 +583,7 @@
           },
           "conditions": [
             {
-              "id": "36218cff-31b9-4c12-8ae6-238156e19e01",
+              "id": "0fa07a3f-2e29-4065-afa2-31e959acdd98",
               "leftValue": "={{ $json.pr }}",
               "operator": {
                 "type": "string",
@@ -593,7 +593,7 @@
               "rightValue": ""
             },
             {
-              "id": "906bc371-79a9-4170-a51c-fb3f5be80ea8",
+              "id": "98b33c6e-0a14-490a-b795-e98680ee526e",
               "leftValue": "={{ $json.comment }}",
               "operator": {
                 "type": "string",

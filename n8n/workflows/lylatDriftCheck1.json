@@ -4,7 +4,7 @@
   "active": false,
   "nodes": [
     {
-      "id": "9163ead0-acfd-4752-84bf-af9a50cb41dd",
+      "id": "85776e9a-dd84-439e-b154-5a137a1d5006",
       "name": "Note 0",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
@@ -20,7 +20,7 @@
       }
     },
     {
-      "id": "385a4c4a-250f-4d05-9741-3a821ab1265b",
+      "id": "eb2083e6-ce16-4dba-8ff1-8e0242af9fc3",
       "name": "Every night 04:30",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
@@ -40,7 +40,7 @@
       }
     },
     {
-      "id": "d9edd311-6039-421b-8db2-ce6c19234c9e",
+      "id": "17e0aa3c-0398-4ca8-aa7e-9d498c778ea6",
       "name": "Run now (manual)",
       "type": "n8n-nodes-base.manualTrigger",
       "typeVersion": 1,
@@ -51,7 +51,7 @@
       "parameters": {}
     },
     {
-      "id": "725290ed-2a9d-420c-9433-873be0b0a52b",
+      "id": "b5d32b16-6619-4cb1-9710-37d1b83e90ec",
       "name": "Job: drift, all roots",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -66,7 +66,7 @@
       }
     },
     {
-      "id": "9d9cb46b-f956-43f6-bff0-fe6e1993224a",
+      "id": "a0116be5-ab0c-4681-88f8-e3d0d3290a4c",
       "name": "Run on a0-nix (start + wait)",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
@@ -88,7 +88,7 @@
       }
     },
     {
-      "id": "8d25bf06-9846-4374-b1b8-140b26a98b48",
+      "id": "d3fbf47a-7e5b-4e7f-9ca5-499d004ae545",
       "name": "Build report",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -103,7 +103,7 @@
       }
     },
     {
-      "id": "867f31f4-8786-4e06-af6f-b363839bade7",
+      "id": "101fbccc-ded7-43e8-b421-eaeb534097ca",
       "name": "Anything to report?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
@@ -121,7 +121,7 @@
           },
           "conditions": [
             {
-              "id": "f2e4c76b-e5fe-4a47-8418-a21775f647eb",
+              "id": "baf3897a-3e70-416a-9548-5822de1b372a",
               "leftValue": "={{ $json.clean }}",
               "operator": {
                 "type": "boolean",
@@ -138,7 +138,7 @@
       }
     },
     {
-      "id": "21668cf5-bf25-45e0-bbe4-6436867a7e9b",
+      "id": "38c1962e-9148-424f-aac1-c14f30e9c5cc",
       "name": "ntfy: drift report",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -158,7 +158,7 @@
       }
     },
     {
-      "id": "399b22c9-c7a1-4d2c-97c9-45baec7f96bc",
+      "id": "1759edc3-72ae-4244-8b01-63c1cd9d2b7d",
       "name": "Monday heartbeat?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
@@ -176,7 +176,7 @@
           },
           "conditions": [
             {
-              "id": "d9ffa0e8-7ea5-499c-80a9-9f508b33ddbc",
+              "id": "247a8333-f7b0-47d2-8da8-056c3d15eef7",
               "leftValue": "={{ $json.monday }}",
               "operator": {
                 "type": "boolean",
@@ -193,7 +193,7 @@
       }
     },
     {
-      "id": "b0d2584e-652f-4df8-bbbf-7690d6a38d91",
+      "id": "e005b860-51ef-4922-be43-c49e149818d1",
       "name": "ntfy: all clean (weekly)",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,

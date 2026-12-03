@@ -4,7 +4,7 @@
   "active": false,
   "nodes": [
     {
-      "id": "5da433ec-afbb-4d47-a563-d2a1d38cbbf1",
+      "id": "e3e70682-c209-4cac-a29f-6fbed82c07cd",
       "name": "Note 0",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
@@ -20,7 +20,7 @@
       }
     },
     {
-      "id": "f27f0ac5-1a58-4b5e-9ac3-9803359b7a83",
+      "id": "f728b4fa-4248-4e3a-8a5d-2f346baa9455",
       "name": "Called by another workflow",
       "type": "n8n-nodes-base.executeWorkflowTrigger",
       "typeVersion": 1,
@@ -31,7 +31,7 @@
       "parameters": {}
     },
     {
-      "id": "c7a2af16-e992-46e6-bbac-45062b620c1f",
+      "id": "eb1167b3-67a9-4378-bc65-c1e582e2e662",
       "name": "Validate input",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -46,7 +46,7 @@
       }
     },
     {
-      "id": "dde5ffee-cf48-4af9-8e34-1d77d5e255b6",
+      "id": "f7c1bd87-4da5-4709-9471-3d60c8a70639",
       "name": "Start job",
       "type": "n8n-nodes-base.ssh",
       "typeVersion": 1,
@@ -67,7 +67,7 @@
       }
     },
     {
-      "id": "0e5d2876-c8b0-4728-b9c6-f5e06b9b26a0",
+      "id": "e443df78-9558-467f-9ba9-1faf7a024204",
       "name": "Parse start",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -82,7 +82,7 @@
       }
     },
     {
-      "id": "d297b4e3-e241-41e0-9c45-660bb07b5450",
+      "id": "1846d424-c17c-4279-a3c6-612f48268673",
       "name": "Started?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
@@ -100,7 +100,7 @@
           },
           "conditions": [
             {
-              "id": "17a37982-3017-430d-9e7b-174f1d3951a2",
+              "id": "23a7711a-8133-4876-b7eb-dcd9e87a1613",
               "leftValue": "={{ $json.run }}",
               "operator": {
                 "type": "string",
@@ -117,7 +117,7 @@
       }
     },
     {
-      "id": "70bffa03-bc27-4db5-a19b-014545017dbb",
+      "id": "b4862b21-fb97-4435-8856-1712e8e5216a",
       "name": "Wait poll interval",
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
@@ -129,10 +129,10 @@
         "amount": "={{ $json.poll_seconds }}",
         "unit": "seconds"
       },
-      "webhookId": "2b58fcaf-93db-47f4-9b68-3e7faa0a7cf1"
+      "webhookId": "fcbd04c3-4021-4ef7-8ca5-a5a19e4d6e3c"
     },
     {
-      "id": "3d93ae2c-5221-431f-80e2-bce3f1ef3bef",
+      "id": "259f4329-e6f4-490b-9a16-4106cf6a659e",
       "name": "Poll status",
       "type": "n8n-nodes-base.ssh",
       "typeVersion": 1,
@@ -153,7 +153,7 @@
       }
     },
     {
-      "id": "640e34f7-df9c-4eb2-902a-51bb81df1986",
+      "id": "12e0c8b2-bad6-40fb-9948-8dec4f65d4d9",
       "name": "Parse status",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -168,7 +168,7 @@
       }
     },
     {
-      "id": "21b3a673-789e-4b0f-b18a-b22c1bc06ea9",
+      "id": "a3f2c9bf-9c63-46b9-90f2-44556f25e2a2",
       "name": "Still running?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
@@ -186,7 +186,7 @@
           },
           "conditions": [
             {
-              "id": "6ac12604-a5b6-472c-b3a6-ce76602fb7b4",
+              "id": "5487ce1e-af19-422a-99b8-a714e61a441c",
               "leftValue": "={{ $json.state }}",
               "operator": {
                 "type": "string",
@@ -195,7 +195,7 @@
               "rightValue": "running"
             },
             {
-              "id": "f99bc113-9101-4767-a33c-bf2c41d4b9bf",
+              "id": "5a921187-19c7-4df4-8f4f-f31e78de5857",
               "leftValue": "={{ $json.timed_out }}",
               "operator": {
                 "type": "boolean",
@@ -212,7 +212,7 @@
       }
     },
     {
-      "id": "c9b7b8d7-17ea-4b87-96bb-2ace94a1a4fd",
+      "id": "8d723104-f773-43c1-b458-a748e9bb17bc",
       "name": "Return result",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,

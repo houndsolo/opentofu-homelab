@@ -8,7 +8,7 @@ Conventions shared by every workflow (see n8n/README.md):
 - metrics: Prometheus on mon01 (10.54.16.30:9090), mon02 as fallback;
 - local LLM: llama-server on the V100 (OpenAI API, model qwen3.8-27b-v100), only for summaries, never decisions.
 """
-import json, pathlib, uuid
+import json, pathlib, random, uuid
 
 OUT = pathlib.Path(__file__).parent / "workflows"
 NTFY = "https://ntfy.lylat.space"
@@ -28,8 +28,11 @@ CRED_FJ_API = {"httpHeaderAuth": {"id": "lylatFjApiToken1", "name": "Forgejo API
 LIB_ID = "lylatLibJobWait1"
 
 
+_rng = random.Random(0)   # deterministic node/condition/webhook ids: re-running the builder gives the same JSON
+
+
 def nid():
-    return str(uuid.uuid4())
+    return str(uuid.UUID(int=_rng.getrandbits(128), version=4))
 
 
 class WF:

@@ -4,7 +4,7 @@
   "active": false,
   "nodes": [
     {
-      "id": "23ee2177-0488-4f11-aab9-d00e338a3d60",
+      "id": "e786ab37-5bca-47be-8298-17c53308fb2e",
       "name": "Note 0",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
@@ -20,7 +20,7 @@
       }
     },
     {
-      "id": "bcc148d5-1119-4f77-ae47-c38cc52147b4",
+      "id": "e6fd68e8-d69c-41c2-b860-1602bb4a06cb",
       "name": "Start (manual)",
       "type": "n8n-nodes-base.manualTrigger",
       "typeVersion": 1,
@@ -31,7 +31,7 @@
       "parameters": {}
     },
     {
-      "id": "0993d3e9-1db5-44fc-b0b9-9b54dd5df8f2",
+      "id": "b29c467d-2b5f-4932-91dc-59efeb21a3f6",
       "name": "Upgrade parameters (edit me)",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -46,7 +46,7 @@
       }
     },
     {
-      "id": "3b9a2661-a6f2-4ef8-a4be-8b647017a843",
+      "id": "28805c5d-ad1b-4f60-89e4-dab20edc6d2b",
       "name": "Build a new image?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
@@ -64,7 +64,7 @@
           },
           "conditions": [
             {
-              "id": "57b48382-13b3-4ad0-b96e-ae5a6549a0f9",
+              "id": "c470f0e7-f76f-4fb8-b412-fc12ac322c12",
               "leftValue": "={{ $json.build_new_image }}",
               "operator": {
                 "type": "boolean",
@@ -81,7 +81,7 @@
       }
     },
     {
-      "id": "47743462-fe0b-4cbb-beee-eb54082877fd",
+      "id": "878b9f6b-57a1-4b71-a975-d279d86dbf11",
       "name": "Job: build image",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -96,7 +96,7 @@
       }
     },
     {
-      "id": "e8aea4db-eeb3-4dda-b1e4-8499646f2ed5",
+      "id": "ebe21368-98c7-4205-9e01-a934402d0baf",
       "name": "Build on vyos-build-vm",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
@@ -118,7 +118,7 @@
       }
     },
     {
-      "id": "742ec1ad-d3e3-4cf4-b55f-7f7012621364",
+      "id": "e66cd36e-68ef-4f5f-ae68-690a78bc7175",
       "name": "Build ok?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
@@ -136,7 +136,7 @@
           },
           "conditions": [
             {
-              "id": "e6e3ef64-14a3-402e-9c54-d92c35f6e629",
+              "id": "0361524c-2cc0-4859-aa65-24ab713b7e05",
               "leftValue": "={{ $json.state }}",
               "operator": {
                 "type": "string",
@@ -152,7 +152,7 @@
       }
     },
     {
-      "id": "0d7a15a5-0a83-4622-8496-0f88141289c1",
+      "id": "eae2025e-8233-4e23-9ff3-334b91b15f5d",
       "name": "Image summary + nonce",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -167,7 +167,7 @@
       }
     },
     {
-      "id": "417f587d-d885-44f9-8f23-5c568ec92311",
+      "id": "637e0edc-5b6e-4ae7-a620-81434fbaecc0",
       "name": "ntfy: image built, roll out?",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -187,7 +187,7 @@
       }
     },
     {
-      "id": "7f99a8c7-696b-4c4a-8dcb-f05101eaab1d",
+      "id": "753c7c99-032f-46ca-b0d9-c2aa8f837ef7",
       "name": "Wait for rollout go (24 h)",
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
@@ -204,10 +204,10 @@
         "resumeUnit": "hours",
         "options": {}
       },
-      "webhookId": "4d62ae88-745f-42a1-b590-598079b39703"
+      "webhookId": "27460f22-403d-4f83-a859-890cd670f668"
     },
     {
-      "id": "a31d6db3-ccf9-4836-ace4-497930fbbff3",
+      "id": "7b59051b-f400-48d7-831d-5a973d792fa1",
       "name": "Roll out?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
@@ -225,7 +225,7 @@
           },
           "conditions": [
             {
-              "id": "a3703c03-8666-443f-b12e-2d49503b3218",
+              "id": "bd30291a-55fe-408e-943e-2e04bdd7d19b",
               "leftValue": "={{ $json.query?.decision }}",
               "operator": {
                 "type": "string",
@@ -234,7 +234,7 @@
               "rightValue": "continue"
             },
             {
-              "id": "3d86f6b0-dc94-4e66-8ea5-8379eb52df58",
+              "id": "2284b7a4-47e7-4593-8b58-85ca0bb2c3f0",
               "leftValue": "={{ $json.query?.nonce }}",
               "operator": {
                 "type": "string",
@@ -250,7 +250,7 @@
       }
     },
     {
-      "id": "01775cd8-b28b-4e5f-a408-109a9e08816b",
+      "id": "ac642b4c-49b2-4ded-9c31-d9b25a2b745b",
       "name": "Built, not rolled out",
       "type": "n8n-nodes-base.stopAndError",
       "typeVersion": 1,
@@ -263,7 +263,7 @@
       }
     },
     {
-      "id": "503fabde-851e-4adf-9efa-f2b3ed82fbf5",
+      "id": "e456697c-f268-4baa-971c-702d5bf49c04",
       "name": "Use the new build",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -278,7 +278,7 @@
       }
     },
     {
-      "id": "d9413240-b6d2-4db2-b2cc-6465c5de28fd",
+      "id": "21e15094-9efe-4464-9a90-f534a23d4c9d",
       "name": "ntfy: build FAILED",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -298,7 +298,7 @@
       }
     },
     {
-      "id": "5e87fb2d-e7f3-45a7-b9ed-7fc916b8f960",
+      "id": "bf9cc545-6355-48f7-8f6f-a985b732d46f",
       "name": "Stop: build failed",
       "type": "n8n-nodes-base.stopAndError",
       "typeVersion": 1,
@@ -311,7 +311,7 @@
       }
     },
     {
-      "id": "c33171c3-6af6-43d1-9951-a0f9fd2d3629",
+      "id": "14aa451c-a69c-4b85-9432-f8db6a174c1c",
       "name": "Use an existing build",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -326,7 +326,7 @@
       }
     },
     {
-      "id": "e6311e8a-beeb-4aa0-a861-ab0e9788fa7b",
+      "id": "b2d650af-313b-42b7-9836-31890063e42f",
       "name": "Image to roll out",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -341,7 +341,7 @@
       }
     },
     {
-      "id": "823627c9-db59-49a7-a0a9-941cb45c1430",
+      "id": "391cf046-3d4a-4d51-a8fa-fd04559b5975",
       "name": "Upgrade order",
       "type": "n8n-nodes-base.ssh",
       "typeVersion": 1,
@@ -362,7 +362,7 @@
       }
     },
     {
-      "id": "85222c8d-d877-4603-adb2-924be8931eba",
+      "id": "b5d97ef7-60ef-4471-b2b8-ff39a32c9b6f",
       "name": "Which VyOS hosts are up",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -388,7 +388,7 @@
       }
     },
     {
-      "id": "c61b6aa8-eb34-47b8-b808-24754c9e1898",
+      "id": "dfe1b307-9172-4f0a-ac7c-8803e01bbf50",
       "name": "Hosts → items",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -403,7 +403,7 @@
       }
     },
     {
-      "id": "5a3c4b7f-1652-4be0-81d5-5beba0067cae",
+      "id": "df26f517-66fa-4989-8813-5d586a1689ad",
       "name": "One host at a time",
       "type": "n8n-nodes-base.splitInBatches",
       "typeVersion": 3,
@@ -417,7 +417,7 @@
       }
     },
     {
-      "id": "5aef37f5-3852-4cb2-b403-807ff8f424e2",
+      "id": "c5adf681-6b10-453a-9145-de05b3ab1b2c",
       "name": "Job: upgrade this host",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -432,7 +432,7 @@
       }
     },
     {
-      "id": "f2659e84-9d27-400d-8a28-ef13951f338d",
+      "id": "2a69acc7-0bf9-40ef-b581-6b74a985ab61",
       "name": "Upgrade on a0-nix",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
@@ -454,7 +454,7 @@
       }
     },
     {
-      "id": "84aa30ea-d175-4959-b423-ec26f9910f81",
+      "id": "e28bc9ff-870f-484c-b244-f536285e25b4",
       "name": "Upgrade job ok?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
@@ -472,7 +472,7 @@
           },
           "conditions": [
             {
-              "id": "6208d068-2645-40d0-9a66-0d1f05f904f5",
+              "id": "b3969057-425c-4200-905a-da6b720299e3",
               "leftValue": "={{ $json.state }}",
               "operator": {
                 "type": "string",
@@ -488,7 +488,7 @@
       }
     },
     {
-      "id": "b5964e7d-acd6-4114-8550-0374fc51c8f8",
+      "id": "09f6048f-e245-4460-8004-884cc167733f",
       "name": "Settle",
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
@@ -500,10 +500,10 @@
         "amount": "={{ $('One host at a time').first().json.settle_seconds }}",
         "unit": "seconds"
       },
-      "webhookId": "e656a97a-2433-4b40-a92e-efa8dc968553"
+      "webhookId": "9a9e4310-8fb8-4bab-a875-4cd37cbd7025"
     },
     {
-      "id": "8351c4e2-ae1a-4e8b-8499-c130eead4bc3",
+      "id": "d675ebf7-4fe3-4c9a-9371-0f577e9cf84f",
       "name": "Gate context",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -518,7 +518,7 @@
       }
     },
     {
-      "id": "a7246394-d5ed-40d5-83c5-3305de7b5e5f",
+      "id": "d29dc5df-cf1d-4110-8cc3-6d8c77863fe5",
       "name": "Gate: BGP sessions",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -544,7 +544,7 @@
       }
     },
     {
-      "id": "cecd7817-a434-4678-8d6c-45dc9d1dc60c",
+      "id": "6a46721a-cffa-4cdd-b963-a7efe00111e5",
       "name": "Gate: BFD peers",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -570,7 +570,7 @@
       }
     },
     {
-      "id": "1478b21a-2202-4310-8eab-02469ccbac2f",
+      "id": "f689a4a5-ffda-4336-8c6e-90373020da5c",
       "name": "Gate: node_exporter up",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -596,7 +596,7 @@
       }
     },
     {
-      "id": "97f622e3-727a-480d-b233-e2b2d4c35bde",
+      "id": "d663049d-155e-48b1-ba83-ada4a2121ac5",
       "name": "Evaluate gate",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -611,7 +611,7 @@
       }
     },
     {
-      "id": "613c5d1d-d59d-40b3-80e5-35768a71914c",
+      "id": "6ae04d52-adb3-48cb-b315-8c0c66dd7794",
       "name": "Healthy?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
@@ -629,7 +629,7 @@
           },
           "conditions": [
             {
-              "id": "64b88d29-bb41-4ce3-9f7d-41229bda910b",
+              "id": "03c54c71-fca0-4536-a169-df82b9bdee2d",
               "leftValue": "={{ $json.healthy }}",
               "operator": {
                 "type": "boolean",
@@ -646,7 +646,7 @@
       }
     },
     {
-      "id": "24fee92d-7afb-4a64-ae78-daf4f35c9b07",
+      "id": "faf1501b-009a-415b-8137-8be5b7a28e0a",
       "name": "Gate timed out?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
@@ -664,7 +664,7 @@
           },
           "conditions": [
             {
-              "id": "62827eab-5033-4444-89eb-23f7f454c10f",
+              "id": "03a89879-36a9-4d74-80de-59f550f0fc2b",
               "leftValue": "={{ $json.expired }}",
               "operator": {
                 "type": "boolean",
@@ -681,7 +681,7 @@
       }
     },
     {
-      "id": "3f36f54b-c784-4cdb-97f1-069048c0e5ee",
+      "id": "9bbd750d-1e70-4c52-b0c1-fb6a19086515",
       "name": "Wait 30 s and re-check",
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
@@ -693,10 +693,10 @@
         "amount": 30,
         "unit": "seconds"
       },
-      "webhookId": "89d5b4bb-3d3b-4843-a439-e43599afc821"
+      "webhookId": "9cb017c1-8741-4e91-acfe-bb4bd29e8693"
     },
     {
-      "id": "c81038b8-9908-403b-ab96-7bf05711b956",
+      "id": "ec3aa314-da9b-4017-b9c1-47c719a5711b",
       "name": "Canary done → pause?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
@@ -714,7 +714,7 @@
           },
           "conditions": [
             {
-              "id": "5905f465-a558-4f0d-931a-fb5f48e2003d",
+              "id": "4d6b234f-dfa7-46ed-b2d1-f81ba636425c",
               "leftValue": "={{ $json.stage }}",
               "operator": {
                 "type": "string",
@@ -723,7 +723,7 @@
               "rightValue": "canary"
             },
             {
-              "id": "de47437d-8aa4-4d82-ad34-5d3205db8cc3",
+              "id": "2ea60b99-fa7f-48bf-b044-284a47acf2f6",
               "leftValue": "={{ $json.pause_after_canary }}",
               "operator": {
                 "type": "boolean",
@@ -740,7 +740,7 @@
       }
     },
     {
-      "id": "13f80991-194d-4c80-94c9-8e265edb11e8",
+      "id": "0597aab6-14d3-4dbc-a0ac-f4c9658de17e",
       "name": "Approval nonce",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -755,7 +755,7 @@
       }
     },
     {
-      "id": "f23386a1-1ed1-4e1e-96ff-d82107b1115f",
+      "id": "ccc14d51-73f6-40d8-a9f4-1cc04653a560",
       "name": "ntfy: continue after canary?",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -775,7 +775,7 @@
       }
     },
     {
-      "id": "2bd25b1e-99ef-4cd7-a6ca-008e00b6da8a",
+      "id": "d138d150-8557-416a-a750-2a812227d96d",
       "name": "Wait for go (12 h)",
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
@@ -792,10 +792,10 @@
         "resumeUnit": "hours",
         "options": {}
       },
-      "webhookId": "083c347e-3e72-46a9-82c4-1a84ab698148"
+      "webhookId": "41a93f90-dc82-4527-9da3-b7e2cad6e514"
     },
     {
-      "id": "c096b110-a1b6-4b3a-b06d-8df883b722eb",
+      "id": "34ab18fd-0a68-488e-8ad4-041504c14982",
       "name": "Go?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
@@ -813,7 +813,7 @@
           },
           "conditions": [
             {
-              "id": "69ee7e5d-8667-43b5-a7ef-3fa7b72703b0",
+              "id": "1d77ce40-58d8-4776-a51a-d4f3a699bae0",
               "leftValue": "={{ $json.query?.decision }}",
               "operator": {
                 "type": "string",
@@ -822,7 +822,7 @@
               "rightValue": "continue"
             },
             {
-              "id": "49aa1e6a-854e-4fe7-b80b-e2a102710177",
+              "id": "d9ead926-4745-4d9e-a789-6389df3277fd",
               "leftValue": "={{ $json.query?.nonce }}",
               "operator": {
                 "type": "string",
@@ -838,7 +838,7 @@
       }
     },
     {
-      "id": "5bae3e42-265c-4a01-bead-1c1d5df6f4d2",
+      "id": "50910bdc-8ef0-46d4-8279-b14dae55cdff",
       "name": "Next host",
       "type": "n8n-nodes-base.noOp",
       "typeVersion": 1,
@@ -849,7 +849,7 @@
       "parameters": {}
     },
     {
-      "id": "bd035f54-86d3-4286-a3e7-a8e74f5818d8",
+      "id": "914591ae-f03d-466a-9dec-c06af24dfdd8",
       "name": "Stopped by you / expired",
       "type": "n8n-nodes-base.stopAndError",
       "typeVersion": 1,
@@ -862,7 +862,7 @@
       }
     },
     {
-      "id": "b54ecb68-47f3-43ad-841e-7dfc83fe3e3d",
+      "id": "d8ab0b30-0ac0-4f0d-9974-c146e8ec01b3",
       "name": "ntfy: rollout STOPPED",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -882,7 +882,7 @@
       }
     },
     {
-      "id": "999419e2-f3ab-4c15-bfc4-ef98b5232210",
+      "id": "9b8b71a1-b38a-45fb-b611-64cebfc74ca9",
       "name": "Stop rollout",
       "type": "n8n-nodes-base.stopAndError",
       "typeVersion": 1,
@@ -895,7 +895,7 @@
       }
     },
     {
-      "id": "e30c75b3-c664-4e86-9c47-cb2d91680ae5",
+      "id": "a4e695c9-b65d-4226-be96-9cf3a7c5cb87",
       "name": "ntfy: rollout complete",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
