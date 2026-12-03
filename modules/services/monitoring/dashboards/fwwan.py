@@ -364,9 +364,9 @@ def overview_row(b):
     ], unit="bps", text_mode="value_and_name", color_mode="value", graph=True, links=link,
         overrides=[fixed_color("in", IN), fixed_color("out", OUT)], desc="fw-wan eth5 (Spectrum)."), 6, 5)
     b.add(stat("VPN tunnels", [
-        q(f"vyos_ipsec_ike_up{{{FW}}}", "{{connection}}"), q(f"vyos_wireguard_peer_up{{{FW}}}", "wg {{peer}}"),
+        q(f"vyos_ipsec_ike_up{{{FW}}}", "{{connection}}"),
     ], text_mode="value_and_name", mappings=UP_MAP, thresholds=UP_STEPS, orientation="horizontal",
-        links=[go("fw-wan VPNs", "vpn")], desc="IPsec IKE SAs and WireGuard peers on fw-wan."), 6, 5)
+        links=[go("fw-wan VPNs", "vpn")], desc="IPsec IKE SAs on fw-wan (WireGuard road-warrior peers are not shown)."), 6, 5)
     b.add(stat("Firewall drops + rejects", [q(deny_rate() + " or vector(0)")], unit="pps", decimals=2,
                thresholds=steps(("green", None), ("orange", 1), ("red", 50)), graph=True, color_mode="value",
                links=[go("fw-wan firewall", "firewall")], desc="Dropped or rejected by any fw-wan filter chain."), 5, 5)
@@ -419,9 +419,8 @@ def overview():
                     "show 0; check the Exporters stat."), 5, 5)
     b.add(stat("VPN tunnels", [
         q(f"vyos_ipsec_ike_up{{{FW}}}", "{{connection}}"),
-        q(f"vyos_wireguard_peer_up{{{FW}}}", "wg {{peer}}"),
     ], text_mode="value_and_name", mappings=UP_MAP, thresholds=UP_STEPS, orientation="horizontal",
-        desc="IPsec IKE SAs established and WireGuard peers with a handshake in the last 3 minutes (vpn-metrics.py).",
+        desc="IPsec IKE SAs established (vpn-metrics.py). WireGuard road-warrior peers are not shown.",
         links=[go("fw-wan VPNs", "vpn")]), 5, 5)
     b.add(stat("VyOS services", [
         q(f"max by (service) (vyos_service_status{{{FW}}})", "{{service}}", instant=True),
@@ -487,8 +486,7 @@ def overview():
     b.add(state_timeline("Tunnels", [
         q(f"vyos_ipsec_ike_up{{{FW}}}", "IKE {{connection}}"),
         q(f"vyos_ipsec_child_up{{{FW}}}", "CHILD {{child}}"),
-        q(f"vyos_wireguard_peer_up{{{FW}}}", "WG {{interface}} {{peer}}"),
-    ], mappings=UP_MAP, thresholds=UP_STEPS, desc="IPsec SAs and WireGuard peers (vpn-metrics.py, every minute).",
+    ], mappings=UP_MAP, thresholds=UP_STEPS, desc="IPsec SAs (vpn-metrics.py, every minute).",
         links=[go("fw-wan VPNs", "vpn")]), 12, 8)
     b.add(inout("Tunnel interface traffic",
                 f'rate(node_network_receive_bytes_total{{{FW}, device=~"vti.*|wg.*"}}[$__rate_interval]) * 8',
@@ -729,15 +727,12 @@ def vpn():
     b.row("Status")
     b.add(stat("IPsec connections", [q(f"vyos_ipsec_ike_up{{{FW}}}", "{{connection}} → {{remote}}")],
                text_mode="value_and_name", mappings=UP_MAP, thresholds=UP_STEPS, orientation="horizontal",
-               desc="IKE SA established per configured connection."), 6, 6)
+               desc="IKE SA established per configured connection."), 8, 6)
     b.add(stat("IKE state", [q(f"vyos_ipsec_ike_state_info{{{FW}}}", "{{connection}}: {{state}}")], text_mode="name",
                color_mode="value", thresholds=BLUE, orientation="horizontal",
-               desc="strongSwan's IKE SA state (CONNECTING while it keeps retrying an unreachable peer)."), 5, 6)
+               desc="strongSwan's IKE SA state (CONNECTING while it keeps retrying an unreachable peer)."), 6, 6)
     b.add(stat("CHILD SAs", [q(f"vyos_ipsec_child_up{{{FW}}}", "{{child}}")], text_mode="value_and_name",
-               mappings=UP_MAP, thresholds=UP_STEPS, orientation="horizontal"), 5, 6)
-    b.add(stat("WireGuard peers", [q(f"vyos_wireguard_peer_up{{{FW}}}", "{{interface}} {{peer}}")],
-               text_mode="value_and_name", mappings=UP_MAP, thresholds=UP_STEPS, orientation="horizontal",
-               desc="UP = handshake within the last 3 minutes. Road-warrior peers are DOWN while not connected."), 4, 6)
+               mappings=UP_MAP, thresholds=UP_STEPS, orientation="horizontal"), 6, 6)
     b.col(4,
           (described(bgp_summary(f'{{{FW}, vrf=~"vpn_.*"}}'),
                      "BGP sessions in the VPN VRFs (vpn_*) from frr_exporter: the haystack peer in vpn_hay. Drops to "
@@ -820,21 +815,6 @@ def vpn():
                        for n, (dev, i) in enumerate(snap.INTERFACES.items())}}]})],
         sort="Interface"), 24, 6)
 
-    b.row("WireGuard")
-    b.add(stat("Last handshake", [
-        q(f"time() - vyos_wireguard_latest_handshake_timestamp_seconds{{{FW}}}", "{{interface}} {{peer}}"),
-    ], unit="s", text_mode="value_and_name", color_mode="value", orientation="horizontal",
-        thresholds=steps(("green", None), ("orange", 180), ("red", 86400)),
-        mappings=[{"type": "range", "options": {"from": 1e9, "to": None, "result": {"text": "never", "color": "text",
-                                                                                 "index": 0}}}],
-        desc="Age of the latest handshake per peer (WireGuard re-handshakes every 2 minutes while traffic flows)."), 6, 8)
-    b.add(inout("Peer traffic",
-                f"rate(vyos_wireguard_received_bytes_total{{{FW}}}[$__rate_interval]) * 8",
-                f"rate(vyos_wireguard_sent_bytes_total{{{FW}}}[$__rate_interval]) * 8",
-                "{{peer}} in", "{{peer}} out"), 12, 8)
-    b.add(state_timeline("Peer up", [q(f"vyos_wireguard_peer_up{{{FW}}}", "{{interface}} {{peer}}")],
-                         mappings=UP_MAP, thresholds=UP_STEPS), 6, 8)
-
     vsel = f'{FW}, vrf=~"vpn_.*"'
     b.row("BGP over the tunnels")
     b.add(bgp_table(vsel), 24, 6)
@@ -868,7 +848,7 @@ def vpn():
                      "few minutes, so long ranges can hit the cap.", max_lines=1000), 24, 12)
 
     return dashboard(UIDS["vpn"], "fw-wan VPNs",
-                     "fw-wan's IPsec connections, VTI and WireGuard interfaces, WireGuard peers, BGP over the tunnels.",
+                     "fw-wan's IPsec connections, VTI and WireGuard interfaces, BGP over the tunnels.",
                      b, tags=["fw-wan", "vyos", "vpn"], extra_links=[FW_LINK, FRR_LINK])
 
 

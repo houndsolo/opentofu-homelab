@@ -2128,49 +2128,8 @@
       "id": 25,
       "gridPos": {
         "h": 12,
-        "w": 16,
+        "w": 24,
         "x": 0,
-        "y": 49
-      }
-    },
-    {
-      "type": "logs",
-      "title": "WireGuard",
-      "description": "The kernel's WireGuard module only logs with dynamic debug, so this is usually empty; handshakes and traffic are on the fw-wan VPNs dashboard (metrics).",
-      "datasource": {
-        "type": "loki",
-        "uid": "loki"
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "loki",
-            "uid": "loki"
-          },
-          "editorMode": "code",
-          "expr": "{source=\"syslog\", host=\"fw-wan\"} |~ `(?i)wireguard|\\bwg[0-9]+\\b`",
-          "queryType": "range",
-          "legendFormat": "",
-          "maxLines": 500,
-          "refId": "A"
-        }
-      ],
-      "options": {
-        "showTime": true,
-        "showLabels": false,
-        "showCommonLabels": false,
-        "wrapLogMessage": true,
-        "prettifyLogMessage": false,
-        "enableLogDetails": true,
-        "enableInfiniteScrolling": true,
-        "dedupStrategy": "none",
-        "sortOrder": "Descending"
-      },
-      "id": 26,
-      "gridPos": {
-        "h": 12,
-        "w": 8,
-        "x": 16,
         "y": 49
       }
     },
@@ -2178,7 +2137,7 @@
       "type": "row",
       "title": "Router log",
       "collapsed": false,
-      "id": 27,
+      "id": 26,
       "gridPos": {
         "h": 1,
         "w": 24,
@@ -2220,7 +2179,7 @@
         "dedupStrategy": "none",
         "sortOrder": "Descending"
       },
-      "id": 28,
+      "id": 27,
       "gridPos": {
         "h": 10,
         "w": 8,
@@ -2261,7 +2220,7 @@
         "dedupStrategy": "none",
         "sortOrder": "Descending"
       },
-      "id": 29,
+      "id": 28,
       "gridPos": {
         "h": 10,
         "w": 16,

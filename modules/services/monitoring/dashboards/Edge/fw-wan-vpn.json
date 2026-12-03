@@ -2,7 +2,7 @@
   "id": null,
   "uid": "fw-wan-vpn",
   "title": "fw-wan VPNs",
-  "description": "fw-wan's IPsec connections, VTI and WireGuard interfaces, WireGuard peers, BGP over the tunnels.",
+  "description": "fw-wan's IPsec connections, VTI and WireGuard interfaces, BGP over the tunnels.",
   "tags": [
     "fw-wan",
     "lylat",
@@ -178,7 +178,7 @@
       "id": 2,
       "gridPos": {
         "h": 6,
-        "w": 6,
+        "w": 8,
         "x": 0,
         "y": 1
       }
@@ -242,8 +242,8 @@
       "id": 3,
       "gridPos": {
         "h": 6,
-        "w": 5,
-        "x": 6,
+        "w": 6,
+        "x": 8,
         "y": 1
       }
     },
@@ -326,92 +326,8 @@
       "id": 4,
       "gridPos": {
         "h": 6,
-        "w": 5,
-        "x": 11,
-        "y": 1
-      }
-    },
-    {
-      "type": "stat",
-      "title": "WireGuard peers",
-      "description": "UP = handshake within the last 3 minutes. Road-warrior peers are DOWN while not connected.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "editorMode": "code",
-          "expr": "vyos_wireguard_peer_up{host=\"fw-wan\"}",
-          "legendFormat": "{{interface}} {{peer}}",
-          "range": true,
-          "instant": false,
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "thresholds"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "#ff6188",
-                "value": null
-              },
-              {
-                "color": "#02E5A8",
-                "value": 1
-              }
-            ]
-          },
-          "mappings": [
-            {
-              "type": "value",
-              "options": {
-                "0": {
-                  "text": "DOWN",
-                  "color": "#ff6188",
-                  "index": 0
-                },
-                "1": {
-                  "text": "UP",
-                  "color": "#02E5A8",
-                  "index": 1
-                }
-              }
-            }
-          ]
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "background",
-        "graphMode": "none",
-        "textMode": "value_and_name",
-        "justifyMode": "auto",
-        "orientation": "horizontal",
-        "wideLayout": true,
-        "showPercentChange": false
-      },
-      "id": 5,
-      "gridPos": {
-        "h": 6,
-        "w": 4,
-        "x": 16,
+        "w": 6,
+        "x": 14,
         "y": 1
       }
     },
@@ -557,7 +473,7 @@
           "targetBlank": false
         }
       ],
-      "id": 6,
+      "id": 5,
       "gridPos": {
         "h": 3,
         "w": 4,
@@ -706,7 +622,7 @@
         "wideLayout": true,
         "showPercentChange": false
       },
-      "id": 7,
+      "id": 6,
       "gridPos": {
         "h": 3,
         "w": 4,
@@ -718,7 +634,7 @@
       "type": "row",
       "title": "IPsec",
       "collapsed": false,
-      "id": 8,
+      "id": 7,
       "gridPos": {
         "h": 1,
         "w": 24,
@@ -818,7 +734,7 @@
           "sort": "none"
         }
       },
-      "id": 9,
+      "id": 8,
       "gridPos": {
         "h": 7,
         "w": 12,
@@ -896,7 +812,7 @@
         "wideLayout": true,
         "showPercentChange": false
       },
-      "id": 10,
+      "id": 9,
       "gridPos": {
         "h": 7,
         "w": 6,
@@ -973,7 +889,7 @@
         "wideLayout": true,
         "showPercentChange": false
       },
-      "id": 11,
+      "id": 10,
       "gridPos": {
         "h": 7,
         "w": 6,
@@ -1077,7 +993,7 @@
           "sort": "desc"
         }
       },
-      "id": 12,
+      "id": 11,
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -1181,7 +1097,7 @@
           "sort": "desc"
         }
       },
-      "id": 13,
+      "id": 12,
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -1193,7 +1109,7 @@
       "type": "row",
       "title": "Tunnel interfaces",
       "collapsed": false,
-      "id": 14,
+      "id": 13,
       "gridPos": {
         "h": 1,
         "w": 24,
@@ -1298,7 +1214,7 @@
           "sort": "desc"
         }
       },
-      "id": 15,
+      "id": 14,
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -1388,7 +1304,7 @@
           "sort": "desc"
         }
       },
-      "id": 16,
+      "id": 15,
       "gridPos": {
         "h": 8,
         "w": 6,
@@ -1489,7 +1405,7 @@
           "sort": "none"
         }
       },
-      "id": 17,
+      "id": 16,
       "gridPos": {
         "h": 8,
         "w": 6,
@@ -1822,7 +1738,7 @@
           }
         }
       ],
-      "id": 18,
+      "id": 17,
       "gridPos": {
         "h": 6,
         "w": 24,
@@ -1832,304 +1748,14 @@
     },
     {
       "type": "row",
-      "title": "WireGuard",
+      "title": "BGP over the tunnels",
       "collapsed": false,
-      "id": 19,
+      "id": 18,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
         "y": 38
-      },
-      "panels": []
-    },
-    {
-      "type": "stat",
-      "title": "Last handshake",
-      "description": "Age of the latest handshake per peer (WireGuard re-handshakes every 2 minutes while traffic flows).",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "editorMode": "code",
-          "expr": "time() - vyos_wireguard_latest_handshake_timestamp_seconds{host=\"fw-wan\"}",
-          "legendFormat": "{{interface}} {{peer}}",
-          "range": true,
-          "instant": false,
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "thresholds"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "#02E5A8",
-                "value": null
-              },
-              {
-                "color": "#ffa352",
-                "value": 180
-              },
-              {
-                "color": "#ff6188",
-                "value": 86400
-              }
-            ]
-          },
-          "mappings": [
-            {
-              "type": "range",
-              "options": {
-                "from": 1000000000.0,
-                "to": null,
-                "result": {
-                  "text": "never",
-                  "color": "#e5f3e2",
-                  "index": 0
-                }
-              }
-            }
-          ],
-          "unit": "s"
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "none",
-        "textMode": "value_and_name",
-        "justifyMode": "auto",
-        "orientation": "horizontal",
-        "wideLayout": true,
-        "showPercentChange": false
-      },
-      "id": 20,
-      "gridPos": {
-        "h": 8,
-        "w": 6,
-        "x": 0,
-        "y": 39
-      }
-    },
-    {
-      "type": "timeseries",
-      "title": "Peer traffic",
-      "description": "",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "editorMode": "code",
-          "expr": "rate(vyos_wireguard_received_bytes_total{host=\"fw-wan\"}[$__rate_interval]) * 8",
-          "legendFormat": "{{peer}} in",
-          "range": true,
-          "instant": false,
-          "refId": "A"
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "editorMode": "code",
-          "expr": "rate(vyos_wireguard_sent_bytes_total{host=\"fw-wan\"}[$__rate_interval]) * 8",
-          "legendFormat": "{{peer}} out",
-          "range": true,
-          "instant": false,
-          "refId": "B"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "palette-classic"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "#02E5A8",
-                "value": null
-              }
-            ]
-          },
-          "mappings": [],
-          "unit": "bps",
-          "custom": {
-            "drawStyle": "line",
-            "lineWidth": 1,
-            "fillOpacity": 10,
-            "showPoints": "never",
-            "spanNulls": false,
-            "lineInterpolation": "linear",
-            "stacking": {
-              "mode": "none",
-              "group": "A"
-            },
-            "axisPlacement": "auto",
-            "gradientMode": "opacity"
-          }
-        },
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byRegexp",
-              "options": "(.* )?(out|tx)$"
-            },
-            "properties": [
-              {
-                "id": "custom.transform",
-                "value": "negative-Y"
-              }
-            ]
-          }
-        ]
-      },
-      "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "bottom",
-          "calcs": [
-            "mean",
-            "max",
-            "lastNotNull"
-          ],
-          "showLegend": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "id": 21,
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 6,
-        "y": 39
-      }
-    },
-    {
-      "type": "state-timeline",
-      "title": "Peer up",
-      "description": "",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "editorMode": "code",
-          "expr": "vyos_wireguard_peer_up{host=\"fw-wan\"}",
-          "legendFormat": "{{interface}} {{peer}}",
-          "range": true,
-          "instant": false,
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "thresholds"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "#ff6188",
-                "value": null
-              },
-              {
-                "color": "#02E5A8",
-                "value": 1
-              }
-            ]
-          },
-          "mappings": [
-            {
-              "type": "value",
-              "options": {
-                "0": {
-                  "text": "DOWN",
-                  "color": "#ff6188",
-                  "index": 0
-                },
-                "1": {
-                  "text": "UP",
-                  "color": "#02E5A8",
-                  "index": 1
-                }
-              }
-            }
-          ],
-          "custom": {
-            "fillOpacity": 80,
-            "lineWidth": 0
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "mergeValues": true,
-        "showValue": "never",
-        "alignValue": "left",
-        "rowHeight": 0.85,
-        "legend": {
-          "showLegend": false,
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "single",
-          "sort": "none"
-        }
-      },
-      "id": 22,
-      "gridPos": {
-        "h": 8,
-        "w": 6,
-        "x": 18,
-        "y": 39
-      }
-    },
-    {
-      "type": "row",
-      "title": "BGP over the tunnels",
-      "collapsed": false,
-      "id": 23,
-      "gridPos": {
-        "h": 1,
-        "w": 24,
-        "x": 0,
-        "y": 47
       },
       "panels": []
     },
@@ -2461,12 +2087,12 @@
           }
         }
       ],
-      "id": 24,
+      "id": 19,
       "gridPos": {
         "h": 6,
         "w": 24,
         "x": 0,
-        "y": 48
+        "y": 39
       }
     },
     {
@@ -2557,12 +2183,12 @@
           "sort": "none"
         }
       },
-      "id": 25,
+      "id": 20,
       "gridPos": {
         "h": 7,
         "w": 8,
         "x": 0,
-        "y": 54
+        "y": 45
       }
     },
     {
@@ -2648,12 +2274,12 @@
           "sort": "desc"
         }
       },
-      "id": 26,
+      "id": 21,
       "gridPos": {
         "h": 7,
         "w": 8,
         "x": 8,
-        "y": 54
+        "y": 45
       }
     },
     {
@@ -2727,24 +2353,24 @@
           "sort": "desc"
         }
       },
-      "id": 27,
+      "id": 22,
       "gridPos": {
         "h": 7,
         "w": 8,
         "x": 16,
-        "y": 54
+        "y": 45
       }
     },
     {
       "type": "row",
       "title": "VPN firewall chains",
       "collapsed": false,
-      "id": 28,
+      "id": 23,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 61
+        "y": 52
       },
       "panels": []
     },
@@ -2825,12 +2451,12 @@
           "targetBlank": false
         }
       ],
-      "id": 29,
+      "id": 24,
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 62
+        "y": 53
       }
     },
     {
@@ -2903,24 +2529,24 @@
           "sort": "desc"
         }
       },
-      "id": 30,
+      "id": 25,
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 62
+        "y": 53
       }
     },
     {
       "type": "row",
       "title": "IPsec log",
       "collapsed": true,
-      "id": 31,
+      "id": 26,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 70
+        "y": 61
       },
       "panels": [
         {
@@ -3145,12 +2771,12 @@
               }
             }
           ],
-          "id": 32,
+          "id": 27,
           "gridPos": {
             "h": 12,
             "w": 24,
             "x": 0,
-            "y": 71
+            "y": 62
           }
         }
       ]

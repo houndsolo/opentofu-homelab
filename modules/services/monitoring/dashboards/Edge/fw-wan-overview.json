@@ -1010,7 +1010,7 @@
     {
       "type": "stat",
       "title": "VPN tunnels",
-      "description": "IPsec IKE SAs established and WireGuard peers with a handshake in the last 3 minutes (vpn-metrics.py).",
+      "description": "IPsec IKE SAs established (vpn-metrics.py). WireGuard road-warrior peers are not shown.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -1027,18 +1027,6 @@
           "range": true,
           "instant": false,
           "refId": "A"
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "editorMode": "code",
-          "expr": "vyos_wireguard_peer_up{host=\"fw-wan\"}",
-          "legendFormat": "wg {{peer}}",
-          "range": true,
-          "instant": false,
-          "refId": "B"
         }
       ],
       "fieldConfig": {
@@ -2113,7 +2101,7 @@
     {
       "type": "state-timeline",
       "title": "Tunnels",
-      "description": "IPsec SAs and WireGuard peers (vpn-metrics.py, every minute).",
+      "description": "IPsec SAs (vpn-metrics.py, every minute).",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -2142,18 +2130,6 @@
           "range": true,
           "instant": false,
           "refId": "B"
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "editorMode": "code",
-          "expr": "vyos_wireguard_peer_up{host=\"fw-wan\"}",
-          "legendFormat": "WG {{interface}} {{peer}}",
-          "range": true,
-          "instant": false,
-          "refId": "C"
         }
       ],
       "fieldConfig": {

@@ -2747,7 +2747,7 @@
     {
       "type": "stat",
       "title": "VPN tunnels",
-      "description": "IPsec IKE SAs and WireGuard peers on fw-wan.",
+      "description": "IPsec IKE SAs on fw-wan (WireGuard road-warrior peers are not shown).",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -2764,18 +2764,6 @@
           "range": true,
           "instant": false,
           "refId": "A"
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "editorMode": "code",
-          "expr": "vyos_wireguard_peer_up{host=\"fw-wan\"}",
-          "legendFormat": "wg {{peer}}",
-          "range": true,
-          "instant": false,
-          "refId": "B"
         }
       ],
       "fieldConfig": {

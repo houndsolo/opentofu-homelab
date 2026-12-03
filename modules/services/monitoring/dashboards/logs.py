@@ -582,10 +582,7 @@ def fw_wan():
         desc="A connection that keeps initiating without 'established' is stuck CONNECTING (a peer that "
              "doesn't answer, like VPS-lylat-space)."), 12, 9)
     b.add(logs("strongSwan (without packet traces)", f"{CHARON} !~ `{CHARON_NOISE}`",
-               desc="charon's log minus 'sending/received packet' and message parse/generate lines."), 16, 12)
-    b.add(logs("WireGuard", f"{FW} |~ `(?i)wireguard|\\bwg[0-9]+\\b`",
-               desc="The kernel's WireGuard module only logs with dynamic debug, so this is usually empty; "
-                    "handshakes and traffic are on the fw-wan VPNs dashboard (metrics)."), 8, 12)
+               desc="charon's log minus 'sending/received packet' and message parse/generate lines."), 24, 12)
 
     b.row("Router log")
     b.add(logs("Config commits", '{source="syslog", host="fw-wan", app="commit"}',

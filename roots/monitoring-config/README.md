@@ -187,7 +187,7 @@ folder (tags `lylat-<folder>`).
 | Network | Wireless client (C9800) (`wireless-client`) | custom (`wlc_*`) | One client: RSSI/SNR, rates, throughput, retries, AP/SSID/channel timeline |
 | Edge | fw-wan overview (`fw-wan-overview`) | custom | The VyOS edge router: status, WAN and per-VRF traffic, firewall verdicts, NAT, VPN state, system; router syslog |
 | Edge | fw-wan firewall (`fw-wan-firewall`) | custom | Every IPv4/IPv6 filter chain and NAT rule from nft-metrics.py: verdicts, default-action drops, per-rule table, conntrack, firewall log |
-| Edge | fw-wan VPNs (`fw-wan-vpn`) | custom | IPsec SAs (vpn-metrics.py), WireGuard peers, BGP over the tunnels, tunnel traffic, strongSwan log |
+| Edge | fw-wan VPNs (`fw-wan-vpn`) | custom | IPsec SAs (vpn-metrics.py), BGP over the tunnels, tunnel traffic, strongSwan log |
 | Edge | fw-wan VRFs & routing (`fw-wan-routing`) | custom | Router (default fw-wan, works for leaves/DHCP VMs) and VRF pickers: BGP/BFD, RIB/FIB per VRF, peers, traffic per VRF |
 | Probes | Blackbox probes (`blackbox-probes`) | custom | ICMP/HTTP/DNS SOA status, availability, timings, SOA serial drift |
 | Monitoring | Monitoring stack (`monitoring-stack`) | custom | Component status/versions; Prometheus, Alertmanager, Grafana, Loki/Alloy, Mimir remote_write, Telegraf internals; exporter scrape times |
@@ -270,10 +270,9 @@ Panels that stay empty, and why:
   skip 10-12 TB, where these 10.9 TiB OSDs fall.
 - **fw-wan:** nft-metrics.py counters start 2026-11-09 and reset on every firewall commit (rate/increase cope).
   NAT counts connections, not bytes. No output filter (only "default accept"), raw chains left out, no OSPF,
-  no BFD on fw-wan. Firewall log panels show only rules with `log`. Road-warrior WireGuard peers and the VPS
-  IPsec connection read DOWN while not connected.
-- **Logs:** Loki has data from 2026-11-09. Event panels stay empty until such an event happens. WireGuard is
-  always empty (kernel logs only with dynamic debug); BIND queries need query logging. VyOS forces FRR to `log
+  no BFD on fw-wan. Firewall log panels show only rules with `log`. The VPS IPsec connection reads DOWN while not
+  connected; WireGuard road-warrior peers are left off the dashboards (owner: their up/down doesn't matter).
+- **Logs:** Loki has data from 2026-11-09. Event panels stay empty until such an event happens. BIND queries need query logging. VyOS forces FRR to `log
   syslog notifications`, so bgpd/bfdd state changes never reach syslog: those come from frr_exporter. VyOS
   routers and DHCP VMs send every line twice (rsyslog reads the journal and journald's syslog socket); Alloy
   drops the one-leading-space copy for `logging_settings.syslog_dedup_hosts` (kernel lines excepted), so only
