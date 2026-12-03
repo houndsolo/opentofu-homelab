@@ -102,7 +102,8 @@ variable "hermes_settings" {
     web = { search_backend = "searxng", extract_backend = "firecrawl" }
     # MCP servers (tools mcp_<server>_<tool>). Every one read-only by construction: its credential can't write.
     # Tokens come from the profile .env ($${VAR} is expanded by Hermes, not tofu); sampling off (no server may call
-    # the model). Versions pinned; npx/uvx cache them after the first start.
+    # the model). Versions pinned; npx/uvx cache them after the first start. lazy: the first start of a new or changed
+    # server is eager (fills ~/.hermes schema cache), later sessions spawn a server only when one of its tools is called.
     mcp_servers = {
       netbox = { # NetBox user hermes-mcp: view-only ObjectPermission, token write_enabled=false
         command  = "/opt/hermes/bin/uvx"
@@ -110,6 +111,7 @@ variable "hermes_settings" {
         env      = { NETBOX_URL = "https://netbox.lylat.space/", NETBOX_TOKEN = "$${NETBOX_TOKEN}" }
         timeout  = 60
         sampling = { enabled = false }
+        lazy     = true # registered from the schema cache, spawned on first use (not in every session)
       }
       forgejo = {                               # Forgejo user hermes (restricted, read collaborator), token with read:* scopes only
         command  = "/usr/local/bin/forgejo-mcp" # 3.6.0, git.b4mad.industries/agentic-forges/forgejo-mcp (sha256-checked)
@@ -118,18 +120,21 @@ variable "hermes_settings" {
         tools    = { include = ["get_*", "list_*", "search_*", "check_*"] } # 174 tools otherwise; the writes would 403 anyway
         timeout  = 60
         sampling = { enabled = false }
+        lazy     = true # registered from the schema cache, spawned on first use (not in every session)
       }
       kubernetes = { # ServiceAccount kube-system/hermes-mcp (view + cluster read), config /etc/hermes/kubernetes-mcp.d
         command  = "npx"
         args     = ["-y", "kubernetes-mcp-server@0.1.3", "--config-dir", "/etc/hermes/kubernetes-mcp.d"]
         timeout  = 60
         sampling = { enabled = false }
+        lazy     = true # registered from the schema cache, spawned on first use (not in every session)
       }
       opentofu = { # OpenTofu registry docs (providers, modules, resources); no credentials
         command  = "npx"
         args     = ["-y", "@opentofu/opentofu-mcp-server@0.1.5"]
         timeout  = 60
         sampling = { enabled = false }
+        lazy     = true # registered from the schema cache, spawned on first use (not in every session)
       }
     }
   }
