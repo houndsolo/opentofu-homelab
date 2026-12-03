@@ -1,0 +1,1 @@
+../auto.tfvars/fabric.auto.tfvars

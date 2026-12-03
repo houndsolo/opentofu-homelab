@@ -1,44 +1,43 @@
 # Examples
 
-Commented example values for most inventory files, with a simpler plan than the live lab
-(route-targets in AS 65000, cluster nodes `fichina` and `macbeth` plus standalone `greatfox`, a
-`services` and a `lan` VRF). **Nothing loads them**: no root links this folder. Reference only for
-editing [`inventory/auto.tfvars/`](../inventory/README.md).
+A complete, commented example inventory for a small made-up lab: three cluster hosts (`pve1`-`pve3`)
+plus the standalone `greatfox`, two spines, two physical leaves, five VRFs, DNS, DHCP and proxy pairs,
+a workload VM and a two-node Talos cluster. Private (RFC 1918 / ULA) addresses and private AS
+numbers throughout. **No root loads these files**; [check/](check/README.md) proves they are valid.
 
-| Example (`auto.tfvars/`) | Shows |
+There is one file per file in [`inventory/auto.tfvars/`](../inventory/README.md#the-value-files),
+with the same name, plus `secrets.example.auto.tfvars` for the git-ignored secret files.
+
+| File | Shows |
 | --- | --- |
-| `nodes.auto.tfvars` | Host map: IDs, management prefix, cluster API host, one `standalone` host |
-| `fabric-vms.auto.tfvars` | Leaf VM naming and bridge order |
+| `nodes.auto.tfvars` | Hosts, IDs, cluster API host, the standalone host |
+| `fabric.auto.tfvars` | AS numbers, loopbacks, leaf management, NTP/exporters/syslog, physical leaves, spines |
+| `fabric-vms.auto.tfvars` | Leaf VM naming and NIC order |
+| `pve-network.auto.tfvars` | Host NICs, bond, bridges, VLAN interfaces |
+| `proxmox-settings.auto.tfvars` | Datacenter options, DNS, time zone, a per-host override |
 | `vm-config.auto.tfvars` | Shared VM defaults and named images |
-| `vms.auto.tfvars` | Two DNS VMs, a DHCP HA pair (`owner = "services-vms"` + `role`), a workload VM |
-| `vnis.auto.tfvars` | Two VRFs with reciprocal [DVNI](../README.md#downstream-vni-dvni) imports, a DHCP pool, VLANs without DHCP |
-| `l2vnis.auto.tfvars` | The DHCP pair's HA L2VNI (`ha_dhcp`) |
-| `dns-records.auto.tfvars` | A/AAAA, CNAME, MX, TXT, SRV, NS, several A values for one name |
-| `passwords.example.auto.tfvars` | Provider credentials (Proxmox, VyOS, RouterOS) as placeholders in one file: the single-file `with-secrets` format. Tracked by git: never put real values in it. Service secrets: [Secrets](../inventory/README.md#secrets). |
+| `vms.auto.tfvars` | DNS, DHCP and proxy pairs with Proxmox HA, a workload VM, a leaf VM override, Talos nodes |
+| `vnis.auto.tfvars` | Border VRF with external BGP, VRFs with route-target imports, DHCP, IPv6 gateway, `bgp_listen` |
+| `l2vnis.auto.tfvars` | HA peer segments (`ha_dhcp`, `ha_proxy`) |
+| `vips.auto.tfvars` | keepalived VIPs |
+| `dns-records.auto.tfvars` | Extra records: A, CNAME, AAAA beside a generated A, MX, TXT, SRV, NS, several A values |
+| `software-versions.auto.tfvars` | Container pins, one with a digest |
+| `talos.auto.tfvars` | Talos versions, API VIP, networks, Cilium LB pool and BGP |
+| `miner-vms.auto.tfvars` | Miner VM addresses |
+| `secrets.example.auto.tfvars` | Every secret variable with a placeholder, grouped by the secret file that holds it; also the format of the single file `tooling/with-secrets` reads |
 
-Copy the **entries** you need into the matching inventory file and adapt names, IDs, storage,
-image paths, addresses and route-targets; preview with `tooling/walk-roots.sh` (`p`).
+Use them as a guide: copy the **entries** you need into the matching inventory file and adapt
+names, IDs, addresses and route targets, then plan.
 
 > **Don't copy whole files** into `inventory/auto.tfvars/` or a root. OpenTofu doesn't merge a
 > variable across tfvars files: a second file setting `vms` replaces the whole map, and the plan
 > offers to **destroy** every VM missing from it.
 
-Assumptions:
+Notes:
 
-- The VM examples select SSH keys `laptop` and `desktop`; the real
-  [`inventory/ssh_pubkeys.tf`](../inventory/ssh_pubkeys.tf) only defines `desktop`. Define both or
-  change the lists, or `plan` fails.
-- tfvars hold literal values only: refer to keys and images by name (`ssh_pubkeys = ["laptop"]`,
-  `image = "debian13"`), no `local.`/`var.`.
-- The DHCP pair needs `l2vnis.ha_dhcp`: each DHCP VM gets one NIC on it after the data NICs, hosts
-  `.1`/`.2` of its `prefix`.
-- The `lan` VRF uses the `external_l2` role: it only lands on a device if `fabric.auto.tfvars` has
-  a leaf with that role.
-- The VyOS image entry expects your own `vyos_api.yml` cloud-init snippet.
-- Generated DNS names (VMs, VIPs, hosts, leaves, spines) can get extra types in `dns_hosts` but
-  can't be redefined
-  ([services-config](../roots/services-config/README.md#when-your-names-match-generated-ones)).
-- Some values differ from the lab on purpose: the literal L3VNI/VPN route targets use AS 65000
-  (lab: 700; each must match the imports/exports it pairs with; `fabric.settings.route_target_as`
-  is separate, it only sets the generated L2VNI route targets), HA segment VLAN 211 /
-  VNI 9211 / `10.21.67.0/24` (lab: 1009 / 5009 / `10.50.9.0/24`).
+- The VMs select the SSH key `desktop`, the one name in
+  [`inventory/ssh_pubkeys.tf`](../inventory/ssh_pubkeys.tf).
+- tfvars hold literal values only: refer to keys and images by name, no `local.`/`var.`.
+- The lab's own zone `lylat.space` is kept: services-config only manages that zone.
+- Values that differ from the live lab on purpose: AS base and route targets 64700 (lab 700),
+  host and leaf names, VRF names without the `lylat-` prefix.

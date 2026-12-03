@@ -1,21 +1,20 @@
-# Names are relative to lylat.space. VMs, VIPs, Proxmox hosts, leaves and spines
-# are generated from the inventory; an entry here may add other types to such a
-# name (greatfox's AAAA next to its generated A), but not redefine a generated one.
+# Extra records in lylat.space: only what the inventory doesn't generate. services-config already
+# creates <vm> and <vm>.mgmt for every VM, every VIP, the Proxmox hosts, leaf-<id> and spine-<id>.
+# An entry here may add another type to a generated name, but redefining a generated type fails
+# the plan. Owners are relative to the zone; "@" is the apex.
 dns_hosts = {
-  greatfox    = { AAAA = "fd69:20::20" }
-  www         = { CNAME = "greatfox.lylat.space." } # Absolute target ends in a dot.
-  mail        = { A = "10.8.25.1" }
+  nas         = { A = "10.9.0.20" }
+  "nas.mgmt"  = { A = "10.20.8.1" }                  # keys with a dot need quotes
+  www         = { CNAME = "proxy-vip.lylat.space." } # absolute targets end in a dot
+  greatfox    = { AAAA = "fd69:20::20" }             # adds AAAA beside the generated A
   "@"         = { MX = "10 mail.lylat.space.", TXT = "v=spf1 -all" }
   "_dns._udp" = { SRV = "0 5 53 dns01.lylat.space." } # priority weight port target
 }
 
-# Use the list for multiple values of one type, or a custom TTL (seconds).
-# Records sharing an owner/type must share a TTL; a CNAME has only one target.
+# Several values of one type, or a custom TTL (seconds, default 300). Records of one owner/type
+# share a TTL; a CNAME or PTR has one target. Types: A, AAAA, CNAME, TXT, MX, NS, PTR, SRV.
 dns_records = [
-  { name = "app", type = "A", data = "10.8.100.5", ttl = 60 },
-  { name = "app", type = "A", data = "10.8.100.6", ttl = 60 },
-  { name = "delegated", type = "NS", data = "dns01.lylat.space.", ttl = 300 },
+  { name = "app", type = "A", data = "10.9.80.1", ttl = 60 },
+  { name = "app", type = "A", data = "10.9.80.2", ttl = 60 },
+  { name = "sub", type = "NS", data = "dns01.lylat.space." },
 ]
-# Supported: A, AAAA, CNAME, TXT, MX, NS, PTR, SRV. PTR needs the appropriate
-# reverse zone to provide reverse lookup; this root only manages lylat.space.
-# SOA, apex NS, and dns01/dns02 A records are managed by the bootstrap.

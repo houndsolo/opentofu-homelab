@@ -1,10 +1,9 @@
-# Fabric VM names and ordered data bridges. OOB addresses come from
-# fabric.settings.management_prefix (cidrhost(prefix, node.id)) and
-# management_prefix_length, shared with the leaf configuration.
+# The generated leaf VM on every Proxmox host. Its management address comes from
+# fabric.settings (management_prefix + node id); hardware defaults from vm_config.
 fabric_vms = {
-  hostname_prefix  = "vtep-" # Node fichina -> vtep-fichina.
-  vm_id_offset     = 700     # Node ID 11 -> VM ID 711.
+  hostname_prefix = "vtep-" # VM name = prefix + node: vtep-pve1
+  vm_id_offset    = 700     # VM ID = node id + offset: 711
+  # Data NICs in order: eth1 = spine 1, eth2 = spine 2, eth3 = access trunk. The leaf config
+  # assumes this order (spine N on ethN, access port eth<spines + 1>).
   underlay_bridges = ["vmbr4001", "vmbr4002", "vmbr4000"]
-  # eth1 -> spine 1, eth2 -> spine 2, eth3 -> VLAN-aware access bridge.
-  # eth0 management is added separately. Bridge order determines ethN bindings.
 }

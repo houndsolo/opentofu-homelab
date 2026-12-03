@@ -1,0 +1,1 @@
+../auto.tfvars/miner-vms.auto.tfvars
