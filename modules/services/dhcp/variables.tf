@@ -63,6 +63,15 @@ variable "prometheus_exporters" {
   default = null
 }
 
+variable "ntp" {
+  description = "NTP client: `servers` replace the VyOS defaults (pool + time*.vyos.net); vrf null = default VRF. null = don't manage it."
+  type = object({
+    servers = list(string)
+    vrf     = optional(string)
+  })
+  default = null
+}
+
 variable "syslog" {
   description = "Remote syslog (`system syslog remote`) to every host in `hosts`, RFC 5424; TCP adds octet-counted framing. vrf null = default VRF. null = don't manage it."
   type = object({

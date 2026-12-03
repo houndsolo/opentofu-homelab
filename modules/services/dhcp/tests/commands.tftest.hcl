@@ -168,3 +168,18 @@ run "reject_unknown_syslog_protocol" {
   }
   expect_failures = [var.syslog]
 }
+
+run "ntp_replaces_vyos_defaults" {
+  command = plan
+  variables {
+    ntp = { servers = ["10.20.10.255"], vrf = "mgmt" }
+  }
+  assert {
+    condition = (
+      contains(vyoscmd_commands.this.commands, "set service ntp server '10.20.10.255'") &&
+      contains(vyoscmd_commands.this.commands, "delete service ntp server 'time1.vyos.net'") &&
+      contains(vyoscmd_commands.this.commands, "set service ntp vrf 'mgmt'")
+    )
+    error_message = "Poll only the configured servers, in the mgmt VRF."
+  }
+}

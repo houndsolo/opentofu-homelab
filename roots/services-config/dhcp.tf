@@ -50,6 +50,7 @@ module "dhcp" {
   management_ip        = split("/", local.dhcp_vms[each.key].management_address)[0]
   prometheus_exporters = var.dhcp_prometheus_exporters
   syslog               = var.dhcp_syslog
+  ntp                  = { servers = var.fabric.settings.ntp_servers, vrf = var.fabric.settings.leaf_ntp_vrf } # as the leaves: fw-wan
   ha                   = each.value
   ha_interface         = module.dhcp_macs.ha_interfaces[each.key]
   interface_addresses = merge(
