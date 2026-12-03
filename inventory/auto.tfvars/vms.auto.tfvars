@@ -945,10 +945,11 @@ vms = {
   # VM id 100<h>, mgmt 10.20.100.<h>, node segment 10.100.100.<h> (lylat-k8s VLAN 100), Ceph public 10.27.100.<h>
   # (workers), telemetry 10.55.100.<h>. Talos has no ssh/cloud-init user: cloud-init only hands it the NIC addresses (nocloud platform).
   # NIC order = eth0.. (net.ifnames=0 in the schematic): the Talos config patches name eth0 (VIP) and rely on it.
+  # Control planes: disk on local-lvm (etcd needs fast fsync; Ceph is all HDD), no Proxmox HA (a local disk can't
+  # move; etcd keeps the 3 copies). A dead host costs one member: rebuild it (roots/talos README, Replacing a node).
   k8s-cp01 = {
     owner              = "talos"
     role               = "controlplane"
-    ha                 = { group = "k8s-cp" } # Proxmox HA restarts it elsewhere; never two of the group on one node
     node               = "fichina"
     vm_id              = 10011
     image              = "talos"           # roots/talos adds this vm_images entry (the Image Factory qcow2 it downloads)
@@ -973,7 +974,8 @@ vms = {
       tags         = ["opentofu", "talos", "k8s-cp"]
       cpu_cores    = 4    # etcd + apiserver + Cilium; Talos recommends 4 cores for a control plane
       memory_mb    = 4096 # small cluster: ~2-2.5 GiB used; Talos minimum 2 GiB, recommended 4 GiB
-      disk_size_gb = 20   # Talos ~1 GB; EPHEMERAL (etcd, images, logs) grows into the rest
+      disk_size_gb = 10   # Talos ~1 GB, etcd ~0.4 GB; EPHEMERAL (etcd, images, logs) grows into the rest
+      datastore_id = "local-lvm"
     }
   }
   k8s-cp02 = {
