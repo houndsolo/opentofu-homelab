@@ -1,19 +1,20 @@
 # ansible
 
-Hand-run OS chores on the Proxmox nodes and gf.pbs that the tofu providers can't do. You run Ansible yourself;
-nothing in the roots calls it. Network and settings belong in the roots (`proxmox-network`, `proxmox-settings`),
-monitoring in `monitoring-config`. Moved here from `~/network_automation/ansible_stuff/proxmox-lylat` (2026-11-16).
+Hand-run OS chores the tofu providers can't do: on the Proxmox nodes and gf.pbs, the miner VMs and the
+hand-built local AI hosts. You run Ansible yourself; nothing in the roots calls it. Network and settings belong
+in the roots (`proxmox-network`, `proxmox-settings`), monitoring config in `monitoring-config`.
 
 | File | What it does |
 |---|---|
 | `inventory/tfvars.py` | Dynamic inventory: the Proxmox nodes from `inventory/auto.tfvars/nodes.auto.tfvars`, address = `cidrhost(management_prefix, id)` like the roots. Groups `pve` (all), `cluster` (not standalone; id order), `ceph` (= cluster), `standalone` (greatfox). |
 | (same script) | Group `miners`: the `xmr-<host>` VMs of roots/miner-vms (address from `inventory/auto.tfvars/miner-vms.auto.tfvars`, user `mechanic`). Not part of `pve`. |
-| `inventory/static.yml` | Hosts outside the tfvars: `pbs` = gf.pbs (PBS VM 100 on greatfox, 10.20.8.20). |
+| `inventory/static.yml` | Hosts outside the tfvars: `pbs` = gf.pbs (PBS VM 100 on greatfox, 10.20.8.20); `ai` = the local AI hosts `v100`, `rx3080`, `rx6800xt` (llama-server in docker compose, user `mechanic`). |
 | `host_vars/` | Per-host variables (macbeth: `smartd_always_alert`). |
 | `setup.pve.yml` | Marked block in root's existing `.bashrc` (vi mode, colour `ls`/`ip`/`grep`; rest of the file untouched), the no-subscription popup patch + apt hook, and on the PVE nodes `tasks/smartd.yml` (smartd alerts on sectors 197/198 only when the count grows, except disks in `smartd_always_alert`). |
 | `update-packages.yml` | `apt update` + `apt dist-upgrade` (never plain `apt upgrade`), then says whether a reboot is needed for a new kernel. |
 | `xmrig.yml` | Monero miner on `miners`: our 0%-fee xmrig from `~/xmrig-dist/v<version>/`, SupportXMR over TLS (worker = hostname), 2 MB hugepages, systemd `xmrig.service`. Wallet in the git-ignored `inventory/auto.tfvars.secret/xmr-wallet.txt`. `-e xmrig_state=stopped` stops it. |
 | `reboot.yml` | Rolling reboot of `cluster`, one node at a time in id order, Ceph `noout`, waits for quorum and `active+clean` between nodes. |
+| `local-ai.yml` | On `ai`: node_exporter, the NVIDIA GPU exporter and llama-server's `--metrics` (restarts llama-server only when that line is new and it is idle, one host at a time). monitoring-config scrapes them. |
 
 Run from this folder, in the repo shell (direnv or `nix-shell`, which provides `ansible` and python-hcl2):
 

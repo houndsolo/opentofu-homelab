@@ -3,7 +3,7 @@
 all:
   children:
     # Proxmox Backup Server, VM 100 on greatfox (off whenever greatfox is).
-    # setup.pve.yml and update-packages.yml cover it (hosts: all); reboot.yml doesn't.
+    # setup.pve.yml and update-packages.yml cover it (hosts: pve:pbs); reboot.yml doesn't.
     pbs:
       hosts:
         gf.pbs:

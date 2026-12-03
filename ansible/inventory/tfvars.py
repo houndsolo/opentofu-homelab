@@ -10,7 +10,7 @@ inventory can't drift from the repo. Groups:
   standalone  hosts with standalone = true (greatfox)
   miners      one xmr-<host> VM per host (roots/miner-vms), address from miner_vms.management_address
               in inventory/auto.tfvars/miner-vms.auto.tfvars, user mechanic
-Hosts that aren't Proxmox nodes (gf.pbs) live in static.yml next to this script.
+Other hosts (gf.pbs, the local AI hosts) live in static.yml next to this script.
 
   ./tfvars.py --list          JSON for Ansible (what ansible-playbook calls)
   ./tfvars.py --host NAME     {} (host vars are all in _meta)

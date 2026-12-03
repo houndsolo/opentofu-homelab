@@ -1,6 +1,6 @@
 ---
 # Rolling reboot: one node at a time, so corosync keeps quorum, HA has somewhere
-# to put guests, and Ceph keeps 6 of 7 nodes' OSDs and 3 of 4 mons up.
+# to put guests, and Ceph keeps all but one node's OSDs and mons up.
 - name: Set Ceph noout so OSDs aren't marked out while a node reboots
   hosts: ceph
   gather_facts: false
@@ -20,11 +20,11 @@
   tasks:
   - name: Reboot the system and wait for it to come back
     ansible.builtin.reboot:
-      reboot_timeout: 600 # Maximum time in seconds to wait for a successful reboot
-      connect_timeout: 30 # Maximum time in seconds to wait for a successful connection to the managed hosts after reboot
-      pre_reboot_delay: 0 # Optional delay in seconds before rebooting
-      post_reboot_delay: 60 # Optional delay in seconds after reboot before continuing
-      test_command: whoami # Command to send to the host to test its availability after reboot
+      reboot_timeout: 600
+      connect_timeout: 30
+      pre_reboot_delay: 0
+      post_reboot_delay: 60
+      test_command: whoami
 
   - name: Wait for the PVE cluster to be quorate
     ansible.builtin.command: pvecm status
