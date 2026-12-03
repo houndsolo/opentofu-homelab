@@ -1012,7 +1012,6 @@ vms = {
   k8s-cp03 = {
     owner              = "talos"
     role               = "controlplane"
-    ha                 = { group = "k8s-cp" } # Proxmox HA restarts it elsewhere; never two of the group on one node
     node               = "zoness"
     vm_id              = 10013
     image              = "talos"           # roots/talos adds this vm_images entry (the Image Factory qcow2 it downloads)
@@ -1037,7 +1036,8 @@ vms = {
       tags         = ["opentofu", "talos", "k8s-cp"]
       cpu_cores    = 4    # etcd + apiserver + Cilium; Talos recommends 4 cores for a control plane
       memory_mb    = 4096 # small cluster: ~2-2.5 GiB used; Talos minimum 2 GiB, recommended 4 GiB
-      disk_size_gb = 20   # Talos ~1 GB; EPHEMERAL (etcd, images, logs) grows into the rest
+      disk_size_gb = 10   # Talos ~1 GB, etcd ~0.4 GB; EPHEMERAL (etcd, images, logs) grows into the rest
+      datastore_id = "local-lvm"
     }
   }
   k8s-w01 = {

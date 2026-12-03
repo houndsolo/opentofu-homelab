@@ -53,11 +53,12 @@ run "nodes_and_placement" {
   }
   assert {
     condition = (
-      proxmox_harule.spread["k8s-cp"].resources == toset(["vm:10011", "vm:10012", "vm:10013"]) &&
+      keys(proxmox_harule.spread) == ["k8s-worker"] &&
       proxmox_harule.spread["k8s-worker"].resources == toset(["vm:10021", "vm:10022", "vm:10023"]) &&
-      proxmox_harule.spread["k8s-cp"].affinity == "negative"
+      proxmox_harule.spread["k8s-worker"].affinity == "negative" &&
+      alltrue([for n in keys(local.control_plane) : module.vm[n].ha_resource_id == null && local.nodes[n].config.datastore_id == "local-lvm"])
     )
-    error_message = "One negative resource-affinity rule per group keeps control planes (and workers) apart."
+    error_message = "Workers: HA + spread rule. Control planes: no Proxmox HA, disk on local-lvm (etcd keeps the copies)."
   }
   assert {
     condition     = module.vm["k8s-w01"].vm_id == 10021 && module.vm["k8s-cp02"].node_name == "titania"
