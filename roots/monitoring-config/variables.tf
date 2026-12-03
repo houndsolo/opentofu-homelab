@@ -200,6 +200,7 @@ variable "blackbox_https_targets" {
     drawio      = "https://drawio.lylat.space/"                          # Gateway -> lylat-k8s (manifests/drawio)
     matrix      = "https://matrix.lylat.space/_matrix/client/versions"   # Gateway -> lylat-k8s (manifests/matrix)
     ntfy        = "https://ntfy.lylat.space/v1/health"                   # Gateway -> lylat-k8s (manifests/matrix)
+    searxng     = "https://searxng.lylat.space/healthz"                  # Gateway -> lylat-k8s (manifests/searxng)
     pve         = "https://pve.lylat.space/"                             # Proxmox cluster UI (greatfox's pve-greatfox isn't probed: often off)
   }
 }

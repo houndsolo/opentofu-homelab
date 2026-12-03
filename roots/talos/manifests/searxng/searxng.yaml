@@ -1,0 +1,106 @@
+# SearXNG (metasearch, https://docs.searxng.org) on lylat-k8s: https://searxng.lylat.space through the cluster
+# Gateway (manifests/edge values.yaml routes + CNAME). Design: vault reports/searxng-design-2026-12-03.md.
+#
+# Stateless: no PVC, no database, no Valkey (the limiter is off: private instance, and it would block Hermes' JSON
+# API calls). Two replicas share server.secret_key (signs image-proxy URLs and preference cookies), so a rollout or
+# a lost worker never drops searches.
+# Config: files/settings.yml + files/limiter.toml -> ConfigMap searxng-config (roots/talos-addons), mounted
+# read-only at /etc/searxng; the entrypoint only warns that the mount isn't owned by searxng:searxng when it runs
+# non-root (it chowns only as root) and starts. Secret searxng-secrets (random_password.searxng) -> SEARXNG_SECRET.
+# Upstream engines are reached via the node's masquerade -> fw-wan NAT 1000 (the Spectrum WAN address).
+#
+# Image: docker.io/searxng/searxng, date-tagged (no semver). 2026.12.1-21ec6283b = newest on 2026-12-01. granian
+# serves the WSGI app on 8080; files belong to uid 977 (searxng). Tested locally with podman (--user 977:977
+# --cap-drop ALL --read-only, tmpfs /tmp + /var/cache/searxng, the ConfigMap files read-only): /healthz 200,
+# JSON search 28 results, ~210 MiB with 2 granian workers.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: searxng
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: searxng
+  namespace: searxng
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: searxng }
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+  template:
+    metadata:
+      labels: { app: searxng }
+    spec:
+      enableServiceLinks: false # SEARXNG_PORT=tcp://... from a Service named searxng would be dropped by the entrypoint, but keep env clean
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 977
+        runAsGroup: 977
+        fsGroup: 977
+        seccompProfile: { type: RuntimeDefault }
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: { app: searxng }
+      containers:
+        - name: searxng
+          image: docker.io/searxng/searxng:2026.12.1-21ec6283b
+          ports:
+            - { name: http, containerPort: 8080 }
+          env:
+            - name: SEARXNG_SECRET
+              valueFrom:
+                secretKeyRef: { name: searxng-secrets, key: secret-key }
+            - { name: SEARXNG_BASE_URL, value: "https://searxng.lylat.space/" }
+            - { name: GRANIAN_WORKERS, value: "2" }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: config, mountPath: /etc/searxng, readOnly: true }
+            - { name: cache, mountPath: /var/cache/searxng }
+            - { name: tmp, mountPath: /tmp }
+          startupProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 3
+            failureThreshold: 40
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 6
+          resources:
+            requests: { cpu: 100m, memory: 256Mi } # measured ~210 MiB with 2 workers (local test)
+            limits: { memory: 512Mi }
+      volumes:
+        - name: config
+          configMap: { name: searxng-config }
+        - name: cache
+          emptyDir: { sizeLimit: 256Mi }
+        - name: tmp
+          emptyDir: { sizeLimit: 128Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: searxng
+  namespace: searxng
+spec:
+  type: ClusterIP # reached through the Gateway only (https://searxng.lylat.space)
+  selector: { app: searxng }
+  ports:
+    - { name: http, port: 80, targetPort: http }

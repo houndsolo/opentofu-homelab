@@ -30,7 +30,7 @@ run "objects" {
       contains(keys(local.objects), "PersistentVolumeClaim/storage-example/data") &&
       contains(keys(local.objects), "Service/hello/whoami-local") &&
       !contains(keys(local.objects), "Service/kube-system/hubble-ui-lb") &&
-      keys(local.namespaces) == ["Namespace/_/dark-triage", "Namespace/_/drawio", "Namespace/_/forgejo", "Namespace/_/hello", "Namespace/_/homepage", "Namespace/_/matrix", "Namespace/_/n8n", "Namespace/_/netbox", "Namespace/_/nextcloud", "Namespace/_/s3-example", "Namespace/_/storage-example", "Namespace/_/valkey"]
+      keys(local.namespaces) == ["Namespace/_/dark-triage", "Namespace/_/drawio", "Namespace/_/forgejo", "Namespace/_/hello", "Namespace/_/homepage", "Namespace/_/matrix", "Namespace/_/n8n", "Namespace/_/netbox", "Namespace/_/nextcloud", "Namespace/_/s3-example", "Namespace/_/searxng", "Namespace/_/storage-example", "Namespace/_/valkey"]
     )
     error_message = "Every manifest file becomes kind/namespace/name objects; namespaces are applied first."
   }
@@ -93,6 +93,18 @@ run "objects" {
       length(kubernetes_secret_v1.n8n) == 1 && kubernetes_secret_v1.n8n[0].metadata[0].name == "n8n-secrets"
     )
     error_message = "n8n: one main (Recreate), no Service links (N8N_PORT), n8n and runners on the same tag, behind the Gateway, its Secret with the DB cluster."
+  }
+  assert {
+    condition = (
+      local.namespaces["Namespace/_/searxng"].metadata.labels["pod-security.kubernetes.io/enforce"] == "restricted" &&
+      local.objects["Deployment/searxng/searxng"].spec.replicas == 2 &&
+      try(local.objects["Service/searxng/searxng"].spec.type, "ClusterIP") == "ClusterIP" &&
+      strcontains(kubernetes_config_map_v1.searxng.data["settings.yml"], "formats: [html, json]") &&
+      strcontains(kubernetes_config_map_v1.searxng.data["settings.yml"], "limiter: false") &&
+      local.objects["Deployment/searxng/searxng"].spec.template.metadata.annotations["lylat.space/config-sha256"] == sha256(join("", [file("../talos/manifests/searxng/files/limiter.toml"), file("../talos/manifests/searxng/files/settings.yml")])) &&
+      kubernetes_secret_v1.searxng.metadata[0].name == "searxng-secrets"
+    )
+    error_message = "searxng: 2 replicas behind the Gateway, restricted namespace, JSON on and limiter off, config ConfigMap from files/ with its sha256 on the pods, its Secret."
   }
   assert {
     condition = (

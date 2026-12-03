@@ -1,0 +1,38 @@
+# SearXNG settings for lylat-k8s (manifests/searxng). Overrides only: use_default_settings inherits the upstream
+# engine list and every other default of this release. Mounted read-only at /etc/searxng (ConfigMap
+# searxng-config, built in roots/talos-addons); its sha256 is on the pod template, so an edit rolls the pods.
+# server.secret_key comes from $SEARXNG_SECRET (Secret searxng-secrets).
+use_default_settings: true
+
+general:
+  instance_name: "lylat search"
+  enable_metrics: true # /stats: per-engine response times and errors
+  contact_url: "mailto:houndsolo@lylat.space" # Wikipedia/Wikidata/OSM refuse to load without one
+
+server:
+  base_url: "https://searxng.lylat.space/"
+  limiter: false # private instance behind the Gateway; the limiter would 429 Hermes' JSON calls (and needs Valkey)
+  public_instance: false
+  image_proxy: true # the browser never talks to image hosts directly
+  method: "GET" # shareable result URLs; Hermes calls GET /search?format=json
+
+search:
+  safe_search: 0
+  autocomplete: "duckduckgo"
+  formats: [html, json] # json = Hermes web_search and scripts
+
+ui:
+  default_theme: simple
+  query_in_title: false
+
+outgoing:
+  request_timeout: 4.0
+  max_request_timeout: 10.0
+  pool_connections: 100
+  pool_maxsize: 20
+
+engines:
+  - name: ahmia # Tor-only engines: there is no Tor proxy here, they fail to load
+    inactive: true
+  - name: torch
+    inactive: true

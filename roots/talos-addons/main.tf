@@ -47,6 +47,7 @@ locals {
       "matrix/matrix.yaml",
       "nextcloud/nextcloud.yaml",
       "n8n/n8n.yaml",
+      "searxng/searxng.yaml",
       var.storage_example ? "ceph-csi/example-pvc.yaml" : "",
       local.s3_enabled ? "rgw-example/rgw-example.yaml" : "",
       ]) : f => {
@@ -65,7 +66,17 @@ locals {
   # merge() rather than a for-expression with a conditional: a conditional forces every manifest to one common
   # type and breaks kubernetes_manifest ("Failed to transform Object element").
   homepage_deploy = local.objects_raw["Deployment/homepage/homepage"]
+  # searxng: same idea for its settings (files/settings.yml + limiter.toml).
+  searxng_files  = { for f in ["settings.yml", "limiter.toml"] : f => file("${local.manifests}/searxng/files/${f}") }
+  searxng_deploy = local.objects_raw["Deployment/searxng/searxng"]
   objects = merge(local.objects_raw, local.app_overrides, {
+    "Deployment/searxng/searxng" = merge(local.searxng_deploy, {
+      spec = merge(local.searxng_deploy.spec, {
+        template = merge(local.searxng_deploy.spec.template, {
+          metadata = merge(local.searxng_deploy.spec.template.metadata, { annotations = { "lylat.space/config-sha256" = sha256(join("", values(local.searxng_files))) } })
+        })
+      })
+    })
     "Deployment/homepage/homepage" = merge(local.homepage_deploy, {
       spec = merge(local.homepage_deploy.spec, {
         template = merge(local.homepage_deploy.spec.template, {
@@ -102,7 +113,7 @@ resource "kubernetes_manifest" "object" {
   for_each = local.objects
   manifest = each.value
 
-  depends_on = [kubernetes_manifest.namespace, helm_release.ceph_csi_rbd, helm_release.ceph_csi_cephfs, kubernetes_secret_v1.s3_credentials, kubernetes_config_map_v1.homepage_site, kubernetes_secret_v1.valkey_auth, kubernetes_secret_v1.app, kubernetes_secret_v1.cephfs_static, kubernetes_config_map_v1.app, kubernetes_secret_v1.n8n]
+  depends_on = [kubernetes_manifest.namespace, helm_release.ceph_csi_rbd, helm_release.ceph_csi_cephfs, kubernetes_secret_v1.s3_credentials, kubernetes_config_map_v1.homepage_site, kubernetes_secret_v1.valkey_auth, kubernetes_secret_v1.app, kubernetes_secret_v1.cephfs_static, kubernetes_config_map_v1.app, kubernetes_secret_v1.n8n, kubernetes_config_map_v1.searxng, kubernetes_secret_v1.searxng]
 }
 
 # --- homepage ------------------------------------------------------------------------------------------------
@@ -484,4 +495,34 @@ output "n8n_owner_password" {
   description = "Login of https://n8n.lylat.space (houndsolo@lylat.space): tofu -chdir=roots/talos-addons output -raw n8n_owner_password"
   value       = random_password.n8n["owner"].result
   sensitive   = true
+}
+
+# --- searxng (manifests/searxng): settings from the repo, secret_key generated here ---------------------------------
+resource "kubernetes_config_map_v1" "searxng" {
+  metadata {
+    name      = "searxng-config"
+    namespace = "searxng"
+  }
+  data = local.searxng_files
+
+  depends_on = [kubernetes_manifest.namespace]
+}
+
+# server.secret_key: signs image-proxy URLs and preference cookies; both replicas need the same one. Replacing it
+# only resets users' saved preferences.
+resource "random_password" "searxng" {
+  length  = 40
+  special = false
+}
+
+resource "kubernetes_secret_v1" "searxng" {
+  metadata {
+    name      = "searxng-secrets"
+    namespace = "searxng"
+  }
+  data = {
+    secret-key = random_password.searxng.result
+  }
+
+  depends_on = [kubernetes_manifest.namespace]
 }

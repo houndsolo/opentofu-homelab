@@ -18,3 +18,4 @@ resources:
   - matrix/matrix.yaml
   - nextcloud/nextcloud.yaml
   - n8n/n8n.yaml
+  - searxng/searxng.yaml
