@@ -12,7 +12,7 @@
 # Image: docker.io/searxng/searxng, date-tagged (no semver). 2026.12.1-21ec6283b = newest on 2026-12-01. granian
 # serves the WSGI app on 8080; files belong to uid 977 (searxng). Tested locally with podman (--user 977:977
 # --cap-drop ALL --read-only, tmpfs /tmp + /var/cache/searxng, the ConfigMap files read-only): /healthz 200,
-# JSON search 28 results, ~210 MiB with 2 granian workers.
+# JSON search 28 results, ~210 MiB with 2 granian workers (1 per pod here).
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -60,7 +60,9 @@ spec:
               valueFrom:
                 secretKeyRef: { name: searxng-secrets, key: secret-key }
             - { name: SEARXNG_BASE_URL, value: "https://searxng.lylat.space/" }
-            - { name: GRANIAN_WORKERS, value: "2" }
+            # One granian worker per pod (4 blocking threads by default); scale with replicas. Two workers raced to
+            # create the sqlite cache in /var/cache/searxng on the first start ("database is locked", one restart).
+            - { name: GRANIAN_WORKERS, value: "1" }
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -70,21 +72,30 @@ spec:
             - { name: cache, mountPath: /var/cache/searxng }
             - { name: tmp, mountPath: /tmp }
           startupProbe:
-            httpGet: { path: /healthz, port: http }
+            httpGet:
+              path: /healthz
+              port: http
+              httpHeaders: [{ name: X-Real-IP, value: "127.0.0.1" }] # else botdetection logs an ERROR per probe
             periodSeconds: 3
             failureThreshold: 40
           readinessProbe:
-            httpGet: { path: /healthz, port: http }
+            httpGet:
+              path: /healthz
+              port: http
+              httpHeaders: [{ name: X-Real-IP, value: "127.0.0.1" }] # else botdetection logs an ERROR per probe
             periodSeconds: 10
             timeoutSeconds: 3
             failureThreshold: 3
           livenessProbe:
-            httpGet: { path: /healthz, port: http }
+            httpGet:
+              path: /healthz
+              port: http
+              httpHeaders: [{ name: X-Real-IP, value: "127.0.0.1" }] # else botdetection logs an ERROR per probe
             periodSeconds: 20
             timeoutSeconds: 5
             failureThreshold: 6
           resources:
-            requests: { cpu: 100m, memory: 256Mi } # measured ~210 MiB with 2 workers (local test)
+            requests: { cpu: 100m, memory: 256Mi } # ~210 MiB with 2 workers in the local test; 1 worker per pod here
             limits: { memory: 512Mi }
       volumes:
         - name: config
