@@ -10,7 +10,7 @@ vnis = [
       remote_as   = 420 # fw-wan (VXLAN_Border_Spine in its lylat-external VRF)
       description = "lylat-external L3 external connectivity"
     }
-    ipv4_rt_imports = "700:6900 700:6700 700:5100 700:5200 700:5300 700:5400 700:5600 700:6400 700:6500 700:5990"
+    ipv4_rt_imports = "700:6900 700:6700 700:5100 700:5200 700:5300 700:5400 700:6400 700:6500 700:5990" # not 5600: lylat-data has no external reach
     ipv4_rt_exports = "700:6666"
     import_ipv4_vpn = true
     export_vpn_ipv4 = true
@@ -22,7 +22,6 @@ vnis = [
       "700:5200",
       "700:5300",
       "700:5400",
-      "700:5600",
       "700:6400",
       "700:6500",
       "700:5990",
