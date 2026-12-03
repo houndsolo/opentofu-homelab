@@ -12,6 +12,8 @@ Run from the top of the repo, in the dev shell (direnv or `nix-shell`).
 | `walk-roots.sh` | Guided plan/apply across the roots, in deployment order |
 | `with-secrets` | Run a command with one central secrets file loaded as `TF_VAR_*` |
 | `tofu_import_stuff.sh` | Import existing Proxmox host networking into state |
+| `n8n-jobs/` | `lylat-job`, the only command n8n may run on a0-nix ([README](n8n-jobs/README.md)) |
+| `vyos-image/` | Patches and build script for the lab's VyOS image ([README](vyos-image/README.md)) |
 | `tests/` | Unit tests for `walk-roots.sh`, `with-secrets`, the VM schema files and `ansible/inventory/tfvars.py` |
 
 ## The development shell
