@@ -232,6 +232,11 @@ def plan_root(w, root, planfile=None):
     changes = [l[4:] for l in text.splitlines() if l.startswith("  # ") and not l.startswith("  # (")]
     summary = next((l for l in text.splitlines() if l.startswith(("Plan:", "No changes."))), None)
     errors = [l for l in text.splitlines() if l.startswith(("Error:", "│ Error"))][:5]
+    # exit 2 with "Plan: 0 to add, 0 to change, 0 to destroy" = only data-source reads / outputs (e.g. talos'
+    # data.talos_cluster_health): not drift, report it as clean.
+    if code == 2 and summary and re.match(r"Plan: 0 to add, 0 to change, 0 to destroy", summary):
+        code = 0
+        changes = [c for c in changes if not c.startswith("data.")]
     print(f"[{root}] exit={code} {summary or ''} {len(changes)} changes in {time.time() - t0:.0f}s", flush=True)
     return {"root": root, "exit": code, "summary": summary, "changes": changes[:200], "errors": errors,
             "seconds": round(time.time() - t0)}
