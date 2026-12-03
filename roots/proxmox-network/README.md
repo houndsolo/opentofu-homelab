@@ -14,6 +14,7 @@ node ID. greatfox (`standalone = true`) is not managed here. Code:
 | `vmbr1` | `eth10` (VLAN-aware) | `10.7.1.17/24` | 9119 | lan |
 | `vmbr7` | `eth7` | `10.7.0.17/24` | 9000 | cluster management |
 | `bond0` | `eth22` + `eth27`, 802.3ad, `layer3+4` | | 9600 | ceph |
+| `bond0.22` / `bond0.27` | VLAN 22 / 27 on `bond0` | | 9600 | ports of `vmbr22` / `vmbr27` |
 | `vmbr22` | `bond0.22` | `10.22.0.17/16` | 9600 | ceph private |
 | `vmbr27` | `bond0.27` | `10.27.0.17/16` | 9600 | ceph public |
 | `vmbr100` | `eth1` (VLAN-aware) | `10.5.1.17/16` | 9119 | vxlan l2 out |

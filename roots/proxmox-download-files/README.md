@@ -16,11 +16,11 @@ tooling/walk-roots.sh proxmox-download-files
 
 ## The file on cephfs is customized: never let a plan replace it
 
-The live file is the 20261017-2634 build customized in place on 2026-10-19 (1259536384 bytes,
+The live file is the 20261017-2634 build customized in place (1259536384 bytes,
 sha512 `b96e0d83…`); the untouched download (sha512 `ec584cca…`, the published checksum) is kept
 beside it as `debian-13-genericcloud-amd64.qcow2.bak`. No upstream URL or checksum matches it, so:
 
-- it was adopted by import (2026-11-14), the resource sets no `checksum`, and it ignores `url` and
+- it was adopted by import, the resource sets no `checksum`, and it ignores `url` and
   `node_name` (both force replacement in the provider: `url` is empty in imported state, the node
   changes when VMs move);
 - this root must plan "No changes". A plan that wants to create the file means the state lost it:
@@ -43,8 +43,5 @@ tofu -chdir=roots/proxmox-download-files import \
   'eldarad/cephfs:import/debian-13-genericcloud-amd64.qcow2'
 ```
 
-## Moving the image from an older services-vms state
-
-The download used to live in services-vms (its state no longer has it). The worked example of
-moving a file between states: `tofu -chdir=roots/<old root> state rm '<address>'` (state only, the
-file stays), then the import above in this root. Only one state may manage a file.
+Only one state may manage the file: to move it from another root, `tofu -chdir=roots/<old root>
+state rm '<address>'` there (state only, the file stays), then import it here.

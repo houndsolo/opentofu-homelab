@@ -1,5 +1,4 @@
 # One Debian VM per Proxmox host for Monero mining. Only the VM: ansible/xmrig.yml installs the miner.
-# Example, venom (node id 17): xmr-venom, VM 9917, eth0 10.20.99.17/16, eth1 10.99.0.17/24, 8 vCPUs.
 locals {
   miner_vms = {
     for name, node in var.nodes.proxmox : name => {

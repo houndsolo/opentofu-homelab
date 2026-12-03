@@ -13,7 +13,7 @@ resource "proxmox_virtual_environment_download_file" "debian13" {
   datastore_id = "cephfs"
   content_type = "import"
   file_name    = "debian-13-genericcloud-amd64.qcow2"
-  # Base build of the file on cephfs. The live file is this build customized in place on 2026-10-19
+  # Base build of the file on cephfs. The live file is this build customized in place
   # (1259536384 bytes, sha512 b96e0d83...; the stock download, sha512 ec584cca..., is kept beside it as
   # debian-13-genericcloud-amd64.qcow2.bak), so no upstream URL or checksum matches it: it was adopted
   # with `tofu import` and no checksum is set.
