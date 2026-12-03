@@ -32,13 +32,14 @@ replace a link with a copy (that root silently stops seeing changes).
 
 | File | Variable(s) | Describes | Linked into |
 | --- | --- | --- | --- |
-| `nodes.auto.tfvars` | `nodes` | Proxmox hosts, IDs, how to reach them | every root except certs |
+| `nodes.auto.tfvars` | `nodes` | Proxmox hosts, IDs, physical cores (`cpus`), how to reach them | every root except certs |
 | `fabric.auto.tfvars` | `fabric` | AS numbers, addressing, physical leaves, spines, NTP/exporters/syslog | fabric-vms, fabric-spines, fabric-leaves, services-config, monitoring-config |
 | `fabric-vms.auto.tfvars` | `fabric_vms` | Leaf VM naming and NICs | fabric-vms |
+| `miner-vms.auto.tfvars` | `miner_vms` | Miner VM naming, IDs, addressing, VLAN, vCPU fraction | miner-vms |
 | `pve-network.auto.tfvars` | `pve_network` | Host NICs, bond, bridges, VLAN interfaces | proxmox-network, monitoring-config |
-| `vm-config.auto.tfvars` | `vm_config`, `vm_images` | Shared VM defaults, named images | fabric-vms, services-vms, workloads |
+| `vm-config.auto.tfvars` | `vm_config`, `vm_images` | Shared VM defaults, named images | fabric-vms, services-vms, workloads, miner-vms |
 | `vms.auto.tfvars` | `vms` | Every VM: owner, role, placement, NICs, overrides | proxmox-download-files, fabric-vms, services-vms, certs, services-config, monitoring-config, workloads |
-| `vnis.auto.tfvars` | `vnis` | VRFs (L3VNIs), VLANs (L2VNIs), route-targets, DHCP scopes | fabric-leaves, services-vms, services-config |
+| `vnis.auto.tfvars` | `vnis` | VRFs (L3VNIs), VLANs (L2VNIs), route-targets, DHCP scopes | fabric-leaves, services-vms, services-config, miner-vms |
 | `l2vnis.auto.tfvars` | `l2vnis` | Standalone HA peer L2VNIs `ha_<svc>` (no VRF, gateway or DHCP): VLAN 10aa / VNI 50aa / `10.50.aa.0/24` | fabric-leaves, services-vms, services-config |
 | `dns-records.auto.tfvars` | `dns_hosts`, `dns_records` | Extra records in `lylat.space` (what isn't generated) | services-config |
 | `vips.auto.tfvars` | `vips` | Every keepalived VIP: DNS name, address, VRID, role | services-config, monitoring-config |
@@ -464,7 +465,7 @@ machine that runs OpenTofu. Git ignores the directory and any `*.secret.auto.tfv
 
 | File | Variables | Linked into |
 | --- | --- | --- |
-| `proxmox.secret.auto.tfvars` | `pve_api_token`, `greatfox_api_token` | proxmox-download-files, proxmox-network, proxmox-settings, fabric-vms, services-vms, monitoring-config, workloads |
+| `proxmox.secret.auto.tfvars` | `pve_api_token`, `greatfox_api_token` | proxmox-download-files, proxmox-network, proxmox-settings, fabric-vms, services-vms, monitoring-config, workloads, miner-vms |
 | `vyos.secret.auto.tfvars` | `vyos_api_key` | fabric-leaves, services-config |
 | `routeros.secret.auto.tfvars` | `routeros_password` (`routeros_username` if not `admin`) | fabric-spines |
 | `monitoring.secret.auto.tfvars` | `grafana_admin_password` (optional; else generated) and other optional monitoring-config secrets | monitoring-config |
@@ -494,7 +495,7 @@ One file per provider means each root only sees variables it declares (no "undec
 warnings). Keep the `.secret.auto.tfvars` suffix (auto-load + git-ignore). Linking:
 
 ```sh
-for root in proxmox-download-files proxmox-network proxmox-settings fabric-vms services-vms monitoring-config workloads; do
+for root in proxmox-download-files proxmox-network proxmox-settings fabric-vms services-vms monitoring-config workloads miner-vms; do
   ln -s ../../inventory/auto.tfvars.secret/proxmox.secret.auto.tfvars roots/$root/
 done
 for root in fabric-leaves services-config; do

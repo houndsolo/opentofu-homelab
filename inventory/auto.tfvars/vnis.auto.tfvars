@@ -10,7 +10,7 @@ vnis = [
       remote_as   = 420 # fw-wan (VXLAN_Border_Spine in its lylat-external VRF)
       description = "lylat-external L3 external connectivity"
     }
-    ipv4_rt_imports = "700:6900 700:6700 700:5100 700:5200 700:5300 700:5400 700:5600 700:6400 700:6500"
+    ipv4_rt_imports = "700:6900 700:6700 700:5100 700:5200 700:5300 700:5400 700:5600 700:6400 700:6500 700:5990"
     ipv4_rt_exports = "700:6666"
     import_ipv4_vpn = true
     export_vpn_ipv4 = true
@@ -25,6 +25,7 @@ vnis = [
       "700:5600",
       "700:6400",
       "700:6500",
+      "700:5990",
     ]
     evpn_rt_exports = [
       "700:6666",
@@ -176,7 +177,7 @@ vnis = [
     roles           = ["proxmox"]
     vrf             = "lylat-dns"
     vrf_table       = 5300
-    ipv4_rt_imports = "700:5100 700:5200 700:5400 700:5600 700:6900 700:6700 700:6666 700:6400 700:6500"
+    ipv4_rt_imports = "700:5100 700:5200 700:5400 700:5600 700:6900 700:6700 700:6666 700:6400 700:6500 700:5990"
     ipv4_rt_exports = "700:5300"
     import_ipv4_vpn = true
     export_vpn_ipv4 = true
@@ -191,6 +192,7 @@ vnis = [
       "700:6700",
       "700:6666",
       "700:6400",
+      "700:5990",
     ]
     evpn_rt_exports = [
       "700:5300",
@@ -449,6 +451,40 @@ vnis = [
         anycast_gw_ip   = "10.33.0.1"
         anycast_gw_cidr = 16
         anycast_mac     = "02:00:00:00:33:01"
+      }
+    }
+  },
+
+  # lylat-miner: the Monero miner VMs (roots/miner-vms, xmr-<node>), one per Proxmox host. Outbound only: default
+  # route from lylat-external (fw-wan nat source rule 990) and DNS from lylat-dns; no other VRF imports it, and
+  # haystack gets no export. Owner's numbering: segment VLAN 999 / L2VNI 5999, 10.99.0.0/24, gateway 10.99.0.1,
+  # hosts .<node id>; L3VNI/table/RT 5990 / 5990 / 700:5990 (L3 VLAN 1990 = VNI - 4000).
+  {
+    vlan_id         = 1990
+    vni             = 5990
+    roles           = ["proxmox"]
+    vrf             = "lylat-miner"
+    vrf_table       = 5990
+    ipv4_rt_imports = "700:6666 700:5300"
+    ipv4_rt_exports = "700:5990"
+    import_ipv4_vpn = true
+    export_vpn_ipv4 = true
+    evpn_rt_imports = [
+      "700:5990",
+      "700:6666",
+      "700:5300",
+    ]
+    evpn_rt_exports = [
+      "700:5990",
+    ]
+
+    l2 = {
+      999 = {
+        vni             = 5999
+        vlan_id         = 999
+        anycast_gw_ip   = "10.99.0.1"
+        anycast_gw_cidr = 24
+        anycast_mac     = "02:00:00:09:99:01"
       }
     }
   }

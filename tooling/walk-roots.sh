@@ -4,7 +4,7 @@ set -euo pipefail
 umask 077
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$repo"
-roots=(proxmox-download-files proxmox-network proxmox-settings fabric-vms fabric-spines fabric-leaves services-vms certs services-config monitoring-config workloads)
+roots=(proxmox-download-files proxmox-network proxmox-settings fabric-vms fabric-spines fabric-leaves services-vms certs services-config monitoring-config workloads miner-vms)
 usage() {
   cat <<'EOF'
 Usage: tooling/walk-roots.sh [--no-secrets] [--list] [ROOT ...]
@@ -71,6 +71,7 @@ for root in "${roots[@]}"; do
     services-config) echo 'DNS VMs need SSH/sudo and Podman; DHCP VMs need reachable VyOS APIs.' ;;
     monitoring-config) echo 'Monitoring VMs need SSH/sudo and Podman, and their zone, telemetry and HA segments on the leaves.' ;;
     workloads) echo 'Create VMs owned by workloads.' ;;
+    miner-vms) echo 'Create one xmr-<host> miner VM per Proxmox host; fabric-leaves must carry VLAN 999.' ;;
   esac
   while true; do
     prompt='[p]lan, [a]pply, [s]kip (default), [q]uit'

@@ -38,6 +38,7 @@ is real-world readiness (a leaf can't be configured until its VM boots and its A
 | 9 | [services-config](services-config/README.md) | BIND (SSH), DNS records (RFC 2136), DHCP (VyOS API), nginx, OpenBao, ... (SSH) | Service VMs have Podman + passwordless sudo; fabric routes VLAN 8; certificate on the proxy VMs | `vyos`, `app-db`, `arr`, `state` |
 | 10 | [monitoring-config](monitoring-config/README.md) | Prometheus, Alertmanager, exporters, Telegraf, Grafana, Loki, Mimir (SSH); PVE metric servers (API) | Monitoring VMs have Podman + passwordless sudo; zone segments, lylat-telemetry (VLAN 1501) and the `ha_*` L2VNIs on the leaves | `proxmox`, `monitoring`, `logging`, `metrics`, `postgres`, `app-db` |
 | 11 | [workloads](workloads/README.md) | Every `owner = "workloads"` VM | Images and host bridges | `proxmox` |
+| 12 | [miner-vms](miner-vms/README.md) | An `xmr-<host>` Debian miner VM per Proxmox host (VMs only; miner via Ansible) | fabric-leaves with VRF `lylat-miner` (VLAN 999); fw-wan NAT rule 990 | `proxmox` |
 
 [talos](talos/README.md) and [talos-addons](talos-addons/README.md) (the Talos Kubernetes cluster lylat-k8s:
 VMs, Talos config, bootstrap and upgrades; then LB/BGP, ceph-csi and examples on the running cluster; linked

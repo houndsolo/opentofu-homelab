@@ -186,6 +186,7 @@ Roots don't read each other's state; the order is real-world readiness. It's the
 9. [services-config](roots/services-config/README.md): BIND + DNS records, DHCP, nginx, OpenBao, ...
 10. [monitoring-config](roots/monitoring-config/README.md): Prometheus, Alertmanager, Grafana, Loki, Mimir
 11. [workloads](roots/workloads/README.md): ordinary VMs
+12. [miner-vms](roots/miner-vms/README.md): one Debian miner VM per Proxmox host
 
 Prerequisites per root: [roots/README.md](roots/README.md).
 
