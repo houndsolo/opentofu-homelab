@@ -11,7 +11,8 @@ of the cluster n8n itself runs on) and are polled with `status <run>`.
   start drift [root ...]      tofu plan of main (as committed) against reality, every root or the named ones
   start plan <branch>         tofu plan of a Forgejo branch, only the roots its diff touches
   start apply <plan-run>      re-plan on main and apply when it matches the approved plan  (disabled by default)
-  start vyos-upgrade <host> <image-url>                                                 (disabled by default)
+  start vyos-build [version]   patched generic VyOS image on vyos-build-vm (tooling/vyos-image), published to cephfs
+  start vyos-upgrade <host> <version>   (disabled by default; not implemented yet)
   status <run>                state (running | ok | changes | failed | refused), result, last log lines
   runs                        the last 20 runs
 
@@ -32,6 +33,17 @@ ROOTS = ["proxmox-download-files", "proxmox-network", "proxmox-settings", "fabri
          "fabric-leaves", "services-vms", "certs", "services-config", "monitoring-config", "workloads",
          "miner-vms", "talos", "talos-addons"]
 ROOT_TIMEOUT = 20 * 60
+# greatfox (standalone PVE 10.20.7.20, hosts leaf-20 and gf.pbs) is often powered off, mostly at night. When its API
+# is down, a plan of these addresses can only fail: drift runs leave them out (tofu -exclude) and say so.
+GREATFOX_API = ("10.20.7.20", 8006)
+GREATFOX_EXCLUDES = {
+    "proxmox-settings": ["proxmox_cluster_options.standalone", "proxmox_virtual_environment_dns.standalone",
+                         "proxmox_virtual_environment_time.standalone"],
+    "fabric-vms": ["module.greatfox_vm"],
+    "fabric-leaves": ['module.leaf["greatfox"]'],
+    "monitoring-config": ["proxmox_metrics_server.pvestatd_standalone"],
+    "miner-vms": ["module.greatfox_vm"],
+}
 GUARDED = {"apply", "vyos-upgrade"}
 
 
@@ -184,7 +196,7 @@ def job_start(args):
     if not args:
         out({"ok": False, "error": "start: which job?"}, 2)
     kind, rest = args[0], args[1:]
-    if kind not in ("drift", "plan", "apply", "vyos-upgrade"):
+    if kind not in ("drift", "plan", "apply", "vyos-build", "vyos-upgrade"):
         out({"ok": False, "error": f"unknown job {kind}"}, 2)
     if kind in GUARDED and kind not in enabled():
         out({"ok": False, "state": "refused", "error": f"job '{kind}' is disabled: add it to {ENABLE_FILE} on a0-nix"})
@@ -214,9 +226,19 @@ def drop_worktree(task):
     subprocess.run(["git", "branch", "-D", task], cwd=REPO, capture_output=True)
 
 
-def plan_root(w, root, planfile=None):
+def greatfox_up():
+    import socket
+    try:
+        socket.create_connection(GREATFOX_API, timeout=5).close()
+        return True
+    except OSError:
+        return False
+
+
+def plan_root(w, root, planfile=None, exclude=()):
     """tofu plan of one root in worktree w: {root, exit, summary, changes[], error}."""
     cmd = ["tofu", "plan", "-lock=false", "-input=false", "-no-color", "-detailed-exitcode"]
+    cmd += [f"-exclude={a}" for a in exclude]
     if planfile:
         cmd.append(f"-out={planfile}")
     env = dict(os.environ, TF_CLI_CONFIG_FILE=str(w / "tooling/local-provider.generated.tfrc"))
@@ -239,21 +261,24 @@ def plan_root(w, root, planfile=None):
         changes = [c for c in changes if not c.startswith("data.")]
     print(f"[{root}] exit={code} {summary or ''} {len(changes)} changes in {time.time() - t0:.0f}s", flush=True)
     return {"root": root, "exit": code, "summary": summary, "changes": changes[:200], "errors": errors,
-            "seconds": round(time.time() - t0)}
+            "seconds": round(time.time() - t0), "excluded": list(exclude)}
 
 
 def run_drift(d, args):
     roots = args or ROOTS
     task = f"n8n-drift-{d.name[-6:]}"
+    gf = greatfox_up()
+    print(f"greatfox API {'up' if gf else 'DOWN: its resources are left out'}", flush=True)
     try:
         w = worktree(task, "main")
-        results = [plan_root(w, r) for r in roots]
+        results = [plan_root(w, r, exclude=() if gf else GREATFOX_EXCLUDES.get(r, ())) for r in roots]
     finally:
         drop_worktree(task)
     drifted = [r for r in results if r["exit"] == 2]
     failed = [r for r in results if r["exit"] not in (0, 2)]
     result = {"head": git("log", "-1", "--format=%h %s", "main"), "roots": results,
               "drifted": [r["root"] for r in drifted], "failed": [r["root"] for r in failed],
+              "greatfox": "up" if gf else "down (its resources not checked)",
               "main_dirty": [l[3:] for l in git("status", "--porcelain").splitlines()]}
     set_state(d, "failed" if failed else ("changes" if drifted else "ok"), result)
 
@@ -336,15 +361,121 @@ def run_apply(d, args):
     set_state(d, "ok", {"applied": done})
 
 
+# VyOS image build (tooling/vyos-image/build.sh) on VM 150 vyos-build-vm, published to cephfs through macbeth.
+BUILD_VM = {"node": "macbeth", "vmid": 150, "ssh": "mechanic@10.20.0.150"}
+PUBLISH_VIA = "root@10.20.7.12"                       # macbeth: a0-nix has root key-ssh to it, VM 150 doesn't
+CEPHFS = "/mnt/pve/cephfs"
+SSH_OPTS = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=30"]
+
+
+def vyos_image_dir():
+    for p in (HOME / "n8n-jobs/vyos-image", REPO / "tooling/vyos-image"):
+        if (p / "build.sh").exists():
+            return p
+    raise RuntimeError("tooling/vyos-image not found")
+
+
+def lylat_cmd(*a, timeout=60):
+    return subprocess.run([shutil.which("lylat") or str(HOME / ".local/bin/lylat"), *a], capture_output=True,
+                          text=True, timeout=timeout)
+
+
+def vm_ssh(cmd, timeout=120):
+    return subprocess.run(["ssh", *SSH_OPTS, BUILD_VM["ssh"], cmd], capture_output=True, text=True, timeout=timeout)
+
+
+def build_vm_power(action=None):
+    """Current status of VM 150, or start/shutdown it."""
+    path = f"/nodes/{BUILD_VM['node']}/qemu/{BUILD_VM['vmid']}/status"
+    if action:
+        return lylat_cmd("pve-api", "--rw", "POST", f"{path}/{action}").returncode == 0
+    r = lylat_cmd("pve-api", "GET", f"{path}/current")
+    m = re.search(r'"status"\s*:\s*"(\w+)"', r.stdout)
+    return m.group(1) if m else "unknown"
+
+
+def run_vyos_build(d, args):
+    """Build a patched generic image on VM 150, publish iso+qcow2 to cephfs. Never touches a router or tofu."""
+    version = args[0] if args else f"1.5-rolling-{datetime.datetime.now(datetime.timezone.utc):%Y%m%d%H%M}"
+    if not re.fullmatch(r"[0-9A-Za-z.+-]+", version):
+        return set_state(d, "refused", {"error": f"bad version {version}"})
+    src = vyos_image_dir()
+    started_vm = False
+    try:
+        st = build_vm_power()
+        print(f"vyos-build-vm is {st}", flush=True)
+        if st != "running":
+            if not build_vm_power("start"):
+                return set_state(d, "failed", {"error": "could not start VM 150 vyos-build-vm"})
+            started_vm = True
+        for _ in range(60):                               # ssh up (boot ~1 min)
+            if vm_ssh("true", timeout=20).returncode == 0:
+                break
+            time.sleep(10)
+        else:
+            return set_state(d, "failed", {"error": "vyos-build-vm: no ssh after 10 min"})
+        if vm_ssh("pgrep -f '[b]uild-vyos-image|[l]ylat-vyos-image/build.sh' >/dev/null").returncode == 0:
+            return set_state(d, "refused", {"error": "another VyOS build is running on vyos-build-vm"})
+        # Copy tooling/vyos-image over (fresh each time: the repo copy is the truth).
+        tar = subprocess.Popen(["tar", "-C", str(src), "-cf", "-", "."], stdout=subprocess.PIPE)
+        subprocess.run(["ssh", *SSH_OPTS, BUILD_VM["ssh"],
+                        "rm -rf ~/lylat-vyos-image && mkdir ~/lylat-vyos-image && tar -C ~/lylat-vyos-image -xf -"],
+                       stdin=tar.stdout, check=True, timeout=120)
+        tar.wait()
+        out_dir = f"~/vyos-images/{version}"
+        vm_ssh(f"mkdir -p {out_dir} && rm -f {out_dir}/status && cd ~/lylat-vyos-image && "
+               f"nohup ./build.sh {version} > {out_dir}/build.log 2>&1 < /dev/null &", timeout=60)
+        print(f"build {version} started on vyos-build-vm", flush=True)
+        deadline = time.time() + 3 * 3600
+        status = ""
+        while time.time() < deadline:
+            time.sleep(60)
+            r = vm_ssh(f"tail -1 {out_dir}/status 2>/dev/null; grep '^=== ' {out_dir}/build.log | tail -1", timeout=60)
+            lines = r.stdout.splitlines()
+            status = lines[0] if lines else ""
+            print(f"{time.strftime('%H:%M')} {status} | {lines[1] if len(lines) > 1 else ''}", flush=True)
+            if status == "ok" or status.startswith("failed"):
+                break
+        if status != "ok":
+            tail = vm_ssh(f"tail -25 {out_dir}/build.log", timeout=60).stdout
+            return set_state(d, "failed", {"version": version, "error": status or "build timed out (3 h)",
+                                           "build_log_tail": tail.splitlines()})
+        manifest = json.loads(vm_ssh(f"cat {out_dir}/manifest.json").stdout)
+        # Publish: iso -> import/ + template/iso/ (shows as cephfs:iso/...), qcow2 -> import/. Stream VM -> a0-nix -> macbeth.
+        published = []
+        for kind, dests in (("iso", ["import", "template/iso"]), ("qcow2", ["import"])):
+            f, sha = manifest[kind]["file"], manifest[kind]["sha256"]
+            for dest in dests:
+                dst = f"{CEPHFS}/{dest}/{f}"
+                pull = subprocess.Popen(["ssh", *SSH_OPTS, BUILD_VM["ssh"], f"cat {out_dir}/{f}"], stdout=subprocess.PIPE)
+                subprocess.run(["ssh", *SSH_OPTS, PUBLISH_VIA, f"cat > {dst}.part && mv {dst}.part {dst}"],
+                               stdin=pull.stdout, check=True, timeout=1800)
+                pull.wait()
+                got = subprocess.run(["ssh", *SSH_OPTS, PUBLISH_VIA, f"sha256sum {dst}"], capture_output=True,
+                                     text=True, timeout=600).stdout.split()[:1]
+                if got != [sha]:
+                    return set_state(d, "failed", {"version": version, "error": f"sha256 mismatch on {dst}"})
+                published.append(dst)
+                print(f"published {dst} (sha256 ok)", flush=True)
+        set_state(d, "ok", {"version": version, "manifest": manifest, "published": published,
+                            "build_host": BUILD_VM["ssh"], "output_dir": out_dir})
+    finally:
+        if started_vm:
+            build_vm_power("shutdown")
+            print("vyos-build-vm shut down again", flush=True)
+
+
 def run_vyos_upgrade(d, args):
-    set_state(d, "refused", {"error": "vyos-upgrade is a stub: wire in the image build (vyos-build-vm) and the "
-                                      "`add system image` + reboot procedure before enabling it", "args": args})
+    set_state(d, "refused", {"error": "vyos-upgrade is not implemented yet: copy the ISO (cephfs iso/<file>) to the "
+                                      "router, `add system image` (default yes, copy config yes), reboot, wait for ssh. "
+                                      "Enable it in the enable file only once it exists", "args": args})
 
 
 def job_internal_run(args):
     d = RUNS / args[0]
     meta = json.loads((d / "meta.json").read_text())
-    fn = {"drift": run_drift, "plan": run_plan, "apply": run_apply, "vyos-upgrade": run_vyos_upgrade}[meta["kind"]]
+    fn = {"drift": run_drift, "plan": run_plan, "apply": run_apply, "vyos-build": run_vyos_build,
+          "vyos-upgrade": run_vyos_upgrade}[meta["kind"]]
     try:
         fn(d, meta["args"])
     except Exception as e:  # recorded for n8n, never a silent hang

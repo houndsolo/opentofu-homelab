@@ -149,13 +149,14 @@ Called by the other workflows (Execute Workflow node, workflow id `lylatLibJobWa
    state: `ok` (nothing to do) · `changes` (plan has changes) · `failed` · `refused` (guarded job disabled,
    main dirty, ...) · `running` + `timed_out: true`.
 
+`vyos-build` (patched VyOS image on vyos-build-vm, ~1 h) is not guarded: it touches no router and no tofu state.
 Guarded jobs (`apply`, `vyos-upgrade`) only run when listed in `~/.config/lylat/n8n-jobs.enable` on a0-nix:
 the owner switches them on there, never from n8n.""", -460, -80, w=520, h=520, color=5)
     t = wf.node("Called by another workflow", "n8n-nodes-base.executeWorkflowTrigger", 1, {}, 100, 200)
     v = wf.node("Validate input", "n8n-nodes-base.code", 2, code(r"""
 // One job per call. Arguments are plain words (the runner rejects anything a shell could misread).
 const i = $input.first().json;
-const jobs = ['drift', 'plan', 'apply', 'vyos-upgrade'];
+const jobs = ['drift', 'plan', 'apply', 'vyos-build', 'vyos-upgrade'];
 if (!jobs.includes(i.job)) throw new Error(`unknown job "${i.job}" (allowed: ${jobs.join(', ')})`);
 const args = (i.args || []).map(String);
 for (const a of args) if (!/^[A-Za-z0-9._:\/@+=-]{1,300}$/.test(a)) throw new Error(`bad argument ${a}`);
@@ -224,11 +225,15 @@ the main checkout can't fake drift) and reports roots whose plan isn't empty.
   DNS records nobody applied), or a provider-side change (HA moved a VM, a resource deleted in the UI).
 - **failed** = the plan itself broke (provider down, greatfox off for roots that touch it, expired token).
 
+greatfox (standalone PVE, often powered off at night) is probed first; when its API is down the runner leaves
+its resources out of the plans (`tofu -exclude`: leaf-20, its VMs, its node settings, pvestatd target) and
+the report says so, instead of failing every night.
+
 Notifies ntfy `lylat-ops` only when something differs or failed; Mondays it also sends a short
 "all clean" heartbeat so silence still means something. Takes ~10-20 min (14 roots, one at a time).
 
 Nothing is applied. To fix drift: look at the plan, then either apply main or revert the manual change.""",
-            -520, -60, w=500, h=470, color=4)
+            -520, -60, w=500, h=580, color=4)
     sch = wf.node("Every night 04:30", "n8n-nodes-base.scheduleTrigger", 1.2,
                   {"rule": {"interval": [{"field": "cronExpression", "expression": "30 4 * * *"}]}}, 60, 120)
     man = wf.node("Run now (manual)", "n8n-nodes-base.manualTrigger", 1, {}, 60, 320)
@@ -254,6 +259,9 @@ for (const x of drifted) {
 }
 for (const x of failed) lines.push(`**${x.root}** plan FAILED: ${(x.errors[0] || 'see run log').slice(0, 200)}`);
 if (r.main_dirty && r.main_dirty.length) lines.push(`\n_main checkout has uncommitted files: ${r.main_dirty.join(', ')}_`);
+// greatfox off (usual at night): its VMs/leaf-20/settings were left out of the plans, not failed.
+const gfNote = (r.greatfox || '').startsWith('down') ? '\n_greatfox was off: its resources were not checked._' : '';
+if (gfNote) lines.push(gfNote);
 const clean = j.state === 'ok';
 let msg = lines.join('\n');
 if (msg.length > 3800) msg = msg.slice(0, 3800) + '\n…';
@@ -261,7 +269,7 @@ return [{ json: {
   clean, state: j.state, run: j.run,
   title: clean ? `Drift check: all ${roots.length} roots match main`
                : `Drift: ${drifted.length} root(s) differ, ${failed.length} failed (main ${(r.head || '').split(' ')[0]})`,
-  message: clean ? `Every root plans clean against ${r.head || 'main'}.` : msg,
+  message: clean ? `Every root plans clean against ${r.head || 'main'}.${gfNote}` : msg,
   priority: failed.length || j.state === 'failed' || j.timed_out ? 4 : 3,
   tags: clean ? ['white_check_mark'] : (failed.length ? ['x', 'construction'] : ['construction']),
   monday: new Date().getDay() === 1,
@@ -566,72 +574,138 @@ return [{ json: { ...c, ok: c.state === 'ok', title: c.state === 'ok' ? `Plan cl
 
 # ================================================================ 4. VyOS rolling upgrade
 def vyos():
-    wf = WF("lylatVyosUpgrade", "upgrade · VyOS rolling (canary → fabric)", ["lylat", "upgrade", "writes"])
-    wf.note("""## VyOS rolling upgrade: canary first, health gate after every host
-Manual only (no schedule: you pick the image and the time).
+    wf = WF("lylatVyosUpgrade", "upgrade · VyOS build + rolling upgrade (canary → fabric)", ["lylat", "upgrade", "writes"])
+    wf.note("""## VyOS: build the patched image, then roll it out (canary first, health gate after every host)
+Manual only: you pick the time. Parameters in **Upgrade parameters**.
 
-1. **Upgrade parameters**: image URL (built on vyos-build-vm or a nightly), scope `fabric` | `services` |
-   `fw-wan`, pause after the canary, settle time, gate timeout.
-2. **Upgrade order** from the runner (`vyos-order <scope>`): leaf-11 (canary) → VTEP leaves 12-17, 20 →
-   external leaves 18, 42, 19 one at a time; services = dhcp02 then dhcp01; fw-wan alone, in its own window.
-3. Hosts that are **down right now** (greatfox → leaf-20) are skipped and listed in the final report.
-4. Per host: runner `start vyos-upgrade <host> <image>` → settle → **gate** until healthy or timeout:
-   every BGP session Established (`frr_bgp_peer_state`), BFD up, node_exporter up. A failed gate stops the
-   rollout (StopAndError) and pages you: the rest of the fabric stays on the old image.
-5. After the canary: ntfy Approve / Stop before touching the next host.
+**A. Build** (`build_new_image: true`, ~1 h): runner job `vyos-build` on a0-nix starts VM 150 vyos-build-vm if
+it's off, copies `tooling/vyos-image/` over and runs `build.sh`: fresh vyos-build `rolling` → checks which of our
+fixes upstream already has → flavor **generic** (`generic.toml`: iso + qcow2, cloud-init, guest agent; `add
+system image` refuses any other flavor) → kernel with **b853b94** (IPv6 onlink nexthop, needed for IPv6-VTEP D-VNI
+routes; skipped automatically once the pinned kernel has it) → `build-vyos-image --version 1.5-rolling-<ts>
+generic` → verifies the ISO (version.json flavor generic, vmlinuz = patched kernel, frr ≥ 10.7.1 inside) →
+publishes iso to `cephfs:import/` + `cephfs:iso/`, qcow2 to `cephfs:import/` (sha256 checked) → shuts VM 150 down
+again. Patch list and why: `tooling/vyos-image/README.md`. Never changes `vm_images.vyos.import_image`.
+Then an ntfy **Roll out / Stop** with the manifest. (`build_new_image: false` + `image_version` reuses a build.)
 
-**Not live yet:** the runner's `vyos-upgrade` job is a stub that answers `refused` until the image build and
-the `add system image` + reboot procedure are wired in and `vyos-upgrade` is enabled in
-`~/.config/lylat/n8n-jobs.enable`. Running this now shows the order and the gates, and stops at the first host.""",
-            -620, -160, w=560, h=640, color=6)
-    man = wf.node("Start rollout (manual)", "n8n-nodes-base.manualTrigger", 1, {}, 0, 200)
+**B. Rollout**: order from the runner (`vyos-order <scope>`): leaf-11 canary → VTEP leaves 12-17, 20 → external
+leaves 18, 42, 19 one at a time; services = dhcp02 then dhcp01; fw-wan alone. Hosts down right now (greatfox →
+leaf-20) are skipped. Per host: `start vyos-upgrade <host> <version>` → settle → gate until healthy or timeout
+(all BGP sessions Established, BFD up, node_exporter up). A failed gate stops everything and pages you. After the
+canary: ntfy Continue / Stop.
+
+**Not live yet:** `vyos-upgrade` in the runner answers `refused` (not implemented, and guarded by
+`~/.config/lylat/n8n-jobs.enable`). The build half works today.""",
+            -680, -360, w=620, h=820, color=6)
+    man = wf.node("Start (manual)", "n8n-nodes-base.manualTrigger", 1, {}, 0, 200)
     params = wf.node("Upgrade parameters (edit me)", "n8n-nodes-base.code", 2, code(r"""
 return [{ json: {
-  image_url: 'https://github.com/vyos/vyos-nightly-build/releases/download/2026.12.03-0022-rolling/vyos-2026.12.03-0022-rolling-generic-amd64.iso',
+  build_new_image: true,      // false: roll out an image that's already built + published (image_version)
+  image_version: '',          // e.g. '1.5-rolling-202611140411' (cephfs iso/vyos-<version>-generic-amd64.iso)
   scope: 'fabric',            // fabric | services | fw-wan
   pause_after_canary: true,   // ntfy approval after leaf-11 before the rest
   settle_seconds: 120,        // after the job reports done: BGP/BFD/EVPN need a moment
   gate_minutes: 10,           // how long the health gate may take before the rollout stops
 }}];
 """), 220, 200)
-    order = wf.node("Upgrade order", "n8n-nodes-base.ssh", 1, ssh("={{ 'vyos-order ' + $json.scope }}"), 440, 200,
+    bq = wf.node("Build a new image?", "n8n-nodes-base.if", 2,
+                 if_([cond("={{ $json.build_new_image }}", "true", None, "boolean")]), 440, 200)
+    bjob = wf.node("Job: build image", "n8n-nodes-base.code", 2, code(r"""
+// version left empty: the runner names it 1.5-rolling-<UTC yyyymmddHHMM> like every image in the fleet
+return [{ json: { job: 'vyos-build', args: [], max_minutes: 210, poll_seconds: 120 } }];
+"""), 660, 40)
+    brun = run_lib(wf, "Build on vyos-build-vm", 880, 40)
+    bok = wf.node("Build ok?", "n8n-nodes-base.if", 2, if_([cond("={{ $json.state }}", "equals", "ok")]), 1100, 40)
+    bsum = wf.node("Image summary + nonce", "n8n-nodes-base.code", 2, code(r"""
+const r = $input.first().json.result;
+const m = r.manifest;
+const pk = m.packages || {};
+const kernelPkg = Object.keys(pk).find(k => k.startsWith('linux-image')) || '?';
+return [{ json: {
+  version: r.version, manifest: m, published: r.published,
+  nonce: Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2),
+  text: [
+    `**${r.version}** (flavor ${m.flavor}), vyos-build ${m.vyos_build_commit}`,
+    `kernel ${m.kernel}: patches ${(m.kernel_patches || []).join(', ') || 'none (upstream has the fix)'}`,
+    `${kernelPkg} ${pk[kernelPkg] || ''} · frr ${pk.frr || '?'} · vyos-1x ${pk['vyos-1x'] || '?'}`,
+    `iso sha256 ${m.iso.sha256.slice(0, 16)}…`,
+    `published: ${(r.published || []).join(', ')}`,
+  ].join('\n'),
+}}];
+"""), 1320, -60)
+    bask = wf.node("ntfy: image built, roll out?", "n8n-nodes-base.httpRequest", 4.2, ntfy(
+        "={{ JSON.stringify({ topic: '" + TOPIC + "', priority: 4, tags: ['package'], markdown: true, "
+        "title: 'VyOS image built: roll out to ' + $('Upgrade parameters (edit me)').first().json.scope + '?', "
+        "message: $json.text, "
+        "actions: [{ action: 'http', label: 'Roll out', url: $execution.resumeUrl + '?decision=continue&nonce=' + $json.nonce, method: 'POST', clear: true },"
+        "{ action: 'http', label: 'Stop', url: $execution.resumeUrl + '?decision=stop&nonce=' + $json.nonce, method: 'POST', clear: true }] }) }}"),
+        1540, -60)
+    bwait = wf.node("Wait for rollout go (24 h)", "n8n-nodes-base.wait", 1.1,
+                    {"resume": "webhook", "httpMethod": "POST", "limitWaitTime": True, "limitType": "afterTimeInterval",
+                     "resumeAmount": 24, "resumeUnit": "hours", "options": {}}, 1760, -60, webhookId=nid())
+    bgo = wf.node("Roll out?", "n8n-nodes-base.if", 2, if_([
+        cond("={{ $json.query?.decision }}", "equals", "continue"),
+        cond("={{ $json.query?.nonce }}", "equals", "={{ $('Image summary + nonce').first().json.nonce }}")]), 1980, -60)
+    bnot = wf.node("Built, not rolled out", "n8n-nodes-base.stopAndError", 1,
+                   {"errorMessage": "Image built and published, rollout not approved (stop, expired, or bad nonce)."},
+                   2200, -160)
+    built = wf.node("Use the new build", "n8n-nodes-base.code", 2, code(r"""
+return [{ json: { version: $('Image summary + nonce').first().json.version } }];
+"""), 2200, 40)
+    bfail = wf.node("ntfy: build FAILED", "n8n-nodes-base.httpRequest", 4.2, ntfy(
+        "={{ JSON.stringify({ topic: '" + TOPIC + "', priority: 4, tags: ['x'], markdown: true, "
+        "title: 'VyOS image build ' + $json.state + ($json.timed_out ? ' (timed out)' : ''), "
+        "message: ((($json.result || {}).error) || '') + '\\n```\\n' + ((($json.result || {}).build_log_tail) || $json.log_tail || []).slice(-12).join('\\n') + '\\n```', "
+        "click: " + EXEC_URL[3:-3] + " }) }}"), 1320, 160)
+    bstop = wf.node("Stop: build failed", "n8n-nodes-base.stopAndError", 1,
+                    {"errorMessage": "VyOS image build failed: no router was touched (see the ntfy message)."}, 1540, 160)
+    existing = wf.node("Use an existing build", "n8n-nodes-base.code", 2, code(r"""
+const v = $input.first().json.image_version;
+if (!/^[0-9A-Za-z.+-]+$/.test(v || '')) throw new Error('set image_version (or build_new_image: true)');
+return [{ json: { version: v } }];
+"""), 660, 360)
+    image = wf.node("Image to roll out", "n8n-nodes-base.code", 2, code(r"""
+const p = $('Upgrade parameters (edit me)').first().json;
+return [{ json: { ...p, image_version: $input.first().json.version } }];
+"""), 2420, 200)
+    order = wf.node("Upgrade order", "n8n-nodes-base.ssh", 1, ssh("={{ 'vyos-order ' + $json.scope }}"), 2640, 200,
                     CRED_SSH)
     up = wf.node("Which VyOS hosts are up", "n8n-nodes-base.httpRequest", 4.2,
-                 prom_query('up{job="vyos-node"}'), 660, 200)
+                 prom_query('up{job="vyos-node"}'), 2860, 200)
     items = wf.node("Hosts → items", "n8n-nodes-base.code", 2, code(r"""
-const p = $('Upgrade parameters (edit me)').first().json;
+const p = $('Image to roll out').first().json;
 const ord = JSON.parse($('Upgrade order').first().json.stdout);
 const upNow = new Set(($input.first().json.data?.result || []).filter(r => r.value[1] === '1').map(r => r.metric.host));
 const skipped = ord.order.filter(o => !upNow.has(o.host)).map(o => o.host);
 $getWorkflowStaticData('global').lastSkipped = skipped;   // for the final report
 return ord.order.filter(o => upNow.has(o.host)).map((o, i) => ({ json: { ...p, ...o, index: i, skipped } }));
-"""), 880, 200)
-    loop = wf.node("One host at a time", "n8n-nodes-base.splitInBatches", 3, {"batchSize": 1, "options": {}},
-                   1100, 200)
+"""), 3080, 200)
+    X = 3080 + 220   # rollout part, shifted right of the build part
+    loop = wf.node("One host at a time", "n8n-nodes-base.splitInBatches", 3, {"batchSize": 1, "options": {}}, X, 200)
     hjob = wf.node("Job: upgrade this host", "n8n-nodes-base.code", 2, code(r"""
 const h = $input.first().json;
-return [{ json: { job: 'vyos-upgrade', args: [h.host, h.image_url], max_minutes: 45, poll_seconds: 30 } }];
-"""), 1320, 300)
-    hrun = run_lib(wf, "Upgrade on a0-nix", 1540, 300)
+return [{ json: { job: 'vyos-upgrade', args: [h.host, h.image_version], max_minutes: 45, poll_seconds: 30 } }];
+"""), X + 220, 300)
+    hrun = run_lib(wf, "Upgrade on a0-nix", X + 440, 300)
     ok = wf.node("Upgrade job ok?", "n8n-nodes-base.if", 2, if_([cond("={{ $json.state }}", "equals", "ok")]),
-                 1760, 300)
+                 X + 660, 300)
     settle = wf.node("Settle", "n8n-nodes-base.wait", 1.1,
                      {"amount": "={{ $('One host at a time').first().json.settle_seconds }}", "unit": "seconds"},
-                     1980, 200, webhookId=nid())
+                     X + 880, 200, webhookId=nid())
     gctx = wf.node("Gate context", "n8n-nodes-base.code", 2, code(r"""
 const h = $('One host at a time').first().json;
 const g = $getWorkflowStaticData('global');
 if (g.gateHost !== h.host) { g.gateHost = h.host; g.gateDeadline = Date.now() + h.gate_minutes * 60e3; }
 return [{ json: { ...h, deadline: g.gateDeadline } }];
-"""), 2200, 200)
+"""), X + 1100, 200)
     bgp = wf.node("Gate: BGP sessions", "n8n-nodes-base.httpRequest", 4.2,
-                  prom_query("={{ 'min(frr_bgp_peer_state{host=\"' + $json.host + '\"}) or vector(0)' }}"), 2420, 200)
+                  prom_query("={{ 'min(frr_bgp_peer_state{host=\"' + $json.host + '\"}) or vector(0)' }}"), X + 1320, 200)
     bfd = wf.node("Gate: BFD peers", "n8n-nodes-base.httpRequest", 4.2,
                   prom_query("={{ 'min(frr_bfd_peer_state{host=\"' + $('Gate context').first().json.host + '\"}) or vector(1)' }}"),
-                  2640, 200)
+                  X + 1540, 200)
     hup = wf.node("Gate: node_exporter up", "n8n-nodes-base.httpRequest", 4.2,
                   prom_query("={{ 'max(up{job=\"vyos-node\",host=\"' + $('Gate context').first().json.host + '\"}) or vector(0)' }}"),
-                  2860, 200)
+                  X + 1760, 200)
     ev = wf.node("Evaluate gate", "n8n-nodes-base.code", 2, code(r"""
 const c = $('Gate context').first().json;
 const val = n => Number($(n).first().json?.data?.result?.[0]?.value?.[1] ?? 0);
@@ -639,51 +713,66 @@ const bgp = val('Gate: BGP sessions'), bfd = val('Gate: BFD peers'), up = val('G
 // frr_bgp_peer_state: 1 = Established; the min over all peers of the host must be 1. BFD 1 = up (no BFD = 1).
 const healthy = bgp === 1 && bfd === 1 && up === 1;
 return [{ json: { ...c, healthy, expired: !healthy && Date.now() > c.deadline, gate: { bgp, bfd, up } } }];
-"""), 3080, 200)
+"""), X + 1980, 200)
     hl = wf.node("Healthy?", "n8n-nodes-base.if", 2, if_([cond("={{ $json.healthy }}", "true", None, "boolean")]),
-                 3300, 200)
+                 X + 2200, 200)
     exp = wf.node("Gate timed out?", "n8n-nodes-base.if", 2, if_([cond("={{ $json.expired }}", "true", None, "boolean")]),
-                  3520, 340)
+                  X + 2420, 340)
     retry = wf.node("Wait 30 s and re-check", "n8n-nodes-base.wait", 1.1, {"amount": 30, "unit": "seconds"},
-                    3740, 460, webhookId=nid())
+                    X + 2640, 460, webhookId=nid())
     canary = wf.node("Canary done → pause?", "n8n-nodes-base.if", 2, if_([
         cond("={{ $json.stage }}", "equals", "canary"),
-        cond("={{ $json.pause_after_canary }}", "true", None, "boolean")]), 3520, 60)
+        cond("={{ $json.pause_after_canary }}", "true", None, "boolean")]), X + 2420, 60)
     nonce = wf.node("Approval nonce", "n8n-nodes-base.code", 2, code(r"""
 const c = $input.first().json;
 return [{ json: { ...c, nonce: Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2) } }];
-"""), 3740, -40)
+"""), X + 2640, -40)
     ask = wf.node("ntfy: continue after canary?", "n8n-nodes-base.httpRequest", 4.2, ntfy(
         "={{ JSON.stringify({ topic: '" + TOPIC + "', priority: 4, tags: ['construction'], markdown: true, "
-        "title: 'VyOS canary ' + $json.host + ' healthy: continue?', "
+        "title: 'VyOS canary ' + $json.host + ' on ' + $json.image_version + ' healthy: continue?', "
         "message: 'Gate: BGP ' + $json.gate.bgp + ', BFD ' + $json.gate.bfd + ', up ' + $json.gate.up + '. Next: the rest of ' + $json.scope + '.', "
         "actions: [{ action: 'http', label: 'Continue', url: $execution.resumeUrl + '?decision=continue&nonce=' + $json.nonce, method: 'POST', clear: true },"
         "{ action: 'http', label: 'Stop', url: $execution.resumeUrl + '?decision=stop&nonce=' + $json.nonce, method: 'POST', clear: true }] }) }}"),
-        3960, -40)
+        X + 2860, -40)
     wait = wf.node("Wait for go (12 h)", "n8n-nodes-base.wait", 1.1,
                    {"resume": "webhook", "httpMethod": "POST", "limitWaitTime": True, "limitType": "afterTimeInterval",
-                    "resumeAmount": 12, "resumeUnit": "hours", "options": {}}, 4180, -40, webhookId=nid())
+                    "resumeAmount": 12, "resumeUnit": "hours", "options": {}}, X + 3080, -40, webhookId=nid())
     go = wf.node("Go?", "n8n-nodes-base.if", 2, if_([
         cond("={{ $json.query?.decision }}", "equals", "continue"),
-        cond("={{ $json.query?.nonce }}", "equals", "={{ $('Approval nonce').first().json.nonce }}")]), 4400, -40)
-    nxt = wf.node("Next host", "n8n-nodes-base.noOp", 1, {}, 4620, 140)
+        cond("={{ $json.query?.nonce }}", "equals", "={{ $('Approval nonce').first().json.nonce }}")]), X + 3300, -40)
+    nxt = wf.node("Next host", "n8n-nodes-base.noOp", 1, {}, X + 3520, 140)
     stopped = wf.node("Stopped by you / expired", "n8n-nodes-base.stopAndError", 1,
-                      {"errorMessage": "Rollout stopped after the canary (decision: stop, expired, or bad nonce)."}, 4620, -140)
+                      {"errorMessage": "Rollout stopped after the canary (decision: stop, expired, or bad nonce)."},
+                      X + 3520, -140)
     page = wf.node("ntfy: rollout STOPPED", "n8n-nodes-base.httpRequest", 4.2, ntfy(
         "={{ JSON.stringify({ topic: '" + TOPIC + "', priority: 5, tags: ['rotating_light'], markdown: true, "
         "title: 'VyOS rollout STOPPED at ' + ($json.host || $('One host at a time').first().json.host), "
         "message: ($json.gate ? 'Health gate failed: BGP ' + $json.gate.bgp + ', BFD ' + $json.gate.bfd + ', up ' + $json.gate.up : "
         "'Upgrade job ' + $json.state + ': ' + JSON.stringify($json.result || {}).slice(0, 600)) + "
-        "'\\nThe remaining hosts were NOT touched.', click: " + EXEC_URL[3:-3] + " }) }}"), 3740, 640)
+        "'\\nThe remaining hosts were NOT touched.', click: " + EXEC_URL[3:-3] + " }) }}"), X + 2640, 640)
     fail = wf.node("Stop rollout", "n8n-nodes-base.stopAndError", 1,
                    {"errorMessage": "VyOS rollout stopped: upgrade job or health gate failed (see the ntfy message)."},
-                   3960, 640)
+                   X + 2860, 640)
     done = wf.node("ntfy: rollout complete", "n8n-nodes-base.httpRequest", 4.2, ntfy(
         "={{ JSON.stringify({ topic: '" + TOPIC + "', priority: 3, tags: ['white_check_mark'], "
-        "title: 'VyOS rollout complete (' + $('Upgrade parameters (edit me)').first().json.scope + ')', "
+        "title: 'VyOS rollout complete: ' + $('Image to roll out').first().json.image_version + ' (' + $('Image to roll out').first().json.scope + ')', "
         "message: $input.all().length + ' hosts upgraded and healthy. Skipped (down at start): ' + "
-        "(($getWorkflowStaticData('global').lastSkipped || []).join(', ') || 'none') }) }}"), 1320, 60)
-    wf.chain(man, params, order, up, items, loop)
+        "(($getWorkflowStaticData('global').lastSkipped || []).join(', ') || 'none') }) }}"), X + 220, 60)
+    # build part
+    wf.chain(man, params, bq)
+    wf.link(bq, bjob, 0)
+    wf.link(bq, existing, 1)
+    wf.chain(bjob, brun, bok)
+    wf.link(bok, bsum, 0)
+    wf.link(bok, bfail, 1)
+    wf.chain(bfail, bstop)
+    wf.chain(bsum, bask, bwait, bgo)
+    wf.link(bgo, built, 0)
+    wf.link(bgo, bnot, 1)
+    wf.chain(built, image)
+    wf.chain(existing, image)
+    # rollout part
+    wf.chain(image, order, up, items, loop)
     wf.link(loop, done, 0)          # output 0 = done
     wf.link(loop, hjob, 1)          # output 1 = loop
     wf.chain(hjob, hrun, ok)

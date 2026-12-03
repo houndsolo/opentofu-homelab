@@ -4,7 +4,7 @@
   "active": false,
   "nodes": [
     {
-      "id": "2bc26fe3-f837-44a7-a6d4-022839150079",
+      "id": "c19d60c6-8e55-49c9-8bb3-c5e25819550f",
       "name": "Note 0",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
@@ -20,7 +20,7 @@
       }
     },
     {
-      "id": "945e1bbf-f5a9-4234-9480-da0e406a20f0",
+      "id": "3318aea5-32d1-40c7-b30c-7e93f0380785",
       "name": "Alertmanager webhook",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
@@ -43,10 +43,10 @@
           "name": "Alertmanager → n8n webhook token"
         }
       },
-      "webhookId": "0b56e8cc-f21a-4ca7-a69b-aa38d6cea93a"
+      "webhookId": "0a44ac2d-0c5e-4d8e-a4ae-0102bfb30cf5"
     },
     {
-      "id": "a7a9266e-0f16-41c9-81c0-fa36767d371c",
+      "id": "284d612a-6a05-4733-b779-1c2d850f1292",
       "name": "Split, drop noise, dedupe",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -61,7 +61,7 @@
       }
     },
     {
-      "id": "408cb458-5122-41b1-8d86-ca3b3a2031b8",
+      "id": "efc42183-3a19-43f9-9045-bf71dfa70464",
       "name": "Firing?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
@@ -79,7 +79,7 @@
           },
           "conditions": [
             {
-              "id": "f5097704-f2a5-4eb9-a566-94c78c9b3ec5",
+              "id": "798fe2a9-5c7f-4937-bdcf-a5aac1b26f1b",
               "leftValue": "={{ $json.status }}",
               "operator": {
                 "type": "string",
@@ -95,7 +95,7 @@
       }
     },
     {
-      "id": "7c4e7743-d283-47c0-9324-eac16c97de63",
+      "id": "c63e7910-8e97-44eb-97f6-6b96ab709c01",
       "name": "Local LLM: likely cause + first checks",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -117,7 +117,7 @@
       "retryOnFail": false
     },
     {
-      "id": "906eb6d8-8bf1-41e3-87e8-064fa764145b",
+      "id": "fee7d5bb-2bd6-4f6d-a885-3968781918f7",
       "name": "Format firing",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -132,7 +132,7 @@
       }
     },
     {
-      "id": "227a03dc-a75c-49dd-a8b4-2de5d6d2f126",
+      "id": "e0d7a902-b9aa-4c4b-a424-11510cef77e0",
       "name": "Format resolved",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -147,7 +147,7 @@
       }
     },
     {
-      "id": "71195e69-69e0-4221-8b80-987a91ffcbf9",
+      "id": "2c92cae8-08f7-4d63-b9fd-9c640095618e",
       "name": "ntfy: alert",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,

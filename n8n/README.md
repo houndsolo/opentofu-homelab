@@ -7,13 +7,13 @@ credentials resolve after an import). Edit the builder, not the JSON or the n8n 
 | Workflow (id) | Trigger | Does | Writes? |
 |---|---|---|---|
 | lib · a0-nix job (start + wait) (`lylatLibJobWait1`) | called by the others | starts a runner job on a0-nix, polls `status` until done | no (passes through) |
-| infra · nightly drift check (`lylatDriftCheck1`) | 04:30 daily, manual | `tofu plan` of every root (main as committed) vs reality; ntfy on drift/failure, Monday heartbeat | no |
+| infra · nightly drift check (`lylatDriftCheck1`) | 04:30 daily (America/New_York), manual | `tofu plan` of every root (main as committed) vs reality; greatfox resources left out when greatfox is off; ntfy on drift/failure, Monday heartbeat | no |
 | alerts · Alertmanager webhook → triage → ntfy (`lylatAlertTriage`) | POST /webhook/alertmanager | drops known noise, dedupes, local-LLM "first look", ntfy by severity | no |
 | change · Forgejo PR → plan → approve → apply (`lylatChangePipe1`) | Forgejo PR webhook, manual | plan the PR's roots, comment on the PR, ntfy approve/reject, merge, apply the approved plan, post-check | **yes** (runner job `apply`, off by default) |
-| upgrade · VyOS rolling (canary → fabric) (`lylatVyosUpgrade`) | manual | order from the runner, skip hosts that are down, upgrade one host at a time, BGP/BFD/up gate, pause after the canary | **yes** (runner job `vyos-upgrade`, a stub, off) |
+| upgrade · VyOS build + rolling upgrade (`lylatVyosUpgrade`) | manual | build the patched generic image on vyos-build-vm (`tooling/vyos-image`, runner job `vyos-build`) and publish it to cephfs, ntfy go/stop, then order from the runner, skip hosts that are down, one host at a time, BGP/BFD/up gate, pause after the canary | build: cephfs files only; upgrade: **yes** (runner job `vyos-upgrade`, not implemented, off) |
 | watch · upstream releases → digest (`lylatReleaseWatch`) | 08:15 daily, manual | pinned versions vs GitHub/MikroTik, report each new version once, local-LLM release-note summary | no |
 
-All are imported **inactive**. Activate in the UI (or `n8n update:workflow --id=<id> --active=true` + restart).
+Published (active): lib, nightly drift check. The rest are imported **inactive**. Activate in the UI (or `n8n update:workflow --id=<id> --active=true` + restart).
 
 ## Building blocks
 
@@ -64,5 +64,5 @@ Static data (dedupe memory) isn't kept for CLI runs: a CLI run reports everythin
    `https://n8n.lylat.space/webhook/forgejo-pr`, Authorization header `Bearer <forgejo-webhook.token>`), protect the
    ntfy topic, then `echo apply >> ~/.config/lylat/n8n-jobs.enable` on a0-nix and activate the workflow.
 2. `alerts`: Alertmanager webhook receiver (see the note in the workflow), activate.
-3. `vyos`: implement `run_vyos_upgrade` in the runner first (image on the host, `add system image`, reboot,
-   wait for SSH), then enable `vyos-upgrade`.
+3. `vyos`: the build half works (`build_new_image: true`). Implement `run_vyos_upgrade` in the runner (ISO from
+   cephfs to the router, `add system image`, reboot, wait for SSH), then enable `vyos-upgrade`.

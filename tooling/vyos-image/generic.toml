@@ -1,0 +1,2 @@
+image_format = ["qcow2", "iso"]
+packages = ["qemu-guest-agent", "cloud-init", "ifupdown", "cloud-utils"]

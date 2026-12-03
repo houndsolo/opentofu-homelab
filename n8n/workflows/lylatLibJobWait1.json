@@ -4,7 +4,7 @@
   "active": false,
   "nodes": [
     {
-      "id": "ae6d79ed-28be-4b66-b402-890f50758b0d",
+      "id": "5da433ec-afbb-4d47-a563-d2a1d38cbbf1",
       "name": "Note 0",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
@@ -13,14 +13,14 @@
         -80
       ],
       "parameters": {
-        "content": "## a0-nix job: start, then poll until it finishes\nCalled by the other workflows (Execute Workflow node, workflow id `lylatLibJobWait1`) with ONE item:\n\n```json\n{ \"job\": \"drift\", \"args\": [\"miner-vms\"], \"max_minutes\": 90, \"poll_seconds\": 30 }\n```\n\n1. **Start job** runs `start <job> <args>` through the forced-command runner on a0-nix\n   (`~/n8n-jobs/lylat-job`, repo `tooling/n8n-jobs/`). It answers at once with a run id; the job itself\n   runs detached on a0-nix, so an ssh drop or an n8n restart never kills a half-done plan/apply.\n2. **Poll status** every `poll_seconds` until the state isn't `running` or `max_minutes` passed.\n3. Returns `{ run, state, result, log_tail, elapsed, timed_out }`.\n   state: `ok` (nothing to do) · `changes` (plan has changes) · `failed` · `refused` (guarded job disabled,\n   main dirty, ...) · `running` + `timed_out: true`.\n\nGuarded jobs (`apply`, `vyos-upgrade`) only run when listed in `~/.config/lylat/n8n-jobs.enable` on a0-nix:\nthe owner switches them on there, never from n8n.",
+        "content": "## a0-nix job: start, then poll until it finishes\nCalled by the other workflows (Execute Workflow node, workflow id `lylatLibJobWait1`) with ONE item:\n\n```json\n{ \"job\": \"drift\", \"args\": [\"miner-vms\"], \"max_minutes\": 90, \"poll_seconds\": 30 }\n```\n\n1. **Start job** runs `start <job> <args>` through the forced-command runner on a0-nix\n   (`~/n8n-jobs/lylat-job`, repo `tooling/n8n-jobs/`). It answers at once with a run id; the job itself\n   runs detached on a0-nix, so an ssh drop or an n8n restart never kills a half-done plan/apply.\n2. **Poll status** every `poll_seconds` until the state isn't `running` or `max_minutes` passed.\n3. Returns `{ run, state, result, log_tail, elapsed, timed_out }`.\n   state: `ok` (nothing to do) · `changes` (plan has changes) · `failed` · `refused` (guarded job disabled,\n   main dirty, ...) · `running` + `timed_out: true`.\n\n`vyos-build` (patched VyOS image on vyos-build-vm, ~1 h) is not guarded: it touches no router and no tofu state.\nGuarded jobs (`apply`, `vyos-upgrade`) only run when listed in `~/.config/lylat/n8n-jobs.enable` on a0-nix:\nthe owner switches them on there, never from n8n.",
         "width": 520,
         "height": 520,
         "color": 5
       }
     },
     {
-      "id": "815f4daf-eea7-4a93-b2db-d67c2da52250",
+      "id": "f27f0ac5-1a58-4b5e-9ac3-9803359b7a83",
       "name": "Called by another workflow",
       "type": "n8n-nodes-base.executeWorkflowTrigger",
       "typeVersion": 1,
@@ -31,7 +31,7 @@
       "parameters": {}
     },
     {
-      "id": "8c37e275-dbf0-461b-953d-880aad608d26",
+      "id": "c7a2af16-e992-46e6-bbac-45062b620c1f",
       "name": "Validate input",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -42,11 +42,11 @@
       "parameters": {
         "mode": "runOnceForAllItems",
         "language": "javaScript",
-        "jsCode": "// One job per call. Arguments are plain words (the runner rejects anything a shell could misread).\nconst i = $input.first().json;\nconst jobs = ['drift', 'plan', 'apply', 'vyos-upgrade'];\nif (!jobs.includes(i.job)) throw new Error(`unknown job \"${i.job}\" (allowed: ${jobs.join(', ')})`);\nconst args = (i.args || []).map(String);\nfor (const a of args) if (!/^[A-Za-z0-9._:\\/@+=-]{1,300}$/.test(a)) throw new Error(`bad argument ${a}`);\nconst maxMinutes = Number(i.max_minutes || 60);\nreturn [{ json: {\n  job: i.job, args,\n  command: ['start', i.job, ...args].join(' '),\n  poll_seconds: Number(i.poll_seconds || 30),\n  deadline: Date.now() + maxMinutes * 60 * 1000,\n  max_minutes: maxMinutes,\n}}];\n"
+        "jsCode": "// One job per call. Arguments are plain words (the runner rejects anything a shell could misread).\nconst i = $input.first().json;\nconst jobs = ['drift', 'plan', 'apply', 'vyos-build', 'vyos-upgrade'];\nif (!jobs.includes(i.job)) throw new Error(`unknown job \"${i.job}\" (allowed: ${jobs.join(', ')})`);\nconst args = (i.args || []).map(String);\nfor (const a of args) if (!/^[A-Za-z0-9._:\\/@+=-]{1,300}$/.test(a)) throw new Error(`bad argument ${a}`);\nconst maxMinutes = Number(i.max_minutes || 60);\nreturn [{ json: {\n  job: i.job, args,\n  command: ['start', i.job, ...args].join(' '),\n  poll_seconds: Number(i.poll_seconds || 30),\n  deadline: Date.now() + maxMinutes * 60 * 1000,\n  max_minutes: maxMinutes,\n}}];\n"
       }
     },
     {
-      "id": "1186f4bd-18fe-4677-a1d1-38126486e198",
+      "id": "dde5ffee-cf48-4af9-8e34-1d77d5e255b6",
       "name": "Start job",
       "type": "n8n-nodes-base.ssh",
       "typeVersion": 1,
@@ -67,7 +67,7 @@
       }
     },
     {
-      "id": "a7c251fe-c934-4984-a182-edea8505ef81",
+      "id": "0e5d2876-c8b0-4728-b9c6-f5e06b9b26a0",
       "name": "Parse start",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -82,7 +82,7 @@
       }
     },
     {
-      "id": "383243a2-49bf-43a6-a2f3-35f327b7d7ac",
+      "id": "d297b4e3-e241-41e0-9c45-660bb07b5450",
       "name": "Started?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
@@ -100,7 +100,7 @@
           },
           "conditions": [
             {
-              "id": "ae992d46-ebcb-4575-a3b0-7922ee09dd6a",
+              "id": "17a37982-3017-430d-9e7b-174f1d3951a2",
               "leftValue": "={{ $json.run }}",
               "operator": {
                 "type": "string",
@@ -117,7 +117,7 @@
       }
     },
     {
-      "id": "1d8e4779-274e-49d8-b2c8-b9f51b9430cd",
+      "id": "70bffa03-bc27-4db5-a19b-014545017dbb",
       "name": "Wait poll interval",
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
@@ -129,10 +129,10 @@
         "amount": "={{ $json.poll_seconds }}",
         "unit": "seconds"
       },
-      "webhookId": "f86f9a0e-5046-47df-b5c1-a831ecd3782f"
+      "webhookId": "2b58fcaf-93db-47f4-9b68-3e7faa0a7cf1"
     },
     {
-      "id": "283536ec-e1a4-4c5c-befe-023e5b60fba6",
+      "id": "3d93ae2c-5221-431f-80e2-bce3f1ef3bef",
       "name": "Poll status",
       "type": "n8n-nodes-base.ssh",
       "typeVersion": 1,
@@ -153,7 +153,7 @@
       }
     },
     {
-      "id": "0a374581-cfa0-409f-bd91-40c0e75deb24",
+      "id": "640e34f7-df9c-4eb2-902a-51bb81df1986",
       "name": "Parse status",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -168,7 +168,7 @@
       }
     },
     {
-      "id": "39b76602-e6e8-4989-a348-c37acfb9f513",
+      "id": "21b3a673-789e-4b0f-b18a-b22c1bc06ea9",
       "name": "Still running?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
@@ -186,7 +186,7 @@
           },
           "conditions": [
             {
-              "id": "3db28b73-4caf-4972-a242-90914e9652e6",
+              "id": "6ac12604-a5b6-472c-b3a6-ce76602fb7b4",
               "leftValue": "={{ $json.state }}",
               "operator": {
                 "type": "string",
@@ -195,7 +195,7 @@
               "rightValue": "running"
             },
             {
-              "id": "f68a13ca-b7be-44a0-b14d-a32a90cf0e4c",
+              "id": "f99bc113-9101-4767-a33c-bf2c41d4b9bf",
               "leftValue": "={{ $json.timed_out }}",
               "operator": {
                 "type": "boolean",
@@ -212,7 +212,7 @@
       }
     },
     {
-      "id": "601c5535-1aa0-4903-ab82-45eccd50d4eb",
+      "id": "c9b7b8d7-17ea-4b87-96bb-2ace94a1a4fd",
       "name": "Return result",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,

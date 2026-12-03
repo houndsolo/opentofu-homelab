@@ -1,27 +1,27 @@
 {
   "id": "lylatVyosUpgrade",
-  "name": "upgrade · VyOS rolling (canary → fabric)",
+  "name": "upgrade · VyOS build + rolling upgrade (canary → fabric)",
   "active": false,
   "nodes": [
     {
-      "id": "99dbebe3-08cc-4344-82f7-7fd291966339",
+      "id": "23ee2177-0488-4f11-aab9-d00e338a3d60",
       "name": "Note 0",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        -620,
-        -160
+        -680,
+        -360
       ],
       "parameters": {
-        "content": "## VyOS rolling upgrade: canary first, health gate after every host\nManual only (no schedule: you pick the image and the time).\n\n1. **Upgrade parameters**: image URL (built on vyos-build-vm or a nightly), scope `fabric` | `services` |\n   `fw-wan`, pause after the canary, settle time, gate timeout.\n2. **Upgrade order** from the runner (`vyos-order <scope>`): leaf-11 (canary) → VTEP leaves 12-17, 20 →\n   external leaves 18, 42, 19 one at a time; services = dhcp02 then dhcp01; fw-wan alone, in its own window.\n3. Hosts that are **down right now** (greatfox → leaf-20) are skipped and listed in the final report.\n4. Per host: runner `start vyos-upgrade <host> <image>` → settle → **gate** until healthy or timeout:\n   every BGP session Established (`frr_bgp_peer_state`), BFD up, node_exporter up. A failed gate stops the\n   rollout (StopAndError) and pages you: the rest of the fabric stays on the old image.\n5. After the canary: ntfy Approve / Stop before touching the next host.\n\n**Not live yet:** the runner's `vyos-upgrade` job is a stub that answers `refused` until the image build and\nthe `add system image` + reboot procedure are wired in and `vyos-upgrade` is enabled in\n`~/.config/lylat/n8n-jobs.enable`. Running this now shows the order and the gates, and stops at the first host.",
-        "width": 560,
-        "height": 640,
+        "content": "## VyOS: build the patched image, then roll it out (canary first, health gate after every host)\nManual only: you pick the time. Parameters in **Upgrade parameters**.\n\n**A. Build** (`build_new_image: true`, ~1 h): runner job `vyos-build` on a0-nix starts VM 150 vyos-build-vm if\nit's off, copies `tooling/vyos-image/` over and runs `build.sh`: fresh vyos-build `rolling` → checks which of our\nfixes upstream already has → flavor **generic** (`generic.toml`: iso + qcow2, cloud-init, guest agent; `add\nsystem image` refuses any other flavor) → kernel with **b853b94** (IPv6 onlink nexthop, needed for IPv6-VTEP D-VNI\nroutes; skipped automatically once the pinned kernel has it) → `build-vyos-image --version 1.5-rolling-<ts>\ngeneric` → verifies the ISO (version.json flavor generic, vmlinuz = patched kernel, frr ≥ 10.7.1 inside) →\npublishes iso to `cephfs:import/` + `cephfs:iso/`, qcow2 to `cephfs:import/` (sha256 checked) → shuts VM 150 down\nagain. Patch list and why: `tooling/vyos-image/README.md`. Never changes `vm_images.vyos.import_image`.\nThen an ntfy **Roll out / Stop** with the manifest. (`build_new_image: false` + `image_version` reuses a build.)\n\n**B. Rollout**: order from the runner (`vyos-order <scope>`): leaf-11 canary → VTEP leaves 12-17, 20 → external\nleaves 18, 42, 19 one at a time; services = dhcp02 then dhcp01; fw-wan alone. Hosts down right now (greatfox →\nleaf-20) are skipped. Per host: `start vyos-upgrade <host> <version>` → settle → gate until healthy or timeout\n(all BGP sessions Established, BFD up, node_exporter up). A failed gate stops everything and pages you. After the\ncanary: ntfy Continue / Stop.\n\n**Not live yet:** `vyos-upgrade` in the runner answers `refused` (not implemented, and guarded by\n`~/.config/lylat/n8n-jobs.enable`). The build half works today.",
+        "width": 620,
+        "height": 820,
         "color": 6
       }
     },
     {
-      "id": "0a8178cb-5ed5-406d-b72d-7e695d0f8938",
-      "name": "Start rollout (manual)",
+      "id": "bcc148d5-1119-4f77-ae47-c38cc52147b4",
+      "name": "Start (manual)",
       "type": "n8n-nodes-base.manualTrigger",
       "typeVersion": 1,
       "position": [
@@ -31,7 +31,7 @@
       "parameters": {}
     },
     {
-      "id": "c033f7b9-9f43-4d0b-8298-6abe807d4589",
+      "id": "0993d3e9-1db5-44fc-b0b9-9b54dd5df8f2",
       "name": "Upgrade parameters (edit me)",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -42,16 +42,311 @@
       "parameters": {
         "mode": "runOnceForAllItems",
         "language": "javaScript",
-        "jsCode": "return [{ json: {\n  image_url: 'https://github.com/vyos/vyos-nightly-build/releases/download/2026.12.03-0022-rolling/vyos-2026.12.03-0022-rolling-generic-amd64.iso',\n  scope: 'fabric',            // fabric | services | fw-wan\n  pause_after_canary: true,   // ntfy approval after leaf-11 before the rest\n  settle_seconds: 120,        // after the job reports done: BGP/BFD/EVPN need a moment\n  gate_minutes: 10,           // how long the health gate may take before the rollout stops\n}}];\n"
+        "jsCode": "return [{ json: {\n  build_new_image: true,      // false: roll out an image that's already built + published (image_version)\n  image_version: '',          // e.g. '1.5-rolling-202611140411' (cephfs iso/vyos-<version>-generic-amd64.iso)\n  scope: 'fabric',            // fabric | services | fw-wan\n  pause_after_canary: true,   // ntfy approval after leaf-11 before the rest\n  settle_seconds: 120,        // after the job reports done: BGP/BFD/EVPN need a moment\n  gate_minutes: 10,           // how long the health gate may take before the rollout stops\n}}];\n"
       }
     },
     {
-      "id": "41b06579-845a-4535-95f3-074d5f6ee823",
+      "id": "3b9a2661-a6f2-4ef8-a4be-8b647017a843",
+      "name": "Build a new image?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        440,
+        200
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "57b48382-13b3-4ad0-b96e-ae5a6549a0f9",
+              "leftValue": "={{ $json.build_new_image }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "47743462-fe0b-4cbb-beee-eb54082877fd",
+      "name": "Job: build image",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        40
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// version left empty: the runner names it 1.5-rolling-<UTC yyyymmddHHMM> like every image in the fleet\nreturn [{ json: { job: 'vyos-build', args: [], max_minutes: 210, poll_seconds: 120 } }];\n"
+      }
+    },
+    {
+      "id": "e8aea4db-eeb3-4dda-b1e4-8499646f2ed5",
+      "name": "Build on vyos-build-vm",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        880,
+        40
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "lylatLibJobWait1",
+          "mode": "id"
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "742ec1ad-d3e3-4cf4-b55f-7f7012621364",
+      "name": "Build ok?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        40
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "e6e3ef64-14a3-402e-9c54-d92c35f6e629",
+              "leftValue": "={{ $json.state }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": "ok"
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "0d7a15a5-0a83-4622-8496-0f88141289c1",
+      "name": "Image summary + nonce",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        -60
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const r = $input.first().json.result;\nconst m = r.manifest;\nconst pk = m.packages || {};\nconst kernelPkg = Object.keys(pk).find(k => k.startsWith('linux-image')) || '?';\nreturn [{ json: {\n  version: r.version, manifest: m, published: r.published,\n  nonce: Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2),\n  text: [\n    `**${r.version}** (flavor ${m.flavor}), vyos-build ${m.vyos_build_commit}`,\n    `kernel ${m.kernel}: patches ${(m.kernel_patches || []).join(', ') || 'none (upstream has the fix)'}`,\n    `${kernelPkg} ${pk[kernelPkg] || ''} · frr ${pk.frr || '?'} · vyos-1x ${pk['vyos-1x'] || '?'}`,\n    `iso sha256 ${m.iso.sha256.slice(0, 16)}…`,\n    `published: ${(r.published || []).join(', ')}`,\n  ].join('\\n'),\n}}];\n"
+      }
+    },
+    {
+      "id": "417f587d-d885-44f9-8f23-5c568ec92311",
+      "name": "ntfy: image built, roll out?",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1540,
+        -60
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://ntfy.lylat.space",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ topic: 'lylat-ops', priority: 4, tags: ['package'], markdown: true, title: 'VyOS image built: roll out to ' + $('Upgrade parameters (edit me)').first().json.scope + '?', message: $json.text, actions: [{ action: 'http', label: 'Roll out', url: $execution.resumeUrl + '?decision=continue&nonce=' + $json.nonce, method: 'POST', clear: true },{ action: 'http', label: 'Stop', url: $execution.resumeUrl + '?decision=stop&nonce=' + $json.nonce, method: 'POST', clear: true }] }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      }
+    },
+    {
+      "id": "7f99a8c7-696b-4c4a-8dcb-f05101eaab1d",
+      "name": "Wait for rollout go (24 h)",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1760,
+        -60
+      ],
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 24,
+        "resumeUnit": "hours",
+        "options": {}
+      },
+      "webhookId": "4d62ae88-745f-42a1-b590-598079b39703"
+    },
+    {
+      "id": "a31d6db3-ccf9-4836-ace4-497930fbbff3",
+      "name": "Roll out?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1980,
+        -60
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "a3703c03-8666-443f-b12e-2d49503b3218",
+              "leftValue": "={{ $json.query?.decision }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": "continue"
+            },
+            {
+              "id": "3d86f6b0-dc94-4e66-8ea5-8379eb52df58",
+              "leftValue": "={{ $json.query?.nonce }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": "={{ $('Image summary + nonce').first().json.nonce }}"
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "01775cd8-b28b-4e5f-a408-109a9e08816b",
+      "name": "Built, not rolled out",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        2200,
+        -160
+      ],
+      "parameters": {
+        "errorMessage": "Image built and published, rollout not approved (stop, expired, or bad nonce)."
+      }
+    },
+    {
+      "id": "503fabde-851e-4adf-9efa-f2b3ed82fbf5",
+      "name": "Use the new build",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2200,
+        40
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "return [{ json: { version: $('Image summary + nonce').first().json.version } }];\n"
+      }
+    },
+    {
+      "id": "d9413240-b6d2-4db2-b2cc-6465c5de28fd",
+      "name": "ntfy: build FAILED",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        160
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://ntfy.lylat.space",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ topic: 'lylat-ops', priority: 4, tags: ['x'], markdown: true, title: 'VyOS image build ' + $json.state + ($json.timed_out ? ' (timed out)' : ''), message: ((($json.result || {}).error) || '') + '\\n```\\n' + ((($json.result || {}).build_log_tail) || $json.log_tail || []).slice(-12).join('\\n') + '\\n```', click:  'https://n8n.lylat.space/workflow/' + $workflow.id + '/executions/' + $execution.id }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      }
+    },
+    {
+      "id": "5e87fb2d-e7f3-45a7-b9ed-7fc916b8f960",
+      "name": "Stop: build failed",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        1540,
+        160
+      ],
+      "parameters": {
+        "errorMessage": "VyOS image build failed: no router was touched (see the ntfy message)."
+      }
+    },
+    {
+      "id": "c33171c3-6af6-43d1-9951-a0f9fd2d3629",
+      "name": "Use an existing build",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        360
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const v = $input.first().json.image_version;\nif (!/^[0-9A-Za-z.+-]+$/.test(v || '')) throw new Error('set image_version (or build_new_image: true)');\nreturn [{ json: { version: v } }];\n"
+      }
+    },
+    {
+      "id": "e6311e8a-beeb-4aa0-a861-ab0e9788fa7b",
+      "name": "Image to roll out",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2420,
+        200
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const p = $('Upgrade parameters (edit me)').first().json;\nreturn [{ json: { ...p, image_version: $input.first().json.version } }];\n"
+      }
+    },
+    {
+      "id": "823627c9-db59-49a7-a0a9-941cb45c1430",
       "name": "Upgrade order",
       "type": "n8n-nodes-base.ssh",
       "typeVersion": 1,
       "position": [
-        440,
+        2640,
         200
       ],
       "parameters": {
@@ -67,12 +362,12 @@
       }
     },
     {
-      "id": "a41d7896-5740-4081-9cc9-846336b2ac7a",
+      "id": "85222c8d-d877-4603-adb2-924be8931eba",
       "name": "Which VyOS hosts are up",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        660,
+        2860,
         200
       ],
       "parameters": {
@@ -93,27 +388,27 @@
       }
     },
     {
-      "id": "3d47646f-3616-4256-9168-baf7a8f3f617",
+      "id": "c61b6aa8-eb34-47b8-b808-24754c9e1898",
       "name": "Hosts → items",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        880,
+        3080,
         200
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
         "language": "javaScript",
-        "jsCode": "const p = $('Upgrade parameters (edit me)').first().json;\nconst ord = JSON.parse($('Upgrade order').first().json.stdout);\nconst upNow = new Set(($input.first().json.data?.result || []).filter(r => r.value[1] === '1').map(r => r.metric.host));\nconst skipped = ord.order.filter(o => !upNow.has(o.host)).map(o => o.host);\n$getWorkflowStaticData('global').lastSkipped = skipped;   // for the final report\nreturn ord.order.filter(o => upNow.has(o.host)).map((o, i) => ({ json: { ...p, ...o, index: i, skipped } }));\n"
+        "jsCode": "const p = $('Image to roll out').first().json;\nconst ord = JSON.parse($('Upgrade order').first().json.stdout);\nconst upNow = new Set(($input.first().json.data?.result || []).filter(r => r.value[1] === '1').map(r => r.metric.host));\nconst skipped = ord.order.filter(o => !upNow.has(o.host)).map(o => o.host);\n$getWorkflowStaticData('global').lastSkipped = skipped;   // for the final report\nreturn ord.order.filter(o => upNow.has(o.host)).map((o, i) => ({ json: { ...p, ...o, index: i, skipped } }));\n"
       }
     },
     {
-      "id": "04ff5c26-8803-4265-8730-cfc552f3d6f3",
+      "id": "5a3c4b7f-1652-4be0-81d5-5beba0067cae",
       "name": "One host at a time",
       "type": "n8n-nodes-base.splitInBatches",
       "typeVersion": 3,
       "position": [
-        1100,
+        3300,
         200
       ],
       "parameters": {
@@ -122,27 +417,27 @@
       }
     },
     {
-      "id": "e9dabad4-47d0-414b-a6ba-67a6435a74c8",
+      "id": "5aef37f5-3852-4cb2-b403-807ff8f424e2",
       "name": "Job: upgrade this host",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1320,
+        3520,
         300
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
         "language": "javaScript",
-        "jsCode": "const h = $input.first().json;\nreturn [{ json: { job: 'vyos-upgrade', args: [h.host, h.image_url], max_minutes: 45, poll_seconds: 30 } }];\n"
+        "jsCode": "const h = $input.first().json;\nreturn [{ json: { job: 'vyos-upgrade', args: [h.host, h.image_version], max_minutes: 45, poll_seconds: 30 } }];\n"
       }
     },
     {
-      "id": "f274d316-8d1f-4398-8494-cca0eaa61c15",
+      "id": "f2659e84-9d27-400d-8a28-ef13951f338d",
       "name": "Upgrade on a0-nix",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
       "position": [
-        1540,
+        3740,
         300
       ],
       "parameters": {
@@ -159,12 +454,12 @@
       }
     },
     {
-      "id": "7d57e998-1656-4909-a396-5c74a40808f0",
+      "id": "84aa30ea-d175-4959-b423-ec26f9910f81",
       "name": "Upgrade job ok?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
       "position": [
-        1760,
+        3960,
         300
       ],
       "parameters": {
@@ -177,7 +472,7 @@
           },
           "conditions": [
             {
-              "id": "ba263ddd-0299-40de-a9d1-d96f2cb06706",
+              "id": "6208d068-2645-40d0-9a66-0d1f05f904f5",
               "leftValue": "={{ $json.state }}",
               "operator": {
                 "type": "string",
@@ -193,27 +488,27 @@
       }
     },
     {
-      "id": "d182091f-f948-439b-9f1e-2169e74ecd56",
+      "id": "b5964e7d-acd6-4114-8550-0374fc51c8f8",
       "name": "Settle",
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
-        1980,
+        4180,
         200
       ],
       "parameters": {
         "amount": "={{ $('One host at a time').first().json.settle_seconds }}",
         "unit": "seconds"
       },
-      "webhookId": "5cccd98d-06a5-447f-8e9d-b3d9f0f764de"
+      "webhookId": "e656a97a-2433-4b40-a92e-efa8dc968553"
     },
     {
-      "id": "7e649c60-4d18-48e6-87dd-d8ef843e1def",
+      "id": "8351c4e2-ae1a-4e8b-8499-c130eead4bc3",
       "name": "Gate context",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2200,
+        4400,
         200
       ],
       "parameters": {
@@ -223,12 +518,12 @@
       }
     },
     {
-      "id": "2bc3a2f8-4999-44e4-a409-64b6b98b223f",
+      "id": "a7246394-d5ed-40d5-83c5-3305de7b5e5f",
       "name": "Gate: BGP sessions",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        2420,
+        4620,
         200
       ],
       "parameters": {
@@ -249,12 +544,12 @@
       }
     },
     {
-      "id": "47a89d98-eab6-4dda-a63c-42a2c6649ed6",
+      "id": "cecd7817-a434-4678-8d6c-45dc9d1dc60c",
       "name": "Gate: BFD peers",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        2640,
+        4840,
         200
       ],
       "parameters": {
@@ -275,12 +570,12 @@
       }
     },
     {
-      "id": "1658e2ce-6c3a-44a0-9a72-f7fc21a6c3e8",
+      "id": "1478b21a-2202-4310-8eab-02469ccbac2f",
       "name": "Gate: node_exporter up",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        2860,
+        5060,
         200
       ],
       "parameters": {
@@ -301,12 +596,12 @@
       }
     },
     {
-      "id": "f4c70b5a-195c-4ea2-b25e-ffbee20c055b",
+      "id": "97f622e3-727a-480d-b233-e2b2d4c35bde",
       "name": "Evaluate gate",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        3080,
+        5280,
         200
       ],
       "parameters": {
@@ -316,12 +611,12 @@
       }
     },
     {
-      "id": "19178325-2e7c-4e65-8dd8-17bc36e971b8",
+      "id": "613c5d1d-d59d-40b3-80e5-35768a71914c",
       "name": "Healthy?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
       "position": [
-        3300,
+        5500,
         200
       ],
       "parameters": {
@@ -334,7 +629,7 @@
           },
           "conditions": [
             {
-              "id": "eb4021c9-440e-4555-abc6-eb787cba38cb",
+              "id": "64b88d29-bb41-4ce3-9f7d-41229bda910b",
               "leftValue": "={{ $json.healthy }}",
               "operator": {
                 "type": "boolean",
@@ -351,12 +646,12 @@
       }
     },
     {
-      "id": "af918bcb-57db-469c-b503-be52f0d00cc2",
+      "id": "24fee92d-7afb-4a64-ae78-daf4f35c9b07",
       "name": "Gate timed out?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
       "position": [
-        3520,
+        5720,
         340
       ],
       "parameters": {
@@ -369,7 +664,7 @@
           },
           "conditions": [
             {
-              "id": "9bc32204-35f9-49ef-9af5-43f2c9de9065",
+              "id": "62827eab-5033-4444-89eb-23f7f454c10f",
               "leftValue": "={{ $json.expired }}",
               "operator": {
                 "type": "boolean",
@@ -386,27 +681,27 @@
       }
     },
     {
-      "id": "24074649-6232-4782-afa2-796c29b77890",
+      "id": "3f36f54b-c784-4cdb-97f1-069048c0e5ee",
       "name": "Wait 30 s and re-check",
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
-        3740,
+        5940,
         460
       ],
       "parameters": {
         "amount": 30,
         "unit": "seconds"
       },
-      "webhookId": "893e754e-4700-4701-bacc-9adce3cb3d83"
+      "webhookId": "89d5b4bb-3d3b-4843-a439-e43599afc821"
     },
     {
-      "id": "66d8fac0-5743-4169-99db-af1297f1eca3",
+      "id": "c81038b8-9908-403b-ab96-7bf05711b956",
       "name": "Canary done → pause?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
       "position": [
-        3520,
+        5720,
         60
       ],
       "parameters": {
@@ -419,7 +714,7 @@
           },
           "conditions": [
             {
-              "id": "9e895bf8-9df9-4c29-98ce-c539cac25666",
+              "id": "5905f465-a558-4f0d-931a-fb5f48e2003d",
               "leftValue": "={{ $json.stage }}",
               "operator": {
                 "type": "string",
@@ -428,7 +723,7 @@
               "rightValue": "canary"
             },
             {
-              "id": "9b914cb2-8eed-4646-b824-48d573c9ef07",
+              "id": "de47437d-8aa4-4d82-ad34-5d3205db8cc3",
               "leftValue": "={{ $json.pause_after_canary }}",
               "operator": {
                 "type": "boolean",
@@ -445,12 +740,12 @@
       }
     },
     {
-      "id": "c8c27505-097e-4a2e-94ec-4c01e975b991",
+      "id": "13f80991-194d-4c80-94c9-8e265edb11e8",
       "name": "Approval nonce",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        3740,
+        5940,
         -40
       ],
       "parameters": {
@@ -460,12 +755,12 @@
       }
     },
     {
-      "id": "cd77223e-e12e-4d3f-a6cb-216146f2c473",
+      "id": "f23386a1-1ed1-4e1e-96ff-d82107b1115f",
       "name": "ntfy: continue after canary?",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        3960,
+        6160,
         -40
       ],
       "parameters": {
@@ -473,19 +768,19 @@
         "url": "https://ntfy.lylat.space",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ topic: 'lylat-ops', priority: 4, tags: ['construction'], markdown: true, title: 'VyOS canary ' + $json.host + ' healthy: continue?', message: 'Gate: BGP ' + $json.gate.bgp + ', BFD ' + $json.gate.bfd + ', up ' + $json.gate.up + '. Next: the rest of ' + $json.scope + '.', actions: [{ action: 'http', label: 'Continue', url: $execution.resumeUrl + '?decision=continue&nonce=' + $json.nonce, method: 'POST', clear: true },{ action: 'http', label: 'Stop', url: $execution.resumeUrl + '?decision=stop&nonce=' + $json.nonce, method: 'POST', clear: true }] }) }}",
+        "jsonBody": "={{ JSON.stringify({ topic: 'lylat-ops', priority: 4, tags: ['construction'], markdown: true, title: 'VyOS canary ' + $json.host + ' on ' + $json.image_version + ' healthy: continue?', message: 'Gate: BGP ' + $json.gate.bgp + ', BFD ' + $json.gate.bfd + ', up ' + $json.gate.up + '. Next: the rest of ' + $json.scope + '.', actions: [{ action: 'http', label: 'Continue', url: $execution.resumeUrl + '?decision=continue&nonce=' + $json.nonce, method: 'POST', clear: true },{ action: 'http', label: 'Stop', url: $execution.resumeUrl + '?decision=stop&nonce=' + $json.nonce, method: 'POST', clear: true }] }) }}",
         "options": {
           "timeout": 15000
         }
       }
     },
     {
-      "id": "408e52ec-840d-46cc-a94e-c763e0418da9",
+      "id": "2bd25b1e-99ef-4cd7-a6ca-008e00b6da8a",
       "name": "Wait for go (12 h)",
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
-        4180,
+        6380,
         -40
       ],
       "parameters": {
@@ -497,15 +792,15 @@
         "resumeUnit": "hours",
         "options": {}
       },
-      "webhookId": "b7218b9b-5478-4d27-a5f1-13b296c04a18"
+      "webhookId": "083c347e-3e72-46a9-82c4-1a84ab698148"
     },
     {
-      "id": "b459bf5c-5b83-4f95-b185-77481bfbbadf",
+      "id": "c096b110-a1b6-4b3a-b06d-8df883b722eb",
       "name": "Go?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
       "position": [
-        4400,
+        6600,
         -40
       ],
       "parameters": {
@@ -518,7 +813,7 @@
           },
           "conditions": [
             {
-              "id": "3d6b0a03-162e-4a9d-b287-61d90d515714",
+              "id": "69ee7e5d-8667-43b5-a7ef-3fa7b72703b0",
               "leftValue": "={{ $json.query?.decision }}",
               "operator": {
                 "type": "string",
@@ -527,7 +822,7 @@
               "rightValue": "continue"
             },
             {
-              "id": "0279287f-c98a-4877-92ab-d48e5c13646a",
+              "id": "49aa1e6a-854e-4fe7-b80b-e2a102710177",
               "leftValue": "={{ $json.query?.nonce }}",
               "operator": {
                 "type": "string",
@@ -543,23 +838,23 @@
       }
     },
     {
-      "id": "ae790372-25b6-4d42-a7d2-3cc43cc592e4",
+      "id": "5bae3e42-265c-4a01-bead-1c1d5df6f4d2",
       "name": "Next host",
       "type": "n8n-nodes-base.noOp",
       "typeVersion": 1,
       "position": [
-        4620,
+        6820,
         140
       ],
       "parameters": {}
     },
     {
-      "id": "b6234e15-6567-4aef-9d81-2a351c4bcc4d",
+      "id": "bd035f54-86d3-4286-a3e7-a8e74f5818d8",
       "name": "Stopped by you / expired",
       "type": "n8n-nodes-base.stopAndError",
       "typeVersion": 1,
       "position": [
-        4620,
+        6820,
         -140
       ],
       "parameters": {
@@ -567,12 +862,12 @@
       }
     },
     {
-      "id": "b91d5b94-503b-42a3-bbe2-f62d1896b77b",
+      "id": "b54ecb68-47f3-43ad-841e-7dfc83fe3e3d",
       "name": "ntfy: rollout STOPPED",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        3740,
+        5940,
         640
       ],
       "parameters": {
@@ -587,12 +882,12 @@
       }
     },
     {
-      "id": "29a574e2-aa2a-4ff8-b4b2-28354c84fd40",
+      "id": "999419e2-f3ab-4c15-bfc4-ef98b5232210",
       "name": "Stop rollout",
       "type": "n8n-nodes-base.stopAndError",
       "typeVersion": 1,
       "position": [
-        3960,
+        6160,
         640
       ],
       "parameters": {
@@ -600,12 +895,12 @@
       }
     },
     {
-      "id": "2e82fd05-c1a9-49ed-a876-d50e0007a3a3",
+      "id": "e30c75b3-c664-4e86-9c47-cb2d91680ae5",
       "name": "ntfy: rollout complete",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1320,
+        3520,
         60
       ],
       "parameters": {
@@ -613,7 +908,7 @@
         "url": "https://ntfy.lylat.space",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ topic: 'lylat-ops', priority: 3, tags: ['white_check_mark'], title: 'VyOS rollout complete (' + $('Upgrade parameters (edit me)').first().json.scope + ')', message: $input.all().length + ' hosts upgraded and healthy. Skipped (down at start): ' + (($getWorkflowStaticData('global').lastSkipped || []).join(', ') || 'none') }) }}",
+        "jsonBody": "={{ JSON.stringify({ topic: 'lylat-ops', priority: 3, tags: ['white_check_mark'], title: 'VyOS rollout complete: ' + $('Image to roll out').first().json.image_version + ' (' + $('Image to roll out').first().json.scope + ')', message: $input.all().length + ' hosts upgraded and healthy. Skipped (down at start): ' + (($getWorkflowStaticData('global').lastSkipped || []).join(', ') || 'none') }) }}",
         "options": {
           "timeout": 15000
         }
@@ -621,7 +916,7 @@
     }
   ],
   "connections": {
-    "Start rollout (manual)": {
+    "Start (manual)": {
       "main": [
         [
           {
@@ -633,6 +928,159 @@
       ]
     },
     "Upgrade parameters (edit me)": {
+      "main": [
+        [
+          {
+            "node": "Build a new image?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build a new image?": {
+      "main": [
+        [
+          {
+            "node": "Job: build image",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Use an existing build",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Job: build image": {
+      "main": [
+        [
+          {
+            "node": "Build on vyos-build-vm",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build on vyos-build-vm": {
+      "main": [
+        [
+          {
+            "node": "Build ok?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build ok?": {
+      "main": [
+        [
+          {
+            "node": "Image summary + nonce",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "ntfy: build FAILED",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ntfy: build FAILED": {
+      "main": [
+        [
+          {
+            "node": "Stop: build failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Image summary + nonce": {
+      "main": [
+        [
+          {
+            "node": "ntfy: image built, roll out?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ntfy: image built, roll out?": {
+      "main": [
+        [
+          {
+            "node": "Wait for rollout go (24 h)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for rollout go (24 h)": {
+      "main": [
+        [
+          {
+            "node": "Roll out?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Roll out?": {
+      "main": [
+        [
+          {
+            "node": "Use the new build",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Built, not rolled out",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Use the new build": {
+      "main": [
+        [
+          {
+            "node": "Image to roll out",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Use an existing build": {
+      "main": [
+        [
+          {
+            "node": "Image to roll out",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Image to roll out": {
       "main": [
         [
           {

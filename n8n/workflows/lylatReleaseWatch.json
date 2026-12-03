@@ -4,7 +4,7 @@
   "active": false,
   "nodes": [
     {
-      "id": "e8007232-3d6b-4d09-ac7f-028c820f3b7a",
+      "id": "1a4652e8-7ca8-4b53-a100-d8405a7ee125",
       "name": "Note 0",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
@@ -20,7 +20,7 @@
       }
     },
     {
-      "id": "08a12b39-abe1-49ff-b86b-e2d5d9ea1ec9",
+      "id": "6205d374-d9c8-4482-acb4-c77be276c81b",
       "name": "Daily 08:15",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
@@ -40,7 +40,7 @@
       }
     },
     {
-      "id": "40eb7683-6408-42f0-ac27-50154a6a66fd",
+      "id": "d86517aa-bf27-43c9-b1c0-a812cf049249",
       "name": "Run now (manual)",
       "type": "n8n-nodes-base.manualTrigger",
       "typeVersion": 1,
@@ -51,7 +51,7 @@
       "parameters": {}
     },
     {
-      "id": "9674d93e-e0b5-4ebf-b885-6c96e11ebc10",
+      "id": "d4117270-6641-45bb-ad01-0e0371fda439",
       "name": "Pinned versions (a0-nix)",
       "type": "n8n-nodes-base.ssh",
       "typeVersion": 1,
@@ -72,7 +72,7 @@
       }
     },
     {
-      "id": "4105b821-96d2-4f5e-837b-3fe4b370dec3",
+      "id": "8841dfe6-5e65-4b12-ae97-381e042902cc",
       "name": "Components → items",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -87,7 +87,7 @@
       }
     },
     {
-      "id": "220c4665-a341-45bd-ac00-228edda3d29e",
+      "id": "50e5bcca-3ecb-4dc1-8563-8241d95c640d",
       "name": "Latest upstream release",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -129,7 +129,7 @@
       "onError": "continueRegularOutput"
     },
     {
-      "id": "1eb78422-72b7-4a83-92cd-74da2b791540",
+      "id": "01ba16b4-6cd5-40ea-8fb5-f9dffff53f89",
       "name": "Compare + only news",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -144,7 +144,7 @@
       }
     },
     {
-      "id": "09fbc461-8786-4888-b17b-a96e7501fae0",
+      "id": "c26f70bc-134b-47b8-9984-173a8ac3e348",
       "name": "Anything new?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
@@ -162,7 +162,7 @@
           },
           "conditions": [
             {
-              "id": "8cf66858-8650-46a1-9c65-80b6c1efdd0a",
+              "id": "4b088932-30c4-4804-b69b-bfe13f78487a",
               "leftValue": "={{ $json.name }}",
               "operator": {
                 "type": "string",
@@ -179,7 +179,7 @@
       }
     },
     {
-      "id": "db7d2c47-301b-46e3-b0bb-6edf46970ca5",
+      "id": "60f3dfa0-3d65-4e1d-a9e2-0aeb7808dcdd",
       "name": "Local LLM: what changed",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -200,7 +200,7 @@
       "onError": "continueRegularOutput"
     },
     {
-      "id": "85d4b0b6-8690-4002-910b-873568b2ce55",
+      "id": "a95099b2-a6f0-4b64-a55a-0a7ec831f048",
       "name": "Digest",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -215,7 +215,7 @@
       }
     },
     {
-      "id": "24463bb3-c2b1-4120-ba70-78b13b53aceb",
+      "id": "210d031f-42c5-4682-85bc-3ad794db4064",
       "name": "ntfy: release digest",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
