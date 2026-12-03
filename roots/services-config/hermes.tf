@@ -97,6 +97,9 @@ variable "hermes_settings" {
     plugins   = { enabled = ["herdr-agent-state"] }
     matrix    = { allowed_users = ["@houndsolo:matrix.lylat.space"] }
     browser   = { executable_path = "/usr/bin/chromium" }
+    # web_search -> the lab's SearXNG (https://searxng.lylat.space, roots/talos/manifests/searxng; SEARXNG_URL in each
+    # profile's .env). SearXNG can't extract pages, so web_extract stays on Firecrawl (keyless when selected).
+    web = { search_backend = "searxng", extract_backend = "firecrawl" }
   }
 }
 
