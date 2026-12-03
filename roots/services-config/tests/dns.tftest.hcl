@@ -258,7 +258,7 @@ run "alloy_journal_to_loki" {
     condition = (
       length(terraform_data.dns_alloy) == 2 &&
       sort(keys(local.alloy_parts)) == sort(["arr01", "bao01", "bao02", "bao03", "dns01", "dns02", "hermes01", "proxy01", "proxy02"]) &&
-      # Every Alloy VM pushes to Loki's telemetry VIP from its lylat-telemetry NIC (VLAN 1501, since 2026-11-14).
+      # Every Alloy VM pushes to Loki's telemetry VIP from its lylat-telemetry NIC (VLAN 1501).
       local.alloy_parts.dns01.files[1].path == "/etc/alloy/config.alloy" &&
       local.alloy_parts.dns01.files[1].content == templatefile("${path.module}/templates/alloy.config.alloy.tftpl", {
         host = "dns01", max_age = "12h", loki_urls = ["http://10.55.18.101:3100"]

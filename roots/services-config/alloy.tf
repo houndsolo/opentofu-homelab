@@ -1,8 +1,6 @@
 # Grafana Alloy on every service VM this root configures (local.monitored_service_vms): the journal (every
 # Quadlet container included) to Loki with the same labels as monitoring-config's VMs
-# (source="journal", host, unit, container, app, level). It replaced the rsyslog forwarder
-# (source="syslog", retired on every VM by 2026-11-14). Alloy's HTTP listener (/metrics,
-# /-/ready) is on the telemetry address (telemetry.tf scrape_ip), where monitoring-config's alloy job scrapes it
+# (source="journal", host, unit, container, app, level). Alloy's HTTP listener (/metrics, /-/ready) is on the telemetry address (telemetry.tf scrape_ip), where monitoring-config's alloy job scrapes it
 # (targets.alloy there; keep the port in step). The DNS VMs get it from terraform_data.dns_alloy
 # below, the others from their <role>-monitoring.tf deployment, so changing it never restarts a service.
 variable "alloy" {
@@ -29,8 +27,7 @@ check "alloy_telemetry_nic" {
 
 locals {
   # Every service VM this root configures: the Alloy parts (below) and the node_exporter parts
-  # (dns-node-exporter.tf, also when var.alloy is null) are built for each of them. NetBox, dark-triage,
-  # Valkey, Nextcloud, Forgejo, Matrix and draw.io moved to lylat-k8s 2026-11-29 (no VMs left); FreeRADIUS was retired.
+  # (dns-node-exporter.tf, also when var.alloy is null) are built for each of them.
   monitored_service_vms = merge(local.dns_vms, local.proxy_vms, local.openbao_vms, local.hermes_vms,
   { for n, vm in var.vms : n => vm if vm.owner == "services-vms" && vm.role == "arr" }) # arr: role filter inline, arr.tf is git-ignored
 

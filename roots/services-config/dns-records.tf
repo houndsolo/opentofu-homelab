@@ -4,7 +4,7 @@ module "leaves" {
   nodes  = var.nodes
 }
 
-# Generated records (2026-11-12): names come from the inventory instead of dns-records.auto.tfvars.
+# Generated records: names come from the inventory, not from dns-records.auto.tfvars.
 #   <vm>            the VM's service address: the NIC with the default gateway (the zone segment for
 #                   most service VMs), or its management address if it has none (dhcp01/02)
 #   <vm>.mgmt       the VM's management address (10.20.x.x)

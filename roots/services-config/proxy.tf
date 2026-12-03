@@ -5,7 +5,7 @@
 # from vips.auto.tfvars, e.g. grafana-vip) or, for apps without a VIP (OpenBao, the arr stack), to every
 # VM of a role (an nginx upstream over their service addresses; nginx skips a node that stops answering), or
 # to a fixed address over HTTPS (hand-managed Proxmox appliances outside the VM inventory: PBS, PDM).
-# Plain TCP services (var.proxy.tcp, nginx stream; none since git-ssh moved to lylat-k8s) are forwarded the same
+# Plain TCP services (var.proxy.tcp, nginx stream; none at the moment) are forwarded the same
 # way. Active/passive apps (active_passive = true) get the role's first VM by name as the only active
 # server and the others as nginx "backup" servers, used only while the first one is down.
 # DNS: every host name and alias is generated as a CNAME to proxy-vip.lylat.space (dns-records.tf).
@@ -45,11 +45,9 @@ variable "proxy" {
       # (active/passive apps). Needs balance = "" (nginx refuses backup servers with hash balancing).
       active_passive = optional(bool, false)
       })), {
+      # Apps on lylat-k8s (netbox, dark-triage, git, nextcloud, matrix, ntfy, drawio, ...) are published by the
+      # cluster's Gateway (roots/talos/manifests/edge), not here.
       grafana = { vip = "grafana-vip", port = 3000, websockets = true }
-      # netbox moved to lylat-k8s 2026-11-29 (roots/talos/manifests, HTTPRoute on the Gateway).
-      # dark-triage (+ alias triage) moved to lylat-k8s 2026-11-29 (roots/talos/manifests/dark-triage, via the Gateway).
-      # nextcloud moved to lylat-k8s 2026-11-29 (roots/talos/manifests, HTTPRoute on the Gateway).
-      # git moved to lylat-k8s 2026-11-29 (roots/talos/manifests, HTTPRoute on the Gateway).
       # arr stack (arr.tf): one VM, one host per app. Sonarr/Radarr/Prowlarr/Bazarr/Seerr use websockets for
       # live UI updates; Jellyfin streams video (no buffering, long timeouts).
       sonarr   = { role = "arr", port = 8989, websockets = true }
@@ -60,9 +58,6 @@ variable "proxy" {
       seerr    = { role = "arr", port = 5055, websockets = true }
       # OpenBao (openbao.tf): bao01-03, TLS end to end (verified), any node answers (standbys forward).
       bao = { role = "bao", port = 8200, tls_name = "bao.lylat.space" }
-      # draw.io moved to lylat-k8s (roots/talos/manifests/drawio, https://drawio.lylat.space via the Gateway).
-      # matrix moved to lylat-k8s 2026-11-29 (roots/talos/manifests, HTTPRoute on the Gateway).
-      # ntfy moved to lylat-k8s 2026-11-29 (roots/talos/manifests, HTTPRoute on the Gateway).
       # Proxmox appliances (hand-managed, fixed addresses): PBS bare metal (VLAN 5), PBS VM 100 on greatfox
       # (VLAN 2; off whenever greatfox is: 502 within 3 s), Datacenter Manager CT 660 (VLAN 2).
       pbs    = { address = "10.5.8.1", port = 8007, websockets = true }
@@ -77,7 +72,7 @@ variable "proxy" {
       target_port    = number
       active_passive = optional(bool, false) # as for hosts: the first VM by name, the others as backups
       })), {
-      # git-ssh moved to lylat-k8s 2026-11-29: Service forgejo/forgejo-ssh shares the Gateway IP (git.lylat.space:2222).
+      # git ssh is not here: lylat-k8s serves it on the Gateway IP (git.lylat.space:2222).
     })
     clients = optional(list(string), ["10.0.0.0/8"]) # may reach 80/443
     # Landing page https://<name>.<domain>: links to every published host. null = none.

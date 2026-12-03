@@ -23,7 +23,7 @@ locals {
     for index, name in local.dhcp_names : name => {
       role         = index == 0 ? "primary" : "secondary"
       address_slot = index + 1
-      peer_slot    = 2 - index # good meme
+      peer_slot    = 2 - index # the other one's slot
       peer_name    = local.dhcp_names[1 - index]
     }
   } : {}

@@ -16,8 +16,8 @@ locals {
   # (HealthCmd + Notify=healthy), so the restart returns once it answers. Its template
   # (templates/node-exporter.container.tftpl) keeps the collector flags of monitoring-config's VMs, which
   # are in modules/services/monitoring/templates/node-exporter.container.tftpl. (The template's own comment
-  # still names main.tf node_exporter_collectors, a local that no longer exists; it renders onto every
-  # service VM, so it is corrected with the next exporter redeploy, not now.)
+  # names a removed local, main.tf node_exporter_collectors; it renders onto every service VM, so fix it
+  # with the next exporter redeploy.)
   node_exporter_parts = {
     for name, vm in local.monitored_service_vms : name => {
       units  = ["node-exporter"]

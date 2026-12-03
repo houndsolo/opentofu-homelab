@@ -15,8 +15,8 @@
 # every secret (bot tokens in the profiles' .env, auth.json, the E2EE recovery keys) live only in HERMES_HOME,
 # copied over from a0-nix once at cutover, never in the repo or the state.
 #
-# The gateway unit is installed but stays off until var.hermes.gateway_enabled = true (cutover: stop a0-nix's
-# gateway first; two gateways with one bot token must never run at once).
+# The gateway unit runs only with var.hermes.gateway_enabled = true. Never run a second gateway with the same
+# bot tokens anywhere else (a0-nix's hermes-agent stays masked).
 variable "hermes" {
   description = "Hermes Agent + herdr on the role = \"hermes\" VMs (pinned versions, a0-nix access, gateway switch). null = don't deploy."
   type = object({
@@ -42,7 +42,7 @@ variable "hermes" {
     user                = optional(string, "mechanic")                # the gateway's user (uid 1000 on the debian13 image), linger on
     hermes_home         = optional(string, "/var/lib/hermes/.hermes") # same path as on a0-nix: skills, cron jobs and sessions name it
     usage_exporter_port = optional(number, 9466)                      # hermes-usage-exporter on the telemetry address (monitoring-config job hermes)
-    # Off until the cutover (Obsidian runbook); true = enable + start hermes-agent.service.
+    # true = enable + start hermes-agent.service; false = installed but stopped.
     gateway_enabled = optional(bool, false)
     a0_nix = optional(object({
       address  = optional(string, "10.20.250.255") # mgmt, on-link from eth0

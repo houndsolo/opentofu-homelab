@@ -4,10 +4,8 @@ Software on the VMs from [services-vms](../services-vms/README.md): BIND 9 + kee
 dns01/02, the `lylat.space` and `10.in-addr.arpa` records, the Kea DHCP HA pair (dhcp01/02, VyOS),
 the nginx reverse proxy pair, OpenBao, Hermes, the arr stack, and node_exporter, role
 exporters and Alloy on all of them. DNS and DHCP are documented here; the others in the header
-comment of their `.tf` file. NetBox, dark-triage, Valkey, Nextcloud, Forgejo, Matrix and draw.io moved
-to lylat-k8s on 2026-11-29 (`roots/talos/manifests`, `roots/talos-addons`); FreeRADIUS was retired (code
-on branch `archive/radius`). Their code and VMs are gone.
-State and plans are encrypted (`state_passphrase`).
+comment of their `.tf` file. Apps that run on lylat-k8s are in [talos](../talos/README.md) and
+[talos-addons](../talos-addons/README.md). State and plans are encrypted (`state_passphrase`).
 
 | File | What |
 | --- | --- |
@@ -16,7 +14,7 @@ State and plans are encrypted (`state_passphrase`).
 | `dns-keepalived.tf` | keepalived on the DNS pair ([The DNS VIP](#the-dns-vip)) |
 | `dns-node-exporter.tf`, `dns-bind-exporter.tf` | node_exporter (:9100) and bind_exporter (:9119) on the DNS VMs |
 | `dhcp.tf` | the DHCP HA pair, [modules/services/dhcp](../../modules/README.md#servicesdhcp) per VM (VyOS API) |
-| `proxy.tf`, `arr.tf` (git-ignored: local to the main checkout, not in the repo), `openbao.tf`, `hermes.tf` | the services (table below; the newer ones are documented in their file headers) |
+| `proxy.tf`, `openbao.tf`, `hermes.tf`, `arr.tf` (git-ignored: only in the main checkout) | the services, each documented in its file header |
 | `*-monitoring.tf` (arr, openbao, proxy, hermes) | node_exporter, the role's exporters and Alloy, one deployment per VM separate from the service deploy |
 | `alloy.tf` | the Alloy install every Linux service VM gets ([Logs to Loki](#logs-to-loki)) |
 | `telemetry.tf` | each VM's lylat-telemetry address (`scrape_ip`), where every exporter and Alloy listens |
@@ -52,6 +50,7 @@ shared with monitoring-config. A bump redeploys every VM running that container:
 | `vyos_api_key` | `null` → `VYOS_API_KEY` | DHCP VMs' API key |
 | `dns_primary` | `dns01` | the writable primary; the others are secondaries |
 | `dns_allowed_clients` | `["127.0.0.1/32", "10.0.0.0/8"]` | may query and recurse |
+| `dns_transfer_clients` | the owner's workstation networks | may transfer every zone without the key (`dig @10.8.53.53 lylat.space axfr`) |
 | `dns_deploy_revision` | `"1"` | change to force a redeploy (e.g. a DNS VM rebuilt with the same address and ID) |
 | `dns_tsig_secret` | `null` (generated) | bring your own key ([The TSIG key](#the-tsig-key)) |
 | `dns_vrrp` | `{ vip = "10.8.53.53/16", zone_vip = "10.53.53.53/16" }`, `router_id` 53, `zone_vlan_id` 1301 | the DNS VIPs ([The DNS VIP](#the-dns-vip)); `null` = none |
