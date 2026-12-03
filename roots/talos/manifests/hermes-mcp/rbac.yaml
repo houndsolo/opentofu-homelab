@@ -1,0 +1,60 @@
+# Read-only Kubernetes identity for the Hermes agent on hermes01 (its kubernetes MCP server, roots/services-config
+# hermes.tf). Long-lived ServiceAccount token (Secret below); the kubeconfig built from it lives only on hermes01
+# (~/.kube/hermes-mcp.kubeconfig, 0600), server = the Talos VIP 10.20.100.10:6443 (hermes01's egress guard opens it).
+# Rights: the built-in "view" ClusterRole (namespaced objects, never Secrets) + hermes-mcp-cluster-read for the
+# cluster-scoped kinds and the CRDs the lab runs (nodes, PVs, Gateway API, Cilium, CNPG, cert-manager, metrics).
+# No exec, no port-forward, no writes. Rotate: delete Secret hermes-mcp-token (the controller refills a re-applied
+# one) and rebuild the kubeconfig.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: hermes-mcp
+  namespace: kube-system
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: hermes-mcp-token
+  namespace: kube-system
+  annotations:
+    kubernetes.io/service-account.name: hermes-mcp
+type: kubernetes.io/service-account-token
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: hermes-mcp-view
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: view
+subjects:
+  - kind: ServiceAccount
+    name: hermes-mcp
+    namespace: kube-system
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: hermes-mcp-cluster-read
+rules:
+  - apiGroups: [""]
+    resources: [nodes, namespaces, persistentvolumes, componentstatuses]
+    verbs: [get, list, watch]
+  - apiGroups: [storage.k8s.io, snapshot.storage.k8s.io, apiextensions.k8s.io, metrics.k8s.io, gateway.networking.k8s.io, cilium.io, postgresql.cnpg.io, cert-manager.io, scheduling.k8s.io, node.k8s.io, admissionregistration.k8s.io]
+    resources: ["*"]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: hermes-mcp-cluster-read
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: hermes-mcp-cluster-read
+subjects:
+  - kind: ServiceAccount
+    name: hermes-mcp
+    namespace: kube-system

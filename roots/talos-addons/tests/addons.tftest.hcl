@@ -108,6 +108,14 @@ run "objects" {
   }
   assert {
     condition = (
+      local.objects["ClusterRoleBinding/_/hermes-mcp-view"].roleRef.name == "view" &&
+      local.objects["Secret/kube-system/hermes-mcp-token"].type == "kubernetes.io/service-account-token" &&
+      alltrue([for r in local.objects["ClusterRole/_/hermes-mcp-cluster-read"].rules : r.verbs == ["get", "list", "watch"] && !contains(r.resources, "secrets")])
+    )
+    error_message = "hermes-mcp: view + a read-only cluster role (get/list/watch, never secrets) for the Hermes kubernetes MCP."
+  }
+  assert {
+    condition = (
       length(helm_release.cert_manager) == 1 && length(kubernetes_secret_v1.cloudflare) == 1 && length(helm_release.edge) == 1 &&
       var.acme_issuer == "letsencrypt" && helm_release.edge[0].namespace == "gateway"
     )

@@ -100,6 +100,38 @@ variable "hermes_settings" {
     # web_search -> the lab's SearXNG (https://searxng.lylat.space, roots/talos/manifests/searxng; SEARXNG_URL in each
     # profile's .env). SearXNG can't extract pages, so web_extract stays on Firecrawl (keyless when selected).
     web = { search_backend = "searxng", extract_backend = "firecrawl" }
+    # MCP servers (tools mcp_<server>_<tool>). Every one read-only by construction: its credential can't write.
+    # Tokens come from the profile .env ($${VAR} is expanded by Hermes, not tofu); sampling off (no server may call
+    # the model). Versions pinned; npx/uvx cache them after the first start.
+    mcp_servers = {
+      netbox = { # NetBox user hermes-mcp: view-only ObjectPermission, token write_enabled=false
+        command  = "/opt/hermes/bin/uvx"
+        args     = ["netbox-mcp-server==1.5.0"]
+        env      = { NETBOX_URL = "https://netbox.lylat.space/", NETBOX_TOKEN = "$${NETBOX_TOKEN}" }
+        timeout  = 60
+        sampling = { enabled = false }
+      }
+      forgejo = {                               # Forgejo user hermes (restricted, read collaborator), token with read:* scopes only
+        command  = "/usr/local/bin/forgejo-mcp" # 3.6.0, git.b4mad.industries/agentic-forges/forgejo-mcp (sha256-checked)
+        args     = ["-transport", "stdio", "-url", "https://git.lylat.space"]
+        env      = { FORGEJO_ACCESS_TOKEN = "$${FORGEJO_ACCESS_TOKEN}" }
+        tools    = { include = ["get_*", "list_*", "search_*", "check_*"] } # 174 tools otherwise; the writes would 403 anyway
+        timeout  = 60
+        sampling = { enabled = false }
+      }
+      kubernetes = { # ServiceAccount kube-system/hermes-mcp (view + cluster read), config /etc/hermes/kubernetes-mcp.d
+        command  = "npx"
+        args     = ["-y", "kubernetes-mcp-server@0.1.3", "--config-dir", "/etc/hermes/kubernetes-mcp.d"]
+        timeout  = 60
+        sampling = { enabled = false }
+      }
+      opentofu = { # OpenTofu registry docs (providers, modules, resources); no credentials
+        command  = "npx"
+        args     = ["-y", "@opentofu/opentofu-mcp-server@0.1.5"]
+        timeout  = 60
+        sampling = { enabled = false }
+      }
+    }
   }
 }
 
@@ -127,7 +159,20 @@ locals {
         mgmt_if  = "eth0"
         a0_nix   = var.hermes.a0_nix.address
         a0_ports = var.hermes.a0_nix.ports
+        k8s_api  = try(var.dns_hosts["k8s-api"].A, "") # the Talos VIP (talos.endpoint_vip); no record = no rule
       }) },
+      # kubernetes MCP (mcp_servers.kubernetes): read-only, core toolset only (the "config" toolset would print the
+      # kubeconfig and its token), Secrets denied on the client as well. The kubeconfig itself (ServiceAccount
+      # kube-system/hermes-mcp, roots/talos/manifests/hermes-mcp) is hand-placed on the VM, 0600, never in tofu.
+      { path = "/etc/hermes/kubernetes-mcp.d/10-lylat.toml", content = <<-EOT
+          # Managed by OpenTofu (services-config, hermes.tf).
+          kubeconfig = "${local.hermes_user_home}/.kube/hermes-mcp.kubeconfig"
+          read_only = true
+          toolsets = ["core"]
+          list_output = "table"
+          denied_resources = [{ group = "", version = "v1", kind = "Secret" }]
+        EOT
+      },
       { path = "/etc/systemd/system/hermes-egress.service", units = ["hermes-egress"], content = file("${path.module}/templates/hermes-egress.service") },
       { path = "/etc/ssh/ssh_config.d/50-a0-nix.conf", content = templatefile("${path.module}/templates/hermes-ssh.conf.tftpl", {
         a0_nix   = var.hermes.a0_nix.address

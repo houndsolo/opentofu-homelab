@@ -1,6 +1,6 @@
 #!/usr/sbin/nft -f
 # Managed by OpenTofu (services-config, hermes.tf): nothing new leaves the management NIC (eth0, 10.20/16, where
-# every device's ssh/API listens) except ping, ssh to any host, and Syncthing to a0-nix. Replies to inbound flows (the tofu deploys
+# every device's ssh/API listens) except ping, ssh to any host, Syncthing to a0-nix and the Kubernetes API VIP. Replies to inbound flows (the tofu deploys
 # over ssh) pass. Everything else (lylat-app default route, telemetry) is untouched (own table).
 table inet hermes_egress
 delete table inet hermes_egress
@@ -12,6 +12,9 @@ table inet hermes_egress {
     oifname "${mgmt_if}" icmp type echo-request accept
     oifname "${mgmt_if}" tcp dport 22 accept comment "ssh to mgmt"
     oifname "${mgmt_if}" ip daddr ${a0_nix} tcp dport { ${join(", ", a0_ports)} } accept
+%{ if k8s_api != "" ~}
+    oifname "${mgmt_if}" ip daddr ${k8s_api} tcp dport 6443 accept comment "Kubernetes API VIP (kubernetes MCP, read-only SA)"
+%{ endif ~}
     oifname "${mgmt_if}" icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert, nd-router-solicit } accept
     oifname "${mgmt_if}" limit rate 6/minute burst 5 packets log prefix "hermes-egress-drop: " level info
     oifname "${mgmt_if}" counter drop

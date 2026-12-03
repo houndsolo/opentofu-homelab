@@ -19,3 +19,4 @@ resources:
   - nextcloud/nextcloud.yaml
   - n8n/n8n.yaml
   - searxng/searxng.yaml
+  - hermes-mcp/rbac.yaml
