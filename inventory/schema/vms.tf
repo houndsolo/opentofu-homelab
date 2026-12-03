@@ -15,7 +15,7 @@ variable "vms" {
     # (ceph_rbd). Stopping it by hand: set state = "stopped" here, or
     # `ha-manager set vm:<id> --state stopped` (the next apply restores this value).
     ha = optional(object({
-      group        = optional(string)            # anti-affinity set, e.g. "postgres"; null = no rule
+      group        = optional(string)            # anti-affinity set, e.g. "dns"; null = no rule
       state        = optional(string, "started") # started | stopped | disabled | ignored
       max_restart  = optional(number, 1)         # restart attempts on the same node
       max_relocate = optional(number, 1)         # relocation attempts to other nodes
