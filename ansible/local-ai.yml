@@ -1,0 +1,106 @@
+---
+# Metrics on the local AI hosts (inventory group ai, static.yml): node_exporter, the GPU exporter and
+# llama-server's own /metrics. monitoring-config (modules/services/monitoring/ai.tf) scrapes them; dashboard
+# Services/local-ai.
+#   ansible-playbook local-ai.yml                 everything (llama-server restarts only where --metrics is new)
+#   ansible-playbook local-ai.yml --limit rx3080   one host
+# The hosts are hand-built (not in the roots): this only adds the exporters and one line to each llama-server
+# compose file, nothing else on them.
+- hosts: ai
+  become: true
+  serial: 1 # a llama-server restart reloads its model (1-5 min): one host at a time
+  vars:
+    nvidia_gpu_exporter_version: "2.0.0"
+    nvidia_gpu_exporter_sha256: "90cf85eb9b22480b2cd095517277a50cfb9abca18ff8151e0df69d2986167c68"
+    # Ubuntu's prometheus-node-exporter defaults plus: drm = amdgpu busy %/VRAM (the 6800 XT; nothing on NVIDIA),
+    # systemd = docker/unit state, processes. hwmon (on by default) carries the amdgpu power and temperatures.
+    node_exporter_args: "--collector.drm --collector.systemd --collector.processes"
+
+  tasks:
+    - name: node_exporter (Ubuntu package, :9100 on all addresses)
+      ansible.builtin.apt:
+        name: prometheus-node-exporter
+        install_recommends: false # not the textfile-collector timers, smartmontools, ipmitool, ...
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: node_exporter collectors
+      ansible.builtin.lineinfile:
+        path: /etc/default/prometheus-node-exporter
+        regexp: '^ARGS='
+        line: 'ARGS="{{ node_exporter_args }}"' # an EnvironmentFile: no trailing comment (it would become part of ARGS)
+        create: true # the package creates it (needed for --check before the install)
+        mode: "0644"
+      notify: restart node_exporter
+
+    - name: nvidia_gpu_exporter (nvidia-smi based, :9835) on the NVIDIA hosts
+      when: gpu_vendor == "nvidia"
+      block:
+        - name: nvidia_gpu_exporter package
+          ansible.builtin.get_url:
+            url: "https://github.com/utkuozdemir/nvidia_gpu_exporter/releases/download/v{{ nvidia_gpu_exporter_version }}/nvidia-gpu-exporter_{{ nvidia_gpu_exporter_version }}_linux_amd64.deb"
+            dest: "/var/cache/nvidia-gpu-exporter_{{ nvidia_gpu_exporter_version }}_amd64.deb"
+            checksum: "sha256:{{ nvidia_gpu_exporter_sha256 }}"
+            mode: "0644"
+
+        - name: nvidia_gpu_exporter installed
+          ansible.builtin.apt:
+            deb: "/var/cache/nvidia-gpu-exporter_{{ nvidia_gpu_exporter_version }}_amd64.deb"
+          ignore_errors: "{{ ansible_check_mode }}" # --check doesn't download the .deb
+
+        - name: nvidia_gpu_exporter running
+          ansible.builtin.systemd_service:
+            name: nvidia_gpu_exporter
+            state: started
+            enabled: true
+          ignore_errors: "{{ ansible_check_mode }}"
+
+    # llama-server serves Prometheus metrics only with --metrics. One line in the compose file's command list
+    # (argument order doesn't matter to llama-server); compose then recreates the container.
+    - name: llama-server --metrics in the compose file
+      ansible.builtin.lineinfile:
+        path: "{{ llama_compose_dir }}/compose.yml"
+        insertafter: '^    command:\s*$'
+        regexp: '^\s+- "?--metrics"?\s*$'
+        line: '      - "--metrics" # Prometheus /metrics (ansible/local-ai.yml)'
+        backup: true
+      register: llama_compose
+
+    - name: llama-server restart (only when the line is new, and only while it's idle)
+      when: llama_compose.changed
+      block:
+        - name: llama-server is idle (no request running)
+          ansible.builtin.uri:
+            url: "http://{{ ansible_host }}:{{ llama_port }}/slots"
+            return_content: true
+          register: slots
+          retries: 30 # wait up to 10 min for a running request to finish
+          delay: 20
+          until: slots.json is defined and (slots.json | selectattr('is_processing') | list | length == 0)
+
+        - name: recreate the container
+          ansible.builtin.command:
+            cmd: docker compose up -d
+            chdir: "{{ llama_compose_dir }}"
+          changed_when: true
+
+        - name: model loaded again (/health 200)
+          ansible.builtin.uri:
+            url: "http://{{ ansible_host }}:{{ llama_port }}/health"
+          register: health
+          until: health.status == 200
+          retries: 60 # 10 min: the 3080/6800 read their model from CephFS
+          delay: 10
+
+    - name: /metrics answers
+      ansible.builtin.uri:
+        url: "http://{{ ansible_host }}:{{ llama_port }}/metrics"
+        return_content: true
+      register: metrics
+      failed_when: "'llamacpp:' not in metrics.content"
+
+  handlers:
+    - name: restart node_exporter
+      ansible.builtin.systemd_service:
+        name: prometheus-node-exporter
+        state: restarted

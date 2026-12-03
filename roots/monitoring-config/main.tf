@@ -138,6 +138,8 @@ locals {
       [for name, n in local.metrics_nic : { host = name, address = coalesce(local.telemetry_address[name], try(n.backend.address, "0.0.0.0")), labels = { role = "metrics" } } if local.mimir_enabled],
       [for name, address in local.pve_nodes : { host = name, address = address, labels = { role = "proxmox" } }],
       [for host, address in var.node_extra_targets : { host = host, address = address, labels = {} }],
+      # Local AI GPU hosts (local-ai.tf; node_exporter from ansible/local-ai.yml).
+      [for host, h in try(var.local_ai.hosts, {}) : { host = host, address = h.address, labels = { role = "ai" } }],
     )
     vyos = concat(
       [for name, leaf in module.leaves.leaves : {
@@ -229,6 +231,7 @@ module "monitoring" {
   }
   pve_exporter_token = var.pve_exporter_token
   supportxmr         = local.supportxmr # xmr.tf
+  local_ai           = local.local_ai   # local-ai.tf
   xmrig_token        = local.xmrig_token
 
   # lylat-k8s from outside (modules/services/monitoring/kubernetes.tf).

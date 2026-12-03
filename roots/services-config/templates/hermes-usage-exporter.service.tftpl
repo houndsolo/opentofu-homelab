@@ -1,0 +1,19 @@
+# Managed by OpenTofu (services-config, hermes.tf). Hermes model usage for Prometheus (monitoring-config job hermes).
+[Unit]
+Description=Hermes usage exporter (state.db -> Prometheus, read-only)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=${user}
+ExecStart=/usr/bin/python3 /usr/local/libexec/hermes-usage-exporter.py --listen ${listen} --home ${hermes_home}
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+# full, not strict: SQLite opens the WAL databases read-only but may still touch their -shm file.
+ProtectSystem=full
+ProtectHome=read-only
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

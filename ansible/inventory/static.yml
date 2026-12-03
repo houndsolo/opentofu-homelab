@@ -8,3 +8,24 @@ all:
       hosts:
         gf.pbs:
           ansible_host: 10.20.8.20
+    # Local AI hosts, hand-built (not in the roots): llama-server in docker compose. ansible/local-ai.yml adds the
+    # exporters; monitoring-config ai.tf scrapes them. user mechanic, passwordless sudo.
+    ai:
+      vars:
+        ansible_user: mechanic
+      hosts:
+        v100: # bare metal x370-c6e: Tesla V100 32 GB (PG500-216), qwen3.8-27b-v100
+          ansible_host: 10.12.0.10
+          gpu_vendor: nvidia
+          llama_compose_dir: /home/mechanic/v100-llama
+          llama_port: 8080
+        rx3080: # VM ubuntu-3080: RTX 3080 10 GB, qwen3.6-35b-a3b-3080 (port 8080 is Open WebUI)
+          ansible_host: 10.12.0.11
+          gpu_vendor: nvidia
+          llama_compose_dir: /home/mechanic/llama-cpp
+          llama_port: 8081
+        rx6800xt: # VM ubuntu-6800: RX 6800 XT 16 GB (Vulkan)
+          ansible_host: 10.12.0.12
+          gpu_vendor: amd
+          llama_compose_dir: /home/mechanic/llama-cpp
+          llama_port: 8080

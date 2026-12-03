@@ -39,8 +39,9 @@ variable "hermes" {
       version = optional(string, "0.9.5")                                                            # = /etc/nixos/herdr.nix
       sha256  = optional(string, "14d9e8bc8b4a9e0118d77c32266f76d461f09b40342eb23752960bd89f59929d") # herdr-linux-x86_64 (herdr.nix's SRI hash)
     }), {})
-    user        = optional(string, "mechanic")                # the gateway's user (uid 1000 on the debian13 image), linger on
-    hermes_home = optional(string, "/var/lib/hermes/.hermes") # same path as on a0-nix: skills, cron jobs and sessions name it
+    user                = optional(string, "mechanic")                # the gateway's user (uid 1000 on the debian13 image), linger on
+    hermes_home         = optional(string, "/var/lib/hermes/.hermes") # same path as on a0-nix: skills, cron jobs and sessions name it
+    usage_exporter_port = optional(number, 9466)                      # hermes-usage-exporter on the telemetry address (monitoring-config job hermes)
     # Off until the cutover (Obsidian runbook); true = enable + start hermes-agent.service.
     gateway_enabled = optional(bool, false)
     a0_nix = optional(object({
@@ -131,6 +132,14 @@ locals {
         key_name = var.hermes.a0_nix.key_name
       }) },
       { path = "/etc/ssh/a0-nix.known_hosts", content = "${var.hermes.a0_nix.address} ${var.hermes.a0_nix.host_key}\n" },
+      # Model usage (tokens, calls, cost per profile/model) from state.db for Prometheus: monitoring-config job hermes
+      # scrapes <telemetry address>:9466 (dashboard Services/local-ai). Read-only, as the gateway's user.
+      { path = "/usr/local/libexec/hermes-usage-exporter.py", mode = "0755", units = ["hermes-usage-exporter"], content = file("${path.module}/templates/hermes-usage-exporter.py") },
+      { path = "/etc/systemd/system/hermes-usage-exporter.service", units = ["hermes-usage-exporter"], content = templatefile("${path.module}/templates/hermes-usage-exporter.service.tftpl", {
+        user        = var.hermes.user
+        listen      = "${local.scrape_ip[name]}:${var.hermes.usage_exporter_port}"
+        hermes_home = local.hermes_home
+      }) },
       ], [
       for cmd, remote in var.hermes.remote_commands : {
         path = "/usr/local/bin/${cmd}", mode = "0755", content = templatefile("${path.module}/templates/hermes-remote.sh.tftpl", { name = cmd, remote = remote })
@@ -164,7 +173,7 @@ module "hermes" {
   name     = "hermes"
   host     = each.key
   files    = each.value
-  units    = concat(["hermes-egress"], var.hermes.gateway_enabled ? ["hermes-agent"] : [])
+  units    = concat(["hermes-egress", "hermes-usage-exporter"], var.hermes.gateway_enabled ? ["hermes-agent"] : [])
   packages = var.hermes.packages
   dirs = [
     { path = "/var/lib/hermes", mode = "0750", owner = "${local.hermes_uid}:${local.hermes_uid}" },
@@ -173,13 +182,14 @@ module "hermes" {
   checks = ["nft -c -f \"$stage/etc/nftables-hermes-egress.nft\""]
   post_install = concat(
     local.hermes_install,
-    ["systemctl enable --quiet hermes-egress.service"],
+    ["systemctl enable --quiet hermes-egress.service hermes-usage-exporter.service"],
     var.hermes.gateway_enabled ? ["systemctl enable --quiet hermes-agent.service"] : [],
   )
   verify = concat(
     [
       "/opt/hermes/venv/bin/python -c 'import hermes_cli, mautrix, anthropic' || { echo 'hermes venv incomplete' >&2; exit 1; }",
       "nft list table inet hermes_egress >/dev/null",
+      "retry systemctl is-active -q hermes-usage-exporter.service",
     ],
     var.hermes.gateway_enabled ? ["retry systemctl is-active -q hermes-agent.service"] : [],
   )

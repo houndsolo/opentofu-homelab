@@ -178,6 +178,7 @@ locals {
     local.bind_scrape_configs,     # bind.tf
     local.k8s_scrape_configs,      # kubernetes.tf
     local.xmr_scrape_configs,      # xmr.tf
+    local.ai_scrape_configs,       # ai.tf
   )
 
   # One per backend: the same scrapes and rules, only __replica__ differs. Mimir's HA
@@ -227,7 +228,7 @@ locals {
           annotations = { summary = "{{ $labels.instance }} {{ $labels.mountpoint }} has under 10% free" }
         },
       ]
-    }], local.storage_health_rules, local.infra_rules, local.logging_rules, local.wlc_rules, local.pvestatd_rules, local.mimir_rules, local.backend_rules, local.rgw_rules, local.nginx_rules, local.bind_rules, local.xmr_rules) # infra-alerts.tf, logging.tf, telemetry.tf, pvestatd.tf, metrics.tf, backends.tf, rgw.tf, nginx.tf, bind.tf, xmr.tf
+    }], local.storage_health_rules, local.infra_rules, local.logging_rules, local.wlc_rules, local.pvestatd_rules, local.mimir_rules, local.backend_rules, local.rgw_rules, local.nginx_rules, local.bind_rules, local.xmr_rules, local.ai_rules) # infra-alerts.tf, logging.tf, telemetry.tf, pvestatd.tf, metrics.tf, backends.tf, rgw.tf, nginx.tf, bind.tf, xmr.tf, ai.tf
   })
 
   # Per-OSD BlueStore stalls (the mixin only has the cluster-wide BLUESTORE_SLOW_OP_ALERT health

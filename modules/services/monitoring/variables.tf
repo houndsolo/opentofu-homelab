@@ -389,3 +389,18 @@ variable "xmrig_token" {
   default     = null
   sensitive   = true
 }
+
+variable "local_ai" {
+  description = "Local AI (ai.tf): GPU hosts with llama-server (jobs llama-server, nvidia-gpu) and the Hermes usage exporters (job hermes). null = off."
+  type = object({
+    hosts = map(object({
+      address    = string
+      llama_port = number
+      model      = string
+      gpu_vendor = string # nvidia | amd
+      gpu_name   = string
+    }))
+    hermes = optional(list(object({ host = string, address = string, port = number })), [])
+  })
+  default = null
+}
