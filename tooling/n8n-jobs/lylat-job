@@ -381,7 +381,8 @@ def lylat_cmd(*a, timeout=60):
 
 
 def vm_ssh(cmd, timeout=120):
-    return subprocess.run(["ssh", *SSH_OPTS, BUILD_VM["ssh"], cmd], capture_output=True, text=True, timeout=timeout)
+    return subprocess.run(["ssh", "-n", *SSH_OPTS, BUILD_VM["ssh"], cmd], capture_output=True, text=True,
+                          timeout=timeout, stdin=subprocess.DEVNULL)
 
 
 def build_vm_power(action=None):
@@ -414,18 +415,29 @@ def run_vyos_build(d, args):
             time.sleep(10)
         else:
             return set_state(d, "failed", {"error": "vyos-build-vm: no ssh after 10 min"})
-        if vm_ssh("pgrep -f '[b]uild-vyos-image|[l]ylat-vyos-image/build.sh' >/dev/null").returncode == 0:
-            return set_state(d, "refused", {"error": "another VyOS build is running on vyos-build-vm"})
-        # Copy tooling/vyos-image over (fresh each time: the repo copy is the truth).
-        tar = subprocess.Popen(["tar", "-C", str(src), "-cf", "-", "."], stdout=subprocess.PIPE)
-        subprocess.run(["ssh", *SSH_OPTS, BUILD_VM["ssh"],
-                        "rm -rf ~/lylat-vyos-image && mkdir ~/lylat-vyos-image && tar -C ~/lylat-vyos-image -xf -"],
-                       stdin=tar.stdout, check=True, timeout=120)
-        tar.wait()
         out_dir = f"~/vyos-images/{version}"
-        vm_ssh(f"mkdir -p {out_dir} && rm -f {out_dir}/status && cd ~/lylat-vyos-image && "
-               f"nohup ./build.sh {version} > {out_dir}/build.log 2>&1 < /dev/null &", timeout=60)
-        print(f"build {version} started on vyos-build-vm", flush=True)
+        # Resume: a build of this version already started (runner crashed, a0-nix rebooted): just wait for it/publish.
+        prev = vm_ssh(f"tail -1 {out_dir}/status 2>/dev/null").stdout.strip()
+        resume = prev == "ok" or (prev.startswith("running") and
+                                  vm_ssh(f"pgrep -f '[b]uild.sh {version}' >/dev/null").returncode == 0)
+        if not resume and vm_ssh("pgrep -f '[b]uild-vyos-image|[b]uild.sh 1' >/dev/null").returncode == 0:
+            return set_state(d, "refused", {"error": "another VyOS build is running on vyos-build-vm"})
+        if resume:
+            print(f"build {version} already {prev}: attaching", flush=True)
+        else:
+            # Copy tooling/vyos-image over (fresh each time: the repo copy is the truth).
+            tar = subprocess.Popen(["tar", "-C", str(src), "-cf", "-", "."], stdout=subprocess.PIPE)
+            subprocess.run(["ssh", *SSH_OPTS, BUILD_VM["ssh"],
+                            "rm -rf ~/lylat-vyos-image && mkdir ~/lylat-vyos-image && tar -C ~/lylat-vyos-image -xf -"],
+                           stdin=tar.stdout, check=True, timeout=120)
+            tar.wait()
+            # setsid -f + ssh -n: the build leaves the ssh session completely, or sshd keeps the channel (and this
+            # call) open until the build ends.
+            subprocess.run(["ssh", "-n", *SSH_OPTS, BUILD_VM["ssh"],
+                            f"mkdir -p {out_dir} && rm -f {out_dir}/status && cd ~/lylat-vyos-image && "
+                            f"setsid -f ./build.sh {version} > {out_dir}/build.log 2>&1 < /dev/null"],
+                           check=True, timeout=60, stdin=subprocess.DEVNULL, capture_output=True)
+            print(f"build {version} started on vyos-build-vm", flush=True)
         deadline = time.time() + 3 * 3600
         status = ""
         while time.time() < deadline:
