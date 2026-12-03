@@ -14,8 +14,7 @@ locals {
   proxy_vms      = { for name, vm in local.service_vms : name => vm if vm.role == "proxy" }
   # The roles services-config configures (node_exporter and Grafana Alloy from there), in the order of the
   # node job's targets. Alloy: HTTP on the telemetry address (alloy job); it pushes to Loki's telemetry VIP
-  # (logging-guard allows 10.55.0.0/16 on 3100). NetBox, dark-triage, Valkey, Nextcloud, Forgejo, Matrix and
-  # draw.io moved to lylat-k8s 2026-11-29; FreeRADIUS and Patroni were retired (no VMs left).
+  # (logging-guard allows 10.55.0.0/16 on 3100).
   service_config_roles = ["dns", "arr", "bao", "hermes", "proxy"]
   alloy_service_vms    = { for name, vm in local.service_vms : name => vm if contains(local.service_config_roles, coalesce(vm.role, "-")) }
   deploy_vms           = merge(local.monitoring_vms, local.grafana_vms, local.logging_vms)
@@ -126,7 +125,7 @@ locals {
 
   targets = {
     node = concat(
-      # Service VMs: their telemetry address (falls back to the old one while a VM has no telemetry NIC).
+      # Service VMs: their telemetry address (falls back to another NIC while a VM has none on lylat-telemetry).
       [for name in keys(local.monitoring_vms) : { host = name, address = coalesce(local.telemetry_address[name], local.monitoring_address[name], "0.0.0.0"), labels = { role = "monitoring" } }],
       [for name in keys(local.grafana_vms) : { host = name, address = coalesce(local.telemetry_address[name], local.backend_address[name], "0.0.0.0"), labels = { role = "grafana" } }],
       flatten([for role in local.service_config_roles : [

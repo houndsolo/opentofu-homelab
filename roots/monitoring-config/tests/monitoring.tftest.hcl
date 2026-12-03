@@ -287,8 +287,8 @@ run "inventory_targets" {
   }
 }
 
-# node_exporter collectors, the exporters' self-scrapes and the ceph-mixin alerts (main.tf),
-# the retired InfluxDB relay's and InfluxDB's cleanup (backends.tf).
+# node_exporter collectors, the exporters' self-scrapes and the ceph-mixin alerts (main.tf); the retired
+# InfluxDB and its relay stay gone.
 run "exporters_and_ceph_alerts" {
   command = plan
 
@@ -356,7 +356,7 @@ run "exporters_and_ceph_alerts" {
   }
 
   assert {
-    # InfluxDB is retired (2026-11-14): no unit, image, scrape job, datasource, keepalived check or token (the old
+    # InfluxDB is retired: no unit, image, scrape job, datasource, keepalived check or token (the old
     # datasource and env files are gone from the hosts; the data dir stays until removed by hand).
     condition = (
       !contains([for j in yamldecode(module.monitoring.prometheus_config).scrape_configs : j.job_name], "influxdb") &&
@@ -574,7 +574,7 @@ run "infra_alerts" {
       anytrue([for e in flatten([for g in yamldecode(module.monitoring.prometheus_rules).groups : g.rules[*].expr]) : startswith(e, "delta(smartmon_current_pending_sector_raw_value{job=\"node\"}[1d]) > 0")]) &&
       # Podman healthcheck transient units are not "failed services".
       contains(flatten([for g in yamldecode(module.monitoring.prometheus_rules).groups : g.rules[*].expr]), "node_systemd_unit_state{job=\"node\", state=\"failed\", name!~\"[0-9a-f]{64}-[0-9a-f]+[.]service\"} == 1") &&
-      # Patroni/etcd retired 2026-11-30: no postgres group, no etcd or Patroni rules left.
+      # Patroni/etcd are retired: no postgres group, no etcd or Patroni rules left.
       !contains([for g in yamldecode(module.monitoring.prometheus_rules).groups : g.name], "postgres") &&
       length([for e in flatten([for g in yamldecode(module.monitoring.prometheus_rules).groups : g.rules[*].expr]) : e if strcontains(e, "etcd_") || strcontains(e, "patroni_")]) == 0
     )
@@ -1138,7 +1138,7 @@ run "service_vm_alloy" {
   }
 
   assert {
-    # Every services-config Alloy VM has a telemetry NIC (since 2026-11-14) and pushes to the telemetry VIP, so
+    # Every services-config Alloy VM has a telemetry NIC and pushes to the telemetry VIP, so
     # logging-guard needs no mgmt exceptions: only lylat-app (Grafana), lylat-obs and lylat-telemetry reach port 3100,
     # plus the Proxmox nodes' VLAN 5 addresses (Alloy for the Ceph daemon logs -> monitoring VIP, DT-021).
     condition = (

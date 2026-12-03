@@ -144,7 +144,7 @@ variable "snmp_targets" {
     mikrotik-access = {
       # mikrotik_lite: only what the dashboards use, not the whole MIKROTIK-MIB (DT-023).
       modules = ["if_mib", "mikrotik_lite", "system"]
-      # Not a typo: the vlan5 addresses are crossed vs mgmt (m317-1 = 10.20.0.3 / 10.5.0.4), per the devices and NetBox.
+      # Not a typo: the vlan5 addresses are crossed vs mgmt (m317-1 = 10.20.0.3 / 10.5.0.4), per the devices.
       targets = { "m317-1" = "10.5.0.4", "m317-2" = "10.5.0.3" }
       # RouterOS walks are slow (the bundled mikrotik module took 5-17 s); two Prometheus poll them.
       # mikrotik_lite walks ~half the PDUs (median 5.5 s); the 30s/20s headroom stays for now.
@@ -209,7 +209,6 @@ variable "blackbox_http_targets" {
   description = "host => URL for HTTP 2xx probes."
   type        = map(string)
   default = {
-    # NetBox and dark-triage moved to lylat-k8s 2026-11-29: their VIP/VM probes went with the VMs (blackbox-https covers them).
     "llama-v100" = "http://10.12.0.10:8080/health"
   }
 }
@@ -320,8 +319,8 @@ variable "metrics_settings" {
     ha_cluster_label   = optional(string, "ha_cluster")
     ha_replica_label   = optional(string, "__replica__")
     drop_labels        = optional(list(string), ["ha_cluster", "site"])
-    max_series         = optional(number, 600000) # in-memory series per tenant (all 3 ingesters hold all, RF 3); 300k was full on
-    #                                                            2026-11-14 when the instance relabel (instance-labels.tf) doubled the VM jobs' series for a few hours
+    max_series         = optional(number, 600000) # in-memory series per tenant (all 3 ingesters hold all, RF 3); a relabel that
+    #                                                            doubles the VM jobs' series for a few hours filled 300k
     ingestion_rate             = optional(number, 300000)  # each of the 3 distributors allows a third; the VIP sends everything to one
     ingestion_burst_size       = optional(number, 2000000) # per distributor
     max_label_names_per_series = optional(number, 40)
@@ -390,10 +389,9 @@ variable "telemetry_vlan_id" {
   default     = 1501
 }
 
-# Phase 4 of the lylat-k8s move (vault reports/k8s-migration-plan-2026-11-29): Grafana's database is the CNPG
-# cluster pg (roots/talos/manifests/db) through its LB IP 10.101.0.40 = postgres.lylat.space, TLS required (no
-# certificate check). Role grafana's password: app_db_passwords["grafana"] (a copy of random_password.grafana_db;
-# talos-addons sets it on CNPG). The Patroni cluster (pg01-03) that held it before was retired 2026-11-30.
+# Grafana's database is the CNPG cluster pg (roots/talos/manifests/db) through its LB IP 10.101.0.40 =
+# postgres.lylat.space, TLS required (no certificate check). Role grafana's password: app_db_passwords["grafana"]
+# (a copy of random_password.grafana_db; talos-addons sets it on CNPG).
 variable "external_postgres" {
   description = "host:port of Grafana's Postgres outside this root (CNPG on lylat-k8s). Required."
   type        = string
