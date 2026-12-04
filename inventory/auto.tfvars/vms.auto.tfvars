@@ -1071,6 +1071,37 @@ vms = {
       datastore_id = "local-lvm"
     }
   }
+  k8s-cp05 = {
+    owner              = "talos"
+    role               = "controlplane"
+    node               = "macbeth"
+    vm_id              = 10015
+    image              = "talos"           # roots/talos adds this vm_images entry (the Image Factory qcow2 it downloads)
+    management_address = "10.20.100.15/16" # eth0: Talos API (50000), Kubernetes API + VIP 10.20.100.10; no gateway
+    network_devices = [
+      {
+        # eth1, lylat-k8s (VNI 9100): kubelet/etcd node IP, pod traffic (Cilium native routing), BGP to the leaf, default route.
+        bridge       = "vmbr4000"
+        vlan_id      = 100
+        ipv4_address = "10.100.100.15/16"
+        ipv4_gateway = "10.100.0.1"
+      },
+      {
+        # eth2, lylat-telemetry (VNI 5501): node-exporter scrapes, Alloy log pushes. No gateway (on-link).
+        bridge       = "vmbr4000"
+        vlan_id      = 1501
+        ipv4_address = "10.55.100.15/16"
+      },
+    ]
+    config = {
+      cpu_type     = "x86-64-v3" # same CPU model across the cluster (workers need v3 for cephcsi)
+      tags         = ["opentofu", "talos", "k8s-cp"]
+      cpu_cores    = 4    # etcd + apiserver + Cilium; Talos recommends 4 cores for a control plane
+      memory_mb    = 4096 # small cluster: ~2-2.5 GiB used; Talos minimum 2 GiB, recommended 4 GiB
+      disk_size_gb = 10   # Talos ~1 GB, etcd ~0.4 GB; EPHEMERAL (etcd, images, logs) grows into the rest
+      datastore_id = "local-lvm"
+    }
+  }
   k8s-w01 = {
     owner              = "talos"
     role               = "worker"
