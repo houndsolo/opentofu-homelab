@@ -43,8 +43,9 @@ check "talos_placement" {
     error_message = "Talos VMs never go on the standalone host (greatfox is often off)."
   }
   assert {
-    condition     = length(distinct([for vm in values(local.control_plane) : vm.node])) == length(local.control_plane)
-    error_message = "Control planes must start on separate hosts (one host down must not cost etcd quorum)."
+    # At most (n-1)/2 control planes per host: any one host down still leaves etcd quorum (5 CPs: max 2 per host).
+    condition     = alltrue([for h in distinct([for vm in values(local.control_plane) : vm.node]) : length([for vm in values(local.control_plane) : vm if vm.node == h]) <= floor((length(local.control_plane) - 1) / 2)])
+    error_message = "Too many control planes on one host: one host down must not cost etcd quorum (max (n-1)/2 per host)."
   }
   assert {
     condition     = alltrue([for g, names in local.ha_groups : length(distinct([for n in names : local.nodes[n].node])) == length(names)])

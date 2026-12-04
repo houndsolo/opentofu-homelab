@@ -7,7 +7,7 @@ needs a running API server is the next root, [talos-addons](../talos-addons/READ
 
 | What | Where |
 | --- | --- |
-| Nodes | `vms.auto.tfvars`, `owner = "talos"`: k8s-cp01-05 (VM 10011-10015 on fichina, venom, zoness, eldarad, macbeth; local-lvm, no Proxmox HA), k8s-w01-03 (10021-10023 on macbeth, eldarad, fortuna) |
+| Nodes | `vms.auto.tfvars`, `owner = "talos"`: k8s-cp01-05 (VM 10011-10015 on fichina, venom, zoness, eldarad, fichina; local-lvm NVMe, no Proxmox HA), k8s-w01-03 (10021-10023 on macbeth, eldarad, fortuna) |
 | Cluster settings, versions | [`talos.auto.tfvars`](../../inventory/auto.tfvars/talos.auto.tfvars) (schema `inventory/schema/talos.tf`) |
 | Zone | `lylat-k8s` in `vnis.auto.tfvars`: VLAN 100 / VNI 9100 / 10.100.0.0/16, L3VNI 6500, `bgp_listen` for Cilium |
 | Code | `image.tf`, `vms.tf`, `talos.tf`, `cilium.tf`; manifests and Helm values in `manifests/` |
@@ -35,9 +35,10 @@ needs a running API server is the next root, [talos-addons](../talos-addons/READ
   Not the Talos defaults: Services `10.96.0.0/12` would span 10.96-10.111, i.e. the nodes and the LB pool.
 - Sizing: control planes 4 vCPU / 4 GiB / 10 GB on local-lvm (etcd + API server + Cilium, Talos recommends 4 GiB),
   workers 4 vCPU / 8 GiB / 50 GB (images and emptyDir; volumes are Ceph). 44 GiB RAM in total.
-- Placement: never greatfox. Five control planes on five different hosts, local disks, no Proxmox HA (etcd keeps
-  5 copies and quorum with two members down); workers on Proxmox HA with spread rule `spread-k8s-worker`. A host
-  failure costs at most one control plane and one worker.
+- Placement: never greatfox. Five control planes on the four hosts with NVMe local-lvm (fichina carries cp01 and
+  cp05; the other hosts' local SSDs are too slow for etcd fsync), local disks, no Proxmox HA. etcd keeps 5 copies
+  and quorum with two members down, so any one host failure (fichina = 2 members) keeps quorum; the `talos_placement`
+  check allows at most (n-1)/2 control planes per host. Workers on Proxmox HA with spread rule `spread-k8s-worker`.
 
 ## Before the first apply
 
