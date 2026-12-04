@@ -8,6 +8,8 @@ all:
       hosts:
         gf.pbs:
           ansible_host: 10.20.8.20
+        pbs-bm: # the bare-metal pbs (PBS on Debian 13; group pbs = both servers); node_exporter from pbs.yml
+          ansible_host: 10.20.8.1
     # Local AI hosts, hand-built (not in the roots): llama-server in docker compose. ansible/local-ai.yml adds the
     # exporters; monitoring-config ai.tf scrapes them. user mechanic, passwordless sudo.
     ai:

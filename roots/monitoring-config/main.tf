@@ -140,6 +140,8 @@ locals {
       [for host, address in var.node_extra_targets : { host = host, address = address, labels = {} }],
       # Local AI GPU hosts (local-ai.tf; node_exporter from ansible/local-ai.yml).
       [for host, h in try(var.local_ai.hosts, {}) : { host = host, address = h.address, labels = { role = "ai" } }],
+      # Bare-metal Proxmox Backup Server (pbs.tf; node_exporter from ansible/pbs.yml).
+      local.pbs == null ? [] : [{ host = "pbs", address = local.pbs.address, labels = { role = "pbs" } }],
     )
     vyos = concat(
       [for name, leaf in module.leaves.leaves : {
@@ -233,6 +235,8 @@ module "monitoring" {
   supportxmr         = local.supportxmr # xmr.tf
   local_ai           = local.local_ai   # local-ai.tf
   xmrig_token        = local.xmrig_token
+  pbs                = local.pbs # pbs.tf
+  pbs_token          = local.pbs_token
 
   # lylat-k8s from outside (modules/services/monitoring/kubernetes.tf).
   kubernetes = var.kubernetes == null ? null : merge(var.kubernetes, {

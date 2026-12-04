@@ -2019,6 +2019,7 @@ def main():
     import telegraf
     import triage
     import wireless
+    import pbs
     import xmr
     import ai
     import zfs
@@ -2027,7 +2028,7 @@ def main():
                        **nginx.DASHBOARDS, **dns.DASHBOARDS, **promtsdb.DASHBOARDS,
                        **mimir.DASHBOARDS, **loki.DASHBOARDS, **telegraf.DASHBOARDS,
                        **zfs.DASHBOARDS, **k8s.DASHBOARDS, **xmr.DASHBOARDS,
-                       **ai.DASHBOARDS}.items():
+                       **ai.DASHBOARDS, **pbs.DASHBOARDS}.items():
         out = HERE / rel
         out.parent.mkdir(parents=True, exist_ok=True)
         dash = theme.apply_theme(theme.categorize(build(), rel))

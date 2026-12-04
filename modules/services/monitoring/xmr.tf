@@ -78,7 +78,8 @@ locals {
       }
       # xmrig's own HTTP API (/2/summary) on each miner VM: hashrate windows, shares, pool connection.
       xmrig = {
-        headers = local.xmrig == null ? {} : { Authorization = "Bearer ${var.xmrig_token}" }
+        # The token is a file (xmrig_token_file below): json-exporter logs its whole config at startup.
+        http_client_config = { authorization = { type = "Bearer", credentials_file = "/etc/json_exporter/xmrig.token" } }
         metrics = [
           {
             name   = "xmrig"
@@ -210,9 +211,19 @@ locals {
     ])
   }] : []
 
-  xmr_unit = local.xmr_enabled ? templatefile("${path.module}/templates/json-exporter.container.tftpl", { image = var.images.json_exporter }) : null
+  # json-exporter serves both xmr.tf and pbs.tf: one container, their modules merged into one config.
+  json_exporter_enabled = local.xmr_enabled || local.pbs_enabled
+  json_exporter_unit    = local.json_exporter_enabled ? templatefile("${path.module}/templates/json-exporter.container.tftpl", { image = var.images.json_exporter }) : null
+  json_exporter_config = yamlencode({ modules = merge(
+    local.xmr_enabled ? yamldecode(local.xmr_exporter_config).modules : null,
+    local.pbs_json_modules,
+  ) })
 
-  xmr_files = local.xmr_enabled ? [
-    { path = "${local.backend_conf}/json-exporter/config.yml", content = local.xmr_exporter_config, units = ["json-exporter"], restart = true },
-  ] : []
+  json_exporter_files = concat(
+    local.json_exporter_enabled ? [{ path = "${local.backend_conf}/json-exporter/config.yml", content = local.json_exporter_config, units = ["json-exporter"], restart = true }] : [],
+    local.xmrig == null ? [] : [
+      { path = "${local.backend_conf}/json-exporter/xmrig.token", mode = "0600", owner = "65534:65534", content = var.xmrig_token, units = ["json-exporter"], restart = true },
+    ],
+    local.pbs_token_file, # pbs.tf
+  )
 }

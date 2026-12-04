@@ -203,6 +203,7 @@ folder (tags `lylat-<folder>`).
 | Storage | Ceph filesystem (mixin) (`ceph-filesystem`) | ceph-mixin | CephFS pools, MDS requests, sessions, caps |
 | Storage | Ceph RGW buckets (`ceph-rgw-buckets`) | custom (`rgw.py`) | Per-bucket size, objects, growth, quotas from [pve-collectors](pve-collectors/README.md) |
 | Storage | ZFS pools (`zfs-pools`) | custom (`zfs.py`) | Pool state, fill, scrubs, per-disk ZFS + SMART errors, disk I/O, ARC, NFS server (pool-level only: no dataset names); zfs-pool-stats from [pve-collectors](pve-collectors/README.md) |
+| Storage | Proxmox Backup Server (`pbs`) | pbs.py | bare-metal pbs via its API (json-exporter) + node_exporter: per-guest backup age/size, datastore fill and dedup, GC/prune/verify, failed tasks, host |
 | Proxmox | Proxmox overview (`proxmox-overview`) | custom (job `pvestatd`) | Cluster, nodes table, node trends, top guests, storage |
 | Proxmox | Proxmox node (`proxmox-node`) | custom | One node: CPU/memory/load, NICs, its guests and storages, node_exporter extras |
 | Proxmox | Proxmox guests (`proxmox-guest`) | custom | Guest table, then one guest: CPU, memory, pressure, disks, NICs |

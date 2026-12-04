@@ -390,6 +390,24 @@ variable "xmrig_token" {
   sensitive   = true
 }
 
+variable "pbs" {
+  description = "Proxmox Backup Server API scraped through json-exporter (pbs.tf): address, port, the datastore and the read-only (Audit) token id. null = off."
+  type = object({
+    address   = string
+    port      = optional(number, 8007)
+    datastore = string
+    token_id  = string # user@realm!name
+  })
+  default = null
+}
+
+variable "pbs_token" {
+  description = "Secret of var.pbs.token_id (written to a 0600 credentials file for json-exporter, never into its config)."
+  type        = string
+  default     = null
+  sensitive   = true
+}
+
 variable "local_ai" {
   description = "Local AI (ai.tf): GPU hosts with llama-server (jobs llama-server, nvidia-gpu) and the Hermes usage exporters (job hermes). null = off."
   type = object({

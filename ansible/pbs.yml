@@ -1,0 +1,36 @@
+---
+# node_exporter on the bare-metal Proxmox Backup Server (inventory/static.yml host pbs-bm). monitoring-config pbs.tf
+# scrapes it in job node (role pbs) next to the PBS API metrics; the dashboard is Storage/pbs.json.
+#   ansible-playbook pbs.yml
+- name: node_exporter on pbs
+  hosts: pbs-bm # the bare-metal one (gf.pbs is in group pbs too)
+  gather_facts: false
+  tasks:
+    - name: Debian's prometheus-node-exporter
+      ansible.builtin.apt:
+        name: prometheus-node-exporter
+        state: present
+        # no cache update: pbs has the enterprise repo enabled without a subscription (401), which fails apt update
+
+    # ZFS pool state/IO from node_exporter's zfs collector (on by default); systemd for the PBS services.
+    - name: collectors
+      ansible.builtin.copy:
+        dest: /etc/default/prometheus-node-exporter
+        content: |
+          # Managed by ansible/pbs.yml
+          ARGS="--collector.systemd --collector.systemd.unit-include=proxmox-backup.*\.service"
+        mode: "0644"
+      register: args
+
+    - name: running
+      ansible.builtin.systemd_service:
+        name: prometheus-node-exporter
+        enabled: true
+        state: "{{ 'restarted' if args.changed else 'started' }}"
+
+    - name: /metrics answers
+      ansible.builtin.uri:
+        url: "http://{{ ansible_host }}:9100/metrics"
+        return_content: true
+      register: metrics
+      failed_when: "'node_zfs_zpool_state' not in metrics.content and 'node_zfs_' not in metrics.content"

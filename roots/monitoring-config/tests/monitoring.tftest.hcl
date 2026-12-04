@@ -124,6 +124,7 @@ run "inventory_targets" {
         "Services/dns-bind.json"                           = "dns-bind"
         "Services/nginx-proxy.json"                        = "nginx-proxy"
         "Services/xmr-mining.json"                         = "xmr-mining"
+        "Storage/pbs.json"                                 = "pbs"
         "Services/local-ai.json"                           = "local-ai"
         "Storage/ceph-cluster.json"                        = "ceph-cluster"
         "Storage/ceph-osd.json"                            = "ceph-osd"
