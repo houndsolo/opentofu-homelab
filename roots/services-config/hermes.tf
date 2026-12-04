@@ -78,12 +78,17 @@ variable "hermes_settings" {
     agent = { reasoning_effort = "medium" }
     providers = {
       v100 = {
-        name          = "V100 · Qwen3.8-27B Q5_K_XL"
+        name          = "V100 · Qwen3.8-27B Q6_K_XL (stock / abliterated, router swaps)"
         api           = "http://10.12.0.10:8080/v1"
         api_key       = "none"
         transport     = "chat_completions"
         default_model = "qwen3.8-27b-v100"
-        models        = { "qwen3.8-27b-v100" = { context_length = 262144 } }
+        # llama-server router mode on the V100 (~/v100-llama/models.ini): one model in VRAM at a time, asking for the
+        # other one unloads it first (~15-30 s).
+        models = {
+          "qwen3.8-27b-v100"             = { context_length = 131072 }
+          "qwen3.8-27b-abliterated-v100" = { context_length = 131072 }
+        }
       }
     }
     fallback_providers = []

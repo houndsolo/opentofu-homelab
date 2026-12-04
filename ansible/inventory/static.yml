@@ -14,11 +14,12 @@ all:
       vars:
         ansible_user: mechanic
       hosts:
-        v100: # bare metal x370-c6e: Tesla V100 32 GB (PG500-216), qwen3.8-27b-v100
+        v100: # bare metal x370-c6e: Tesla V100 32 GB (PG500-216), router mode: qwen3.8-27b-v100 / -abliterated-v100
           ansible_host: 10.12.0.10
           gpu_vendor: nvidia
           llama_compose_dir: /home/mechanic/v100-llama
           llama_port: 8080
+          llama_router_model: qwen3.8-27b-v100 # the startup model (models.ini load-on-startup)
         rx3080: # VM ubuntu-3080: RTX 3080 10 GB, qwen3.6-35b-a3b-3080 (port 8080 is Open WebUI)
           ansible_host: 10.12.0.11
           gpu_vendor: nvidia

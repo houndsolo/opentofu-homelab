@@ -15,10 +15,14 @@ locals {
     length(local.ai_hosts) == 0 ? [] : [{
       job_name        = "llama-server"
       scrape_interval = "15s" # a request takes seconds: catch the busy periods
-      static_configs = [for host, h in local.ai_hosts : {
+      # Router-mode hosts: one target per model; only the loaded one is up (autoload=false: scraping never swaps).
+      static_configs = flatten([for host, h in local.ai_hosts : length(h.router_models) == 0 ? [{
         targets = ["${h.address}:${h.llama_port}"]
         labels  = { host = host, model = h.model, gpu = h.gpu_name }
-      }]
+        }] : [for m in h.router_models : {
+        targets = ["${h.address}:${h.llama_port}"]
+        labels  = { host = host, model = m, gpu = h.gpu_name, __param_model = m, __param_autoload = "false" }
+      }]])
     }],
     length(local.ai_nvidia) == 0 ? [] : [{
       job_name        = "nvidia-gpu"
@@ -38,11 +42,12 @@ locals {
     name = "local-ai"
     rules = [
       {
-        alert       = "LlamaServerDown"
-        expr        = "up{job=\"llama-server\"} == 0"
+        alert = "LlamaServerDown"
+        # max by host: a router-mode host has one target per model and only the loaded one answers.
+        expr        = "max by (host, gpu) (up{job=\"llama-server\"}) == 0"
         for         = "10m"
         labels      = { severity = "warning" }
-        annotations = { summary = "llama-server on {{ $labels.host }} ({{ $labels.model }}) isn't answering /metrics for 10 minutes" }
+        annotations = { summary = "llama-server on {{ $labels.host }} isn't answering /metrics (no model loaded?) for 10 minutes" }
       },
       {
         # NVIDIA core temperature (the cards throttle at ~83-87 C), or the 6800 XT's junction sensor (hwmon temp2 of

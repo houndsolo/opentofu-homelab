@@ -94,7 +94,8 @@
 
     - name: /metrics answers
       ansible.builtin.uri:
-        url: "http://{{ ansible_host }}:{{ llama_port }}/metrics"
+        # Router mode (v100: llama_router_model set) needs ?model=; autoload=false never swaps the loaded model.
+        url: "http://{{ ansible_host }}:{{ llama_port }}/metrics{{ ('?model=' ~ llama_router_model ~ '&autoload=false') if llama_router_model is defined else '' }}"
         return_content: true
       register: metrics
       failed_when: "'llamacpp:' not in metrics.content"

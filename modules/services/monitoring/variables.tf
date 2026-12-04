@@ -399,6 +399,9 @@ variable "local_ai" {
       model      = string
       gpu_vendor = string # nvidia | amd
       gpu_name   = string
+      # llama-server router mode (--models-preset): every model id it serves, `model` included. One scrape target
+      # per model with ?model=<id>&autoload=false (a plain /metrics is a 400 there, and autoload would swap models).
+      router_models = optional(list(string), [])
     }))
     hermes = optional(list(object({ host = string, address = string, port = number })), [])
   })

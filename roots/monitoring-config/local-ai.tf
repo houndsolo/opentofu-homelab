@@ -5,17 +5,22 @@ variable "local_ai" {
   description = "GPU hosts with llama-server: host => address, llama-server port, model alias, GPU. null = no local-AI jobs."
   type = object({
     hosts = map(object({
-      address    = string
-      llama_port = number
-      model      = string
-      gpu_vendor = string # nvidia (nvidia_gpu_exporter :9835) | amd (node_exporter drm/hwmon)
-      gpu_name   = string
+      address       = string
+      llama_port    = number
+      model         = string
+      gpu_vendor    = string # nvidia (nvidia_gpu_exporter :9835) | amd (node_exporter drm/hwmon)
+      gpu_name      = string
+      router_models = optional(list(string), []) # llama-server router mode: every model id (one target each)
     }))
     hermes_port = optional(number, 9466) # services-config var.hermes.usage_exporter_port
   })
   default = {
     hosts = {
-      v100     = { address = "10.12.0.10", llama_port = 8080, model = "qwen3.8-27b-v100", gpu_vendor = "nvidia", gpu_name = "Tesla V100 32GB" }
+      v100 = {
+        address = "10.12.0.10", llama_port = 8080, model = "qwen3.8-27b-v100", gpu_vendor = "nvidia", gpu_name = "Tesla V100 32GB"
+        # ~/v100-llama/models.ini: one model in VRAM at a time (--models-max 1), stock or abliterated
+        router_models = ["qwen3.8-27b-v100", "qwen3.8-27b-abliterated-v100"]
+      }
       rx3080   = { address = "10.12.0.11", llama_port = 8081, model = "qwen3.6-35b-a3b-3080", gpu_vendor = "nvidia", gpu_name = "RTX 3080 10GB" } # :8080 is Open WebUI
       rx6800xt = { address = "10.12.0.12", llama_port = 8080, model = "qwen3.8-27b-6800", gpu_vendor = "amd", gpu_name = "RX 6800 XT 16GB" }
     }
