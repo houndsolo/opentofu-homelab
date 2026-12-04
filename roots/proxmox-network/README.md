@@ -13,7 +13,7 @@ node ID. greatfox (`standalone = true`) is not managed here. Code:
 | `vmbr0` | `eth0` | `10.20.7.17/16` | 9119 | mgmt: API, SSH, web UI |
 | `vmbr1` | `eth10` (VLAN-aware) | `10.7.1.17/24` | 9119 | lan |
 | `vmbr7` | `eth7` | `10.7.0.17/24` | 9000 | cluster management |
-| `bond0` | `eth22` + `eth27`, 802.3ad, `layer3+4` | | 9600 | ceph |
+| `bond0` | `eth22` + `eth27`, 802.3ad, `layer3+4`, fast LACP (set by Ansible, not here) | | 9600 | ceph 10G: MLAG to m317-1/m317-2 (port N on both switches = `pN-bond`, mlag-id N) |
 | `vmbr22` | `bond0.22` | `10.22.0.17/16` | 9600 | ceph private |
 | `vmbr27` | `bond0.27` | `10.27.0.17/16` | 9600 | ceph public |
 | `vmbr100` | `eth1` (VLAN-aware) | `10.5.1.17/16` | 9119 | vxlan l2 out |

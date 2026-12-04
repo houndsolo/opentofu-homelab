@@ -1,0 +1,12 @@
+# bond0 (the 10G Ceph bond to the CRS317 MLAG pair) with fast LACP (1 s LACPDUs): a dead MLAG
+# leg is detected in ~3 s instead of ~90 s. The switch side (pN-bond) runs lacp-rate=1sec.
+# The PVE API (and so tofu's proxmox-network root) has no lacp-rate field, but it keeps unknown
+# bond options: "bond-lacp-rate fast" survives API rewrites, written right after "mtu", where this
+# task puts it. Adds the one line inside the bond0 stanza only; the rest of the file is untouched.
+# No reload: running bonds were switched to fast via sysfs on 2026-12-04; this makes it persistent.
+- name: bond0 uses fast LACP (persistent)
+  ansible.builtin.replace:
+    path: /etc/network/interfaces
+    regexp: '^(iface bond0 inet manual\n)(?!(?:\t.*\n)*\tbond-lacp-rate )((?:\t.*\n)*?\tmtu \d+\n)'
+    replace: '\1\2\tbond-lacp-rate fast\n'
+    validate: ifquery -a -i %s

@@ -19,11 +19,11 @@ pve_network = {
     }
     22 = {
       mtu         = 9600
-      description = "ceph private"
+      description = "bond0 slave: 10G to the m317 MLAG pair"
     }
     27 = {
       mtu         = 9600
-      description = "ceph public"
+      description = "bond0 slave: 10G to the m317 MLAG pair"
     }
     4001 = {
       mtu         = 9189
@@ -38,7 +38,7 @@ pve_network = {
   bonds = {
     0 = {
       mtu                   = 9600
-      description           = "ceph"
+      description           = "ceph 10G: MLAG to m317-1/m317-2 (pN-bond, mlag-id N)"
       bond_mode             = "802.3ad"
       bond_xmit_hash_policy = "layer3+4"
       slaves = [

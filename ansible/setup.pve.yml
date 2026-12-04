@@ -35,3 +35,9 @@
     ansible.builtin.service:
       name: smartmontools
       state: reloaded
+
+# bond0 = 10G Ceph bond to the CRS317 MLAG pair: fast LACP, persistent (tasks/bond-lacp-fast.yml).
+- hosts: cluster:standalone
+  tasks:
+  - name: bond0 fast LACP
+    ansible.builtin.import_tasks: tasks/bond-lacp-fast.yml
