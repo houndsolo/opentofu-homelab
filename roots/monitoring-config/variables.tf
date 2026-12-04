@@ -144,8 +144,7 @@ variable "snmp_targets" {
     mikrotik-access = {
       # mikrotik_lite: only what the dashboards use, not the whole MIKROTIK-MIB (DT-023).
       modules = ["if_mib", "mikrotik_lite", "system"]
-      # Not a typo: the vlan5 addresses are crossed vs mgmt (m317-1 = 10.20.0.3 / 10.5.0.4), per the devices and NetBox.
-      targets = { "m317-1" = "10.5.0.4", "m317-2" = "10.5.0.3" }
+      targets = { "m317-1" = "10.5.0.3", "m317-2" = "10.5.0.4" }
       # RouterOS walks are slow (the bundled mikrotik module took 5-17 s); two Prometheus poll them.
       # mikrotik_lite walks ~half the PDUs (median 5.5 s); the 30s/20s headroom stays for now.
       scrape_interval = "30s"
@@ -163,7 +162,7 @@ variable "snmp_targets" {
     # these series with everything else.
     mikrotik-hr = {
       modules = ["hrDevice", "hrStorage", "hrSystem"]
-      targets = { "m317-1" = "10.5.0.4", "m317-2" = "10.5.0.3", "m326-1" = "10.5.0.5", "m326-2" = "10.5.0.6" }
+      targets = { "m317-1" = "10.5.0.3", "m317-2" = "10.5.0.4", "m326-1" = "10.5.0.5", "m326-2" = "10.5.0.6" }
     }
     wlc = {
       # IOS-XE secure mode refuses v1/v2c, so the WLCs use SNMPv3 (snmp_v3_auths "lylat_v3").
