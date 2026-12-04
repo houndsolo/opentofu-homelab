@@ -227,7 +227,7 @@ One `vms` map. `owner` decides which root creates the VM; service VMs also take 
 | `services-vms` | `bao` | certs, services-config (OpenBao) | `bao01`-`bao03` |
 | `services-vms` | none | nothing | any other service VM |
 | `workloads` | none | nothing | ordinary VMs |
-| `talos` | `controlplane` or `worker` (required) | roots/talos (Talos config, bootstrap, upgrades) | `k8s-cp01`-`03`, `k8s-w01`-`03`; `image = "talos"`, no ssh keys; `ha` allowed |
+| `talos` | `controlplane` or `worker` (required) | roots/talos (Talos config, bootstrap, upgrades) | `k8s-cp01`-`05`, `k8s-w01`-`03`; `image = "talos"`, no ssh keys; `ha` allowed |
 | `fabric-vms` | none | fabric-leaves | only **overrides** of generated `vtep-<node>` VMs |
 
 ```hcl

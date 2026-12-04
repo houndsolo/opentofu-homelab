@@ -946,7 +946,7 @@ vms = {
   # (workers), telemetry 10.55.100.<h>. Talos has no ssh/cloud-init user: cloud-init only hands it the NIC addresses (nocloud platform).
   # NIC order = eth0.. (net.ifnames=0 in the schematic): the Talos config patches name eth0 (VIP) and rely on it.
   # Control planes: disk on local-lvm (etcd needs fast fsync; Ceph is all HDD), no Proxmox HA (a local disk can't
-  # move; etcd keeps the 3 copies). A dead host costs one member: rebuild it (roots/talos README, Replacing a node).
+  # move; etcd keeps the 5 copies). A dead host costs one member: rebuild it (roots/talos README, Replacing a node).
   k8s-cp01 = {
     owner              = "talos"
     role               = "controlplane"
@@ -981,7 +981,7 @@ vms = {
   k8s-cp02 = {
     owner              = "talos"
     role               = "controlplane"
-    node               = "titania"
+    node               = "venom"
     vm_id              = 10012
     image              = "talos"           # roots/talos adds this vm_images entry (the Image Factory qcow2 it downloads)
     management_address = "10.20.100.12/16" # eth0: Talos API (50000), Kubernetes API + VIP 10.20.100.10; no gateway

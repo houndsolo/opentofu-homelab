@@ -7,7 +7,7 @@ needs a running API server is the next root, [talos-addons](../talos-addons/READ
 
 | What | Where |
 | --- | --- |
-| Nodes | `vms.auto.tfvars`, `owner = "talos"`: k8s-cp01-03 (VM 10011-10013 on fichina, titania, zoness), k8s-w01-03 (10021-10023 on macbeth, eldarad, fortuna) |
+| Nodes | `vms.auto.tfvars`, `owner = "talos"`: k8s-cp01-05 (VM 10011-10015 on fichina, venom, zoness, eldarad, macbeth; local-lvm, no Proxmox HA), k8s-w01-03 (10021-10023 on macbeth, eldarad, fortuna) |
 | Cluster settings, versions | [`talos.auto.tfvars`](../../inventory/auto.tfvars/talos.auto.tfvars) (schema `inventory/schema/talos.tf`) |
 | Zone | `lylat-k8s` in `vnis.auto.tfvars`: VLAN 100 / VNI 9100 / 10.100.0.0/16, L3VNI 6500, `bgp_listen` for Cilium |
 | Code | `image.tf`, `vms.tf`, `talos.tf`, `cilium.tf`; manifests and Helm values in `manifests/` |
@@ -29,14 +29,15 @@ needs a running API server is the next root, [talos-addons](../talos-addons/READ
 - Address block `10.100.0.0/13`, and "100" wherever the cluster sits on a shared network: VM id `100<h>`,
   mgmt `10.20.100.<h>`, node segment `10.100.100.<h>` (lylat-k8s VLAN 100, `10.100.0.0/16`), Ceph `10.27.100.<h>`,
   telemetry `10.55.100.<h>`, LoadBalancer pool `10.101.0.0/16`, pods `10.102.0.0/16`, Services
-  `10.103.0.0/16` (cluster DNS `10.103.0.10`), `10.104-10.107` reserved. Host `<h>` = 11-13 control planes,
+  `10.103.0.0/16` (cluster DNS `10.103.0.10`), `10.104-10.107` reserved. Host `<h>` = 11-15 control planes,
   21-23 workers. Pods and Services never leave the cluster: pod-to-pod is native routing over VLAN 100 (direct
   node routes, no tunnel), egress is masqueraded to the node IP, and the fabric never learns either range.
   Not the Talos defaults: Services `10.96.0.0/12` would span 10.96-10.111, i.e. the nodes and the LB pool.
-- Sizing: control planes 4 vCPU / 4 GiB / 20 GB (etcd + API server + Cilium, Talos recommends 4 GiB), workers
-  4 vCPU / 8 GiB / 50 GB (images and emptyDir; volumes are Ceph). 36 GiB RAM in total.
-- Placement: six different hosts, never greatfox; Proxmox HA with spread rules `spread-k8s-cp` and
-  `spread-k8s-worker`, so a host failure costs at most one control plane (etcd keeps quorum) and one worker.
+- Sizing: control planes 4 vCPU / 4 GiB / 10 GB on local-lvm (etcd + API server + Cilium, Talos recommends 4 GiB),
+  workers 4 vCPU / 8 GiB / 50 GB (images and emptyDir; volumes are Ceph). 44 GiB RAM in total.
+- Placement: never greatfox. Five control planes on five different hosts, local disks, no Proxmox HA (etcd keeps
+  5 copies and quorum with two members down); workers on Proxmox HA with spread rule `spread-k8s-worker`. A host
+  failure costs at most one control plane and one worker.
 
 ## Before the first apply
 
@@ -98,7 +99,7 @@ bootstraps etcd on k8s-cp01 -> Talos applies the Cilium inline manifest -> nodes
 | Boot image for new VMs | `boot_image_version` | `tofu apply` | re-download under the same name; existing VMs see no change |
 
 Never bump `config_contract`: it is the config format the cluster was created with. `-parallelism=1` matters:
-without it the three control planes could reboot together and etcd would lose quorum.
+without it the control planes could reboot together and etcd would lose quorum.
 
 ## Replacing a node
 

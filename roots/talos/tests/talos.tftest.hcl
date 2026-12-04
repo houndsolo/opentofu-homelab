@@ -34,11 +34,11 @@ run "nodes_and_placement" {
   expect_failures = [check.cluster_health]
   assert {
     condition = (
-      keys(local.control_plane) == ["k8s-cp01", "k8s-cp02", "k8s-cp03"] &&
+      keys(local.control_plane) == ["k8s-cp01", "k8s-cp02", "k8s-cp03", "k8s-cp04", "k8s-cp05"] &&
       keys(local.workers) == ["k8s-w01", "k8s-w02", "k8s-w03"] &&
       local.first_control_plane == "k8s-cp01"
     )
-    error_message = "Three control planes and three workers from the inventory (owner talos)."
+    error_message = "Five control planes and three workers from the inventory (owner talos)."
   }
   assert {
     condition = (
@@ -48,8 +48,8 @@ run "nodes_and_placement" {
     error_message = "Node IP = the zone NIC with the gateway, Talos API = the management address."
   }
   assert {
-    condition     = length(distinct([for vm in values(local.nodes) : vm.node])) == 6
-    error_message = "The six nodes start on six different Proxmox hosts."
+    condition     = length(distinct([for vm in values(local.control_plane) : vm.node])) == 5 && length(distinct([for vm in values(local.workers) : vm.node])) == 3
+    error_message = "The five control planes start on five different Proxmox hosts, the three workers on three."
   }
   assert {
     condition = (
@@ -61,7 +61,7 @@ run "nodes_and_placement" {
     error_message = "Workers: HA + spread rule. Control planes: no Proxmox HA, disk on local-lvm (etcd keeps the copies)."
   }
   assert {
-    condition     = module.vm["k8s-w01"].vm_id == 10021 && module.vm["k8s-cp02"].node_name == "titania"
+    condition     = module.vm["k8s-w01"].vm_id == 10021 && module.vm["k8s-cp02"].node_name == "venom"
     error_message = "VM ids and hosts come from the inventory."
   }
   assert {
