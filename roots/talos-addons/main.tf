@@ -48,6 +48,7 @@ locals {
       "nextcloud/nextcloud.yaml",
       "n8n/n8n.yaml",
       "searxng/searxng.yaml",
+      "cfgbk/cfgbk.yaml",
       "hermes-mcp/rbac.yaml",
       var.storage_example ? "ceph-csi/example-pvc.yaml" : "",
       local.s3_enabled ? "rgw-example/rgw-example.yaml" : "",

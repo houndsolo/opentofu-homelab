@@ -42,6 +42,7 @@ dns_hosts = {
   drawio   = { CNAME = "gateway.lylat.space." } # roots/talos/manifests/drawio
   n8n      = { CNAME = "gateway.lylat.space." } # roots/talos/manifests/n8n
   searxng  = { CNAME = "gateway.lylat.space." } # roots/talos/manifests/searxng
+  cfgbk    = { CNAME = "gateway.lylat.space." } # roots/talos/manifests/cfgbk
   # Moved off the VMs 2026-11-29: HTTPRoutes on the Gateway (manifests/edge values routes).
   dark-triage = { CNAME = "gateway.lylat.space." }
   triage      = { CNAME = "gateway.lylat.space." }

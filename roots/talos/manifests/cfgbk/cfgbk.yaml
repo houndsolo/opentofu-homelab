@@ -1,0 +1,105 @@
+# cfgbk-web (read-only web UI + JSON API of the lab's config-backup history) on lylat-k8s:
+# https://cfgbk.lylat.space through the cluster Gateway (manifests/edge values.yaml routes + CNAME).
+# Code: houndsolo/cfgbk (cfgbk/web, deploy/web/Containerfile). Data: the PUBLIC repo houndsolo/lylat-configs, written
+# by the cfgbk collector on a0-nix (secrets redacted before every commit).
+#
+# Stateless: each pod clones the data repo into an emptyDir at start and fast-forwards it every 60 s
+# (CFGBK_SYNC_INTERVAL). No PVC, no database, no Secret (the repo is public). No write route exists; the pod can't
+# start a backup (no lylat/device access in the image).
+# Repo URL: the public https://git.lylat.space. A test pod (hello ns, 2026-12-04) reached it through the Gateway IP
+# 10.101.0.20 in ~20 ms with the Let's Encrypt cert (no hairpin trouble); the in-cluster Service
+# http://forgejo.forgejo.svc.cluster.local works too (~3 ms) but would tie this app to Forgejo's namespace/Service
+# name and skip TLS, for nothing measurable at one fetch a minute.
+# /healthz = 503 until the clone has history: pods stay unready if the data repo is missing or unreachable.
+#
+# Image: git.lylat.space/houndsolo/cfgbk-web (python:3.13.18-alpine3.24 + git, ~62 MB), uid/gid 10001, port 8080,
+# HOME=/tmp. Tested with podman (--read-only --cap-drop ALL, tmpfs /tmp + /data, clone + sync from a file:// repo):
+# /healthz 200, /api/devices 200, ~15 MiB RSS after 100 requests.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: cfgbk
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cfgbk-web
+  namespace: cfgbk
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: cfgbk-web }
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+  template:
+    metadata:
+      labels: { app: cfgbk-web }
+    spec:
+      enableServiceLinks: false # keep CFGBK_* env clean (a Service named cfgbk would inject CFGBK_PORT etc.)
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: { type: RuntimeDefault }
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: { app: cfgbk-web }
+      containers:
+        - name: web
+          image: git.lylat.space/houndsolo/cfgbk-web:0.1.0
+          ports:
+            - { name: http, containerPort: 8080 }
+          env:
+            - { name: CFGBK_REPO, value: /data/repo }
+            - { name: CFGBK_BIND, value: "0.0.0.0:8080" }
+            - { name: CFGBK_REPO_URL, value: "https://git.lylat.space/houndsolo/lylat-configs.git" }
+            - { name: CFGBK_SYNC_INTERVAL, value: "60" }
+            - { name: CFGBK_PUBLIC_URL, value: "https://cfgbk.lylat.space" }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: data, mountPath: /data }
+            - { name: tmp, mountPath: /tmp }
+          startupProbe: # the first clone
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 3
+            failureThreshold: 40
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 6
+          resources:
+            requests: { cpu: 20m, memory: 48Mi } # ~15 MiB RSS in the local test; git grep/diff run as child processes
+            limits: { memory: 256Mi }
+      volumes:
+        - name: data
+          emptyDir: { sizeLimit: 1Gi }
+        - name: tmp
+          emptyDir: { sizeLimit: 64Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cfgbk-web
+  namespace: cfgbk
+spec:
+  type: ClusterIP # reached through the Gateway only (https://cfgbk.lylat.space)
+  selector: { app: cfgbk-web }
+  ports:
+    - { name: http, port: 80, targetPort: http }

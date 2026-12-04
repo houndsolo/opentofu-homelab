@@ -32,3 +32,4 @@ routes:
   # New apps
   n8n: { namespace: n8n, service: n8n, port: 80 } # manifests/n8n (editor, API, webhooks, MCP)
   searxng: { namespace: searxng, service: searxng, port: 80 } # manifests/searxng (metasearch; Hermes web_search)
+  cfgbk: { namespace: cfgbk, service: cfgbk-web, port: 80 } # manifests/cfgbk (config-backup history, read-only)
