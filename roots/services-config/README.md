@@ -47,7 +47,7 @@ shared with monitoring-config. A bump redeploys every VM running that container:
 
 | Variable | Default | What |
 | --- | --- | --- |
-| `ssh_private_key_path` | `~/.ssh/id_rsa` | key for every SSH deploy (DNS, proxy, OpenBao, ...) |
+| `ssh_private_key_path` | `~/.ssh/id_ed25519` | key for every SSH deploy (DNS, proxy, OpenBao, ...) |
 | `containers` | `software-versions.auto.tfvars` | images and versions (see above) |
 | `vyos_api_key` | `null` → `VYOS_API_KEY` | DHCP VMs' API key |
 | `dns_primary` | `dns01` | the writable primary; the others are secondaries |

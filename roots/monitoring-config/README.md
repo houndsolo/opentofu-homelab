@@ -547,7 +547,7 @@ and Grafana's `prometheus` datasource points at the primary's Prometheus. RGW us
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `ssh_private_key_path` | `~/.ssh/id_rsa` | Key for `config.ssh_username` on the VMs (passwordless sudo) |
+| `ssh_private_key_path` | `~/.ssh/id_ed25519` | Key for `config.ssh_username` on the VMs (passwordless sudo) |
 | `deploy_revision` | `"1"` | Change to force a redeploy |
 | `backend_vlan_ids` | `[1201, 1401]` | Zone segments; each VM needs exactly one addressed NIC on one |
 | `telemetry_vlan_id` | `1501` | lylat-telemetry: exporters and Alloy listen there |

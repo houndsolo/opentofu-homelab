@@ -24,7 +24,7 @@ locals {
         started      = true  # running after create; note an apply also starts a VM you stopped by hand
         on_boot      = false # autostart is handled outside tofu
         ssh_username = "mechanic"
-        ssh_pubkeys  = ["desktop"]
+        ssh_pubkeys  = ["arch", "a0nix"]
         tags         = ["opentofu", "debian", "xmr"]
       }
     }

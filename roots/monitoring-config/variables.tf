@@ -1,7 +1,7 @@
 variable "ssh_private_key_path" {
   description = "Local private key authorized for each monitoring/grafana VM's config.ssh_username."
   type        = string
-  default     = "~/.ssh/id_rsa"
+  default     = "~/.ssh/id_ed25519"
 }
 
 variable "deploy_revision" {

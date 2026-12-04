@@ -423,7 +423,7 @@ in step with `containers.alloy`), the OpenTofu providers (`versions/`).
 ```hcl
 locals {
   ssh_pubkeys = {
-    desktop = "ssh-rsa AAAA... houndsolo@arch"
+    arch    = "ssh-ed25519 AAAA... houndsolo@archlinux"
     # laptop = "ssh-ed25519 AAAA... laptop"
   }
 }
@@ -519,7 +519,7 @@ Not in any secret file:
 
 | Variable | Used by | Notes |
 | --- | --- | --- |
-| `ssh_private_key_path` | Proxmox roots (providers SSH as `root`), certs, services-config, monitoring-config | Default `~/.ssh/id_rsa`; else `export TF_VAR_ssh_private_key_path=~/.ssh/id_ed25519` |
+| `ssh_private_key_path` | Proxmox roots (providers SSH as `root`), certs, services-config, monitoring-config | Default `~/.ssh/id_ed25519`; else `export TF_VAR_ssh_private_key_path=~/.ssh/id_ed25519` |
 | `dns_tsig_secret` | services-config (optional) | Generated if unset; see [services-config](../roots/services-config/README.md#the-tsig-key) |
 
 Gotchas:

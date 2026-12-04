@@ -31,5 +31,5 @@ variable "cloudflare" {
 variable "ssh_private_key_path" {
   description = "Local private key authorized for the proxy VMs' config.ssh_username."
   type        = string
-  default     = "~/.ssh/id_rsa"
+  default     = "~/.ssh/id_ed25519"
 }

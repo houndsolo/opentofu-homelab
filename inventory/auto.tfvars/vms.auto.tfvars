@@ -43,7 +43,7 @@ vms = {
       cpu_cores    = 2
       memory_mb    = 3072
       ssh_username = "mechanic"
-      ssh_pubkeys  = ["desktop"]
+      ssh_pubkeys  = ["arch", "a0nix"]
     }
   }
   dns02 = {
@@ -90,7 +90,7 @@ vms = {
       cpu_cores    = 2
       memory_mb    = 3072
       ssh_username = "mechanic"
-      ssh_pubkeys  = ["desktop"]
+      ssh_pubkeys  = ["arch", "a0nix"]
     }
   }
   dhcp01 = {
@@ -166,7 +166,7 @@ vms = {
       memory_mb    = 8192
       disk_size_gb = 200 # Prometheus TSDB (+ the retired Postgres and InfluxDB data dirs until they're removed).
       ssh_username = "mechanic"
-      ssh_pubkeys  = ["desktop"]
+      ssh_pubkeys  = ["arch", "a0nix"]
     }
   }
   bao01 = {
@@ -201,7 +201,7 @@ vms = {
       memory_mb    = 1024
       disk_size_gb = 10
       ssh_username = "mechanic"
-      ssh_pubkeys  = ["desktop"]
+      ssh_pubkeys  = ["arch", "a0nix"]
     }
   }
   bao02 = {
@@ -234,7 +234,7 @@ vms = {
       memory_mb    = 1024
       disk_size_gb = 10
       ssh_username = "mechanic"
-      ssh_pubkeys  = ["desktop"]
+      ssh_pubkeys  = ["arch", "a0nix"]
     }
   }
   bao03 = {
@@ -267,7 +267,7 @@ vms = {
       memory_mb    = 1024
       disk_size_gb = 10
       ssh_username = "mechanic"
-      ssh_pubkeys  = ["desktop"]
+      ssh_pubkeys  = ["arch", "a0nix"]
     }
   }
   arr01 = {
@@ -316,7 +316,7 @@ vms = {
       memory_mb    = 16384
       disk_size_gb = 100 # app databases, Jellyfin metadata and transcode cache
       ssh_username = "mechanic"
-      ssh_pubkeys  = ["desktop"]
+      ssh_pubkeys  = ["arch", "a0nix"]
     }
   }
   hermes01 = {
@@ -351,7 +351,7 @@ vms = {
       memory_mb    = 8192 # a0-nix today: Hermes processes ~1.7 GB RSS with 8 sessions, Chromium adds ~0.5-1 GB per browser
       disk_size_gb = 40   # OS, Chromium, uv Python + venv (~2 GB), HERMES_HOME (~0.5 GB, state.db grows ~75 MB/week), caches
       ssh_username = "mechanic"
-      ssh_pubkeys  = ["desktop"]
+      ssh_pubkeys  = ["arch", "a0nix"]
     }
   }
   proxy01 = {
@@ -400,7 +400,7 @@ vms = {
       memory_mb    = 2048
       disk_size_gb = 10
       ssh_username = "mechanic"
-      ssh_pubkeys  = ["desktop"]
+      ssh_pubkeys  = ["arch", "a0nix"]
     }
   }
   proxy02 = {
@@ -449,7 +449,7 @@ vms = {
       memory_mb    = 2048
       disk_size_gb = 10
       ssh_username = "mechanic"
-      ssh_pubkeys  = ["desktop"]
+      ssh_pubkeys  = ["arch", "a0nix"]
     }
   }
   mon02 = {
@@ -498,7 +498,7 @@ vms = {
       memory_mb    = 8192
       disk_size_gb = 200 # Prometheus TSDB (+ the retired InfluxDB's data until it's removed).
       ssh_username = "mechanic"
-      ssh_pubkeys  = ["desktop"]
+      ssh_pubkeys  = ["arch", "a0nix"]
     }
   }
   graf01 = {
@@ -541,7 +541,7 @@ vms = {
       cpu_cores    = 2
       memory_mb    = 4096
       ssh_username = "mechanic"
-      ssh_pubkeys  = ["desktop"]
+      ssh_pubkeys  = ["arch", "a0nix"]
     }
   }
   graf02 = {
@@ -584,7 +584,7 @@ vms = {
       cpu_cores    = 2
       memory_mb    = 4096
       ssh_username = "mechanic"
-      ssh_pubkeys  = ["desktop"]
+      ssh_pubkeys  = ["arch", "a0nix"]
     }
   }
   loki01 = {
@@ -637,7 +637,7 @@ vms = {
       memory_mb    = 8192
       disk_size_gb = 60 # Loki WAL and caches; chunks live in Ceph (RGW).
       ssh_username = "mechanic"
-      ssh_pubkeys  = ["desktop"]
+      ssh_pubkeys  = ["arch", "a0nix"]
     }
   }
   loki02 = {
@@ -690,7 +690,7 @@ vms = {
       memory_mb    = 8192
       disk_size_gb = 60 # Loki WAL and caches; chunks live in Ceph (RGW).
       ssh_username = "mechanic"
-      ssh_pubkeys  = ["desktop"]
+      ssh_pubkeys  = ["arch", "a0nix"]
     }
   }
   loki03 = {
@@ -743,7 +743,7 @@ vms = {
       memory_mb    = 8192
       disk_size_gb = 60 # Loki WAL and caches; chunks live in Ceph (RGW).
       ssh_username = "mechanic"
-      ssh_pubkeys  = ["desktop"]
+      ssh_pubkeys  = ["arch", "a0nix"]
     }
   }
 
@@ -792,7 +792,7 @@ vms = {
       memory_mb    = 8192
       disk_size_gb = 60 # Mimir WAL, recent blocks and index headers; blocks live in Ceph (RGW).
       ssh_username = "mechanic"
-      ssh_pubkeys  = ["desktop"]
+      ssh_pubkeys  = ["arch", "a0nix"]
     }
   }
   mim02 = {
@@ -840,7 +840,7 @@ vms = {
       memory_mb    = 8192
       disk_size_gb = 60 # Mimir WAL, recent blocks and index headers; blocks live in Ceph (RGW).
       ssh_username = "mechanic"
-      ssh_pubkeys  = ["desktop"]
+      ssh_pubkeys  = ["arch", "a0nix"]
     }
   }
   mim03 = {
@@ -888,7 +888,7 @@ vms = {
       memory_mb    = 8192
       disk_size_gb = 60 # Mimir WAL, recent blocks and index headers; blocks live in Ceph (RGW).
       ssh_username = "mechanic"
-      ssh_pubkeys  = ["desktop"]
+      ssh_pubkeys  = ["arch", "a0nix"]
     }
   }
 
@@ -913,7 +913,7 @@ vms = {
       memory_mb    = 1024
       disk_size_gb = 10
       ssh_username = "mechanic"
-      ssh_pubkeys  = ["desktop"]
+      ssh_pubkeys  = ["arch", "a0nix"]
     }
   }
   ebgptest15 = {
@@ -937,7 +937,7 @@ vms = {
       memory_mb    = 1024
       disk_size_gb = 10
       ssh_username = "mechanic"
-      ssh_pubkeys  = ["desktop"]
+      ssh_pubkeys  = ["arch", "a0nix"]
     }
   }
 

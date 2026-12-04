@@ -47,7 +47,7 @@ fabric-leaves (zone lylat-k8s) and services-config (DNS).
 
 
 Secret file names are `<name>.secret.auto.tfvars`. The SSH roots (Proxmox roots, certs,
-services-config, monitoring-config) also read `ssh_private_key_path` (default `~/.ssh/id_rsa`).
+services-config, monitoring-config) also read `ssh_private_key_path` (default `~/.ssh/id_ed25519`).
 monitoring-config's optional secret inputs (`pve_exporter_token`, `snmp_v3_auths`) go in a
 git-ignored `*.secret.auto.tfvars`.
 

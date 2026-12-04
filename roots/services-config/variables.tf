@@ -1,7 +1,7 @@
 variable "ssh_private_key_path" {
   description = "Local private key authorized for config.ssh_username on every VM this root deploys over SSH (every service VM except the DHCP pair)."
   type        = string
-  default     = "~/.ssh/id_rsa"
+  default     = "~/.ssh/id_ed25519"
 }
 
 variable "dns_allowed_clients" {
