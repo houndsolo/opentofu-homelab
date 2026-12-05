@@ -54,7 +54,7 @@ spec:
             matchLabels: { app: cfgbk-web }
       containers:
         - name: web
-          image: git.lylat.space/houndsolo/cfgbk-web:b0458b7
+          image: git.lylat.space/houndsolo/cfgbk-web:e06e9df
           ports:
             - { name: http, containerPort: 8080 }
           env:
@@ -63,6 +63,14 @@ spec:
             - { name: CFGBK_REPO_URL, value: "https://git.lylat.space/houndsolo/lylat-configs.git" }
             - { name: CFGBK_SYNC_INTERVAL, value: "60" }
             - { name: CFGBK_PUBLIC_URL, value: "https://cfgbk.lylat.space" }
+            # Elasticsearch (search + history search; git grep fallback when ES is down). Secret cfgbk-es comes from
+            # talos-addons search.tf (user cfgbk, role cfgbk_indexer on cfgbk-*); the password stays a file.
+            - name: CFGBK_ES_URL
+              valueFrom: { secretKeyRef: { name: cfgbk-es, key: url } }
+            - name: CFGBK_ES_USER
+              valueFrom: { secretKeyRef: { name: cfgbk-es, key: user } }
+            - { name: CFGBK_ES_PASSWORD_FILE, value: /es/password }
+            - { name: CFGBK_ES_CA, value: /es/ca.crt }
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -70,6 +78,7 @@ spec:
           volumeMounts:
             - { name: data, mountPath: /data }
             - { name: tmp, mountPath: /tmp }
+            - { name: es, mountPath: /es, readOnly: true }
           startupProbe: # the first clone
             httpGet: { path: /healthz, port: http }
             periodSeconds: 3
@@ -85,13 +94,18 @@ spec:
             timeoutSeconds: 5
             failureThreshold: 6
           resources:
-            requests: { cpu: 20m, memory: 48Mi } # ~15 MiB RSS in the local test; git grep/diff run as child processes
-            limits: { memory: 256Mi }
+            requests: { cpu: 20m, memory: 96Mi } # ~15 MiB idle; a full ES index of the history (first commit ~56k changed lines) peaks higher
+            limits: { memory: 512Mi }
       volumes:
         - name: data
           emptyDir: { sizeLimit: 1Gi }
         - name: tmp
           emptyDir: { sizeLimit: 64Mi }
+        - name: es
+          secret:
+            secretName: cfgbk-es
+            defaultMode: 0444
+            items: [{ key: password, path: password }, { key: ca.crt, path: ca.crt }]
 ---
 apiVersion: v1
 kind: Service
