@@ -404,6 +404,7 @@ def overview():
     import logs
     import nginx
     import pve
+    import snmp
     b = Board()
     b.row("Status")
     b.add(stat("Targets up", [q("sum(up)")], color_mode="value", thresholds=GREEN,
@@ -470,6 +471,9 @@ def overview():
                text_mode="value_and_name", thresholds=ORANGE_IF_ANY,
                overrides=[override("OSDs down", {"thresholds": RED_IF_ANY})], links=ceph_link,
                desc="OSDs down and placement groups that aren't active+clean."), 4, 5)
+
+    b.row("MLAG (CRS317 pair)")
+    snmp.overview_row(b)
 
     b.row("Proxmox")
     pve.overview_row(b)
@@ -588,7 +592,7 @@ def overview():
 
     return dashboard("lylat-overview", "lylat.space overview",
                      "Landing page: targets and alerts, the HA services and their VIPs, the published sites, databases, "
-                     "Ceph, Proxmox, fw-wan, the EVPN fabric, hosts, top talkers and log volume.",
+                     "Ceph, the CRS317 MLAG pair, Proxmox, fw-wan, the EVPN fabric, hosts, top talkers and log volume.",
                      b, tags=["overview"], nav_links=theme.category_links(), time_from="now-3h")
 
 

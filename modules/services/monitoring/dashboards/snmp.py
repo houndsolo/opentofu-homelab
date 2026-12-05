@@ -1,7 +1,7 @@
 """Interface throughput from snmp_exporter's if_mib, built by custom.py."""
-from custom import (Board, dashboard, mapping, organize, override, q, query_var,
+from custom import (Board, dashboard, mapping, organize, override, q, query_var, stat,
                     state_timeline, steps, table, timeseries)
-from theme import ACCENT, ACCENT2, OK, WARN, ERROR, TEXT_MUTED
+from theme import ACCENT, ACCENT2, OK, WARN, WARN_HIGH, ERROR, MUTED_DIM, TEXT_MUTED
 
 JOBS = 'snmp-fs-switches|snmp-mikrotik-access|snmp-spines|snmp-wlc|snmp-mikrotik-hr'
 BASE = f'job=~"{JOBS}"'
@@ -68,6 +68,70 @@ def throughput():
         'Interface traffic, link utilisation, errors and operational state. Interface indices are local '
         'to each device; when selecting several devices, selected indices apply to each device.',
         b, tags=['snmp', 'network'], variables=[device, interface, top], extra_links=[SNMP_LINK])
+
+
+
+# --- CRS317 MLAG pair: the homepage row (custom.overview) ----------------------------------------
+# Job snmp-mikrotik-access walks only the CRS317 pair, m317-1 (10.5.0.3) and m317-2 (10.5.0.4). Per-switch
+# series are keyed by instance: the host label was crossed for part of 2026-11/12.
+MLAG_JOB = 'job="snmp-mikrotik-access"'
+MLAG_PEER = MLAG_JOB + ', ifName="m317-bond"'
+# Host bond pN-bond = sfp-sfpplusN on both switches, one leg each. greatfox is often off on purpose.
+MLAG_HOSTS = [('fichina', 1), ('macbeth', 2), ('titania', 3), ('zoness', 4), ('fortuna', 5), ('eldarad', 6),
+              ('venom', 7), ('greatfox', 9), ('pbs', 10)]
+MLAG_NODE_PORTS = MLAG_JOB + ', ifName=~"sfp-sfpplus([1-9]|10)"'
+MLAG_DASH = '/d/mikrotik-snmp/mikrotik-monitoring?${__url_time_range}'
+# Peer link (in + out): green while idle, red from the MLAGPeerLinkBusy alert's 500 Mbit/s.
+MLAG_PEER_STEPS = steps((OK, None), (WARN, 50e6), (ERROR, 500e6))
+LEGS_MAP = mapping(**{'0': ('DOWN', ERROR), '1': ('1 LEG', WARN_HIGH), '2': ('2/2', OK)})
+GREATFOX_LEGS_MAP = mapping(**{'0': ('off', MUTED_DIM), '1': ('1 LEG', WARN_HIGH), '2': ('2/2', OK)})
+
+
+def mlag_peer_bps(window):
+    """m317-bond traffic in + out per switch, bit/s. Both ends see the same link: take max(), not sum()."""
+    return (f'max(sum by (instance) (rate(ifHCInOctets{{{MLAG_PEER}}}{window}) '
+            f'+ rate(ifHCOutOctets{{{MLAG_PEER}}}{window}))) * 8')
+
+
+def overview_row(b):
+    links = [('Mikrotik monitoring', MLAG_DASH)]
+    b.add(stat('MLAG peer link', [q(mlag_peer_bps('[5m]'), 'm317-bond', instant=True)], unit='bps',
+               thresholds=MLAG_PEER_STEPS, links=links,
+               desc='Traffic on the CRS317 peer link m317-bond (sfp-sfpplus14-16), in + out, last 5 min. Since MLAG '
+                    'it idles at ~4 kbit/s (before: ~200 Mbit/s average, 2 Gbit/s peaks). Sustained traffic means a '
+                    'host bond lost a leg or an LACP aggregator split: check the legs tile. Yellow from 50 Mbit/s, '
+                    'red from 500 Mbit/s (alert MLAGPeerLinkBusy after 10 min).'), 4, 6)
+    ts = timeseries('MLAG peer link, 7 days', [q(mlag_peer_bps('[$__rate_interval]'), 'm317-bond in + out')],
+                    unit='bps', fill=15, calcs=('mean', 'max', 'lastNotNull'), legend='list',
+                    thresholds=MLAG_PEER_STEPS, links=links,
+                    desc='m317-bond in + out, always the last 7 days, log scale: the drop to ~4 kbit/s is the MLAG '
+                         'cutover. Dashed lines: 50 Mbit/s and 500 Mbit/s.')
+    ts['timeFrom'] = '7d'
+    ts['fieldConfig']['defaults']['custom'].update(
+        thresholdsStyle={'mode': 'dashed'}, scaleDistribution={'type': 'log', 'log': 10})
+    b.add(ts, 7, 6)
+    b.add(stat('MLAG legs up per host', [
+        q(f'sum(ifOperStatus{{{MLAG_JOB}, ifName="sfp-sfpplus{port}"}} == bool 1) or vector(0)', name, instant=True)
+        for name, port in MLAG_HOSTS],
+        text_mode='value_and_name', mappings=LEGS_MAP, thresholds=steps((ERROR, None), (WARN_HIGH, 1), (OK, 2)),
+        text_size=(11, 14), links=links,
+        overrides=[override('greatfox', {'mappings': GREATFOX_LEGS_MAP,
+                                         'thresholds': steps((MUTED_DIM, None), (WARN_HIGH, 1), (OK, 2))})],
+        desc='Member ports oper-up per host bond across both CRS317s (pN-bond = sfp-sfpplusN on m317-1 and '
+             'm317-2); 2/2 expected. 1 LEG = the host runs on one switch and its traffic to hosts behind the other '
+             'crosses the peer link (alert MLAGHostBondOneLeg after 10 min). Link state only, not LACP '
+             'membership. greatfox is often powered off on purpose: off is grey. If one switch stops answering '
+             'SNMP every host reads 1 LEG.'), 9, 6)
+    b.add(stat('Node-port errors', [
+        q(f'sum(increase(mtxrInterfaceStatsTxDrop{{{MLAG_NODE_PORTS}}}[1h])) or vector(0)', 'TX drops/h', instant=True),
+        q(f'sum(increase(mtxrInterfaceStatsRxFCSError{{{MLAG_NODE_PORTS}}}[1h])) or vector(0)', 'FCS errors/h',
+          instant=True)],
+        text_mode='value_and_name', decimals=0, color_mode='value', links=links,
+        overrides=[override('TX drops/h', {'thresholds': steps((OK, None), (WARN_HIGH, 50000))}),
+                   override('FCS errors/h', {'thresholds': steps((OK, None), (WARN_HIGH, 50))})],
+        desc='Host ports sfp-sfpplus1-10 of both CRS317s, last hour. TX drops = egress microburst drops (baseline '
+             'since MLAG ~2-12k/h, ~0.02 %); FCS = bad frames received (cable/DAC; baseline 2-7/h on m317-2 '
+             'sfp6, eldarad).'), 4, 6)
 
 
 DASHBOARDS = {'Network/snmp-throughput.json': throughput}

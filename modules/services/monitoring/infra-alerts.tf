@@ -157,5 +157,29 @@ locals {
         },
       ]
     },
+    {
+      name = "mlag"
+      rules = [
+        # CRS317 MLAG pair (job snmp-mikrotik-access walks only m317-1/m317-2). Since MLAG the peer link m317-bond
+        # idles at ~4 kbit/s (was ~200 Mbit/s average, 2 Gbit/s peaks): sustained traffic means a host bond lost a
+        # leg or an LACP aggregator split. Both switches see the same link, hence max().
+        {
+          alert       = "MLAGPeerLinkBusy"
+          expr        = "max(sum by (instance) (rate(ifHCInOctets{job=\"snmp-mikrotik-access\", ifName=\"m317-bond\"}[5m]) + rate(ifHCOutOctets{job=\"snmp-mikrotik-access\", ifName=\"m317-bond\"}[5m]))) * 8 > 500e6"
+          for         = "10m"
+          labels      = { severity = "warning" }
+          annotations = { summary = "MLAG peer link m317-bond carries {{ $value | humanize }}bit/s (idle is ~4 kbit/s): a host bond on one leg or a split aggregator" }
+        },
+        # Host bond pN-bond = sfp-sfpplusN on both switches. greatfox (sfp9) is left out: it is often off on
+        # purpose. A switch that stops answering SNMP makes every host read one leg (TargetDown fires too).
+        {
+          alert       = "MLAGHostBondOneLeg"
+          expr        = "sum by (ifName) (ifOperStatus{job=\"snmp-mikrotik-access\", ifName=~\"sfp-sfpplus([1-7]|10)\"} == bool 1) == 1"
+          for         = "10m"
+          labels      = { severity = "warning" }
+          annotations = { summary = "CRS317 {{ $labels.ifName }}: host bond is up on one switch only (one MLAG leg down)" }
+        },
+      ]
+    },
   ])
 }

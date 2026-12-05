@@ -168,7 +168,7 @@ folder (tags `lylat-<folder>`).
 
 | Folder | Dashboard (uid) | Source | Shows |
 | --- | --- | --- | --- |
-| Overview | lylat.space overview (`lylat-overview`) | custom | Targets, firing alerts, probes, BGP/BFD; HA service tiles (OK/DEGRADED/DOWN, click through); VIP holders; HTTPS sites and cert lifetime; Postgres; Ceph, Proxmox, Edge summaries; host/router table (links to Node Exporter Full and logs); top interfaces; log volume |
+| Overview | lylat.space overview (`lylat-overview`) | custom | Targets, firing alerts, probes, BGP/BFD; HA service tiles (OK/DEGRADED/DOWN, click through); VIP holders; HTTPS sites and cert lifetime; Postgres; Ceph, CRS317 MLAG (peer-link traffic, legs per host bond, port errors), Proxmox, Edge summaries; host/router table (links to Node Exporter Full and logs); top interfaces; log volume |
 | Kubernetes | lylat-k8s (`k8s-overview`) | custom (k8s.py) | Health checks (API, etcd quorum, nodes, Cilium, BGP, Postgres, certificates), nodes table, CPU/memory/network/disk per node, workloads by namespace, restarts, OOM kills, PVCs, CNPG roles/backup/WAL/lag, certificates, Warning events, pod and Talos errors |
 | Kubernetes | lylat-k8s control plane (`k8s-control-plane`) | custom (k8s.py) | etcd leader timeline, WAL fsync/commit/RTT, proposals, slow applies, "took too long" counts; API requests/latency/in flight; scheduler and controller-manager lease holders, pending pods, work queues; Talos logs |
 | Kubernetes | lylat-k8s network (`k8s-network`) | custom (k8s.py) | Cilium agents, BGP sessions/routes to the leaves, endpoints, controllers, BPF map pressure, forwarded traffic, drops; Hubble flows, drops, TCP flags, ports; Gateway (Envoy) requests, latency, upstreams |

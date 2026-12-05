@@ -2,7 +2,7 @@
   "id": null,
   "uid": "lylat-overview",
   "title": "lylat.space overview",
-  "description": "Landing page: targets and alerts, the HA services and their VIPs, the published sites, databases, Ceph, Proxmox, fw-wan, the EVPN fabric, hosts, top talkers and log volume.",
+  "description": "Landing page: targets and alerts, the HA services and their VIPs, the published sites, databases, Ceph, the CRS317 MLAG pair, Proxmox, fw-wan, the EVPN fabric, hosts, top talkers and log volume.",
   "tags": [
     "lylat",
     "lylat-overview",
@@ -1959,7 +1959,7 @@
     },
     {
       "type": "row",
-      "title": "Proxmox",
+      "title": "MLAG (CRS317 pair)",
       "collapsed": false,
       "id": 19,
       "gridPos": {
@@ -1967,6 +1967,589 @@
         "w": 24,
         "x": 0,
         "y": 21
+      },
+      "panels": []
+    },
+    {
+      "type": "stat",
+      "title": "MLAG peer link",
+      "description": "Traffic on the CRS317 peer link m317-bond (sfp-sfpplus14-16), in + out, last 5 min. Since MLAG it idles at ~4 kbit/s (before: ~200 Mbit/s average, 2 Gbit/s peaks). Sustained traffic means a host bond lost a leg or an LACP aggregator split: check the legs tile. Yellow from 50 Mbit/s, red from 500 Mbit/s (alert MLAGPeerLinkBusy after 10 min).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "max(sum by (instance) (rate(ifHCInOctets{job=\"snmp-mikrotik-access\", ifName=\"m317-bond\"}[5m]) + rate(ifHCOutOctets{job=\"snmp-mikrotik-access\", ifName=\"m317-bond\"}[5m]))) * 8",
+          "legendFormat": "m317-bond",
+          "range": false,
+          "instant": true,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#02E5A8",
+                "value": null
+              },
+              {
+                "color": "#ffd27a",
+                "value": 50000000.0
+              },
+              {
+                "color": "#ff6188",
+                "value": 500000000.0
+              }
+            ]
+          },
+          "mappings": [],
+          "unit": "bps"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "links": [
+        {
+          "title": "Mikrotik monitoring",
+          "url": "/d/mikrotik-snmp/mikrotik-monitoring?${__url_time_range}",
+          "targetBlank": false
+        }
+      ],
+      "id": 20,
+      "gridPos": {
+        "h": 6,
+        "w": 4,
+        "x": 0,
+        "y": 22
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "MLAG peer link, 7 days",
+      "description": "m317-bond in + out, always the last 7 days, log scale: the drop to ~4 kbit/s is the MLAG cutover. Dashed lines: 50 Mbit/s and 500 Mbit/s.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "max(sum by (instance) (rate(ifHCInOctets{job=\"snmp-mikrotik-access\", ifName=\"m317-bond\"}[$__rate_interval]) + rate(ifHCOutOctets{job=\"snmp-mikrotik-access\", ifName=\"m317-bond\"}[$__rate_interval]))) * 8",
+          "legendFormat": "m317-bond in + out",
+          "range": true,
+          "instant": false,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#21E2D7"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#02E5A8",
+                "value": null
+              },
+              {
+                "color": "#ffd27a",
+                "value": 50000000.0
+              },
+              {
+                "color": "#ff6188",
+                "value": 500000000.0
+              }
+            ]
+          },
+          "mappings": [],
+          "unit": "bps",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 15,
+            "showPoints": "never",
+            "spanNulls": false,
+            "lineInterpolation": "linear",
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "axisPlacement": "auto",
+            "gradientMode": "opacity",
+            "thresholdsStyle": {
+              "mode": "dashed"
+            },
+            "scaleDistribution": {
+              "type": "log",
+              "log": 10
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "mean",
+            "max",
+            "lastNotNull"
+          ],
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "links": [
+        {
+          "title": "Mikrotik monitoring",
+          "url": "/d/mikrotik-snmp/mikrotik-monitoring?${__url_time_range}",
+          "targetBlank": false
+        }
+      ],
+      "timeFrom": "7d",
+      "id": 21,
+      "gridPos": {
+        "h": 6,
+        "w": 7,
+        "x": 4,
+        "y": 22
+      }
+    },
+    {
+      "type": "stat",
+      "title": "MLAG legs up per host",
+      "description": "Member ports oper-up per host bond across both CRS317s (pN-bond = sfp-sfpplusN on m317-1 and m317-2); 2/2 expected. 1 LEG = the host runs on one switch and its traffic to hosts behind the other crosses the peer link (alert MLAGHostBondOneLeg after 10 min). Link state only, not LACP membership. greatfox is often powered off on purpose: off is grey. If one switch stops answering SNMP every host reads 1 LEG.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum(ifOperStatus{job=\"snmp-mikrotik-access\", ifName=\"sfp-sfpplus1\"} == bool 1) or vector(0)",
+          "legendFormat": "fichina",
+          "range": false,
+          "instant": true,
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum(ifOperStatus{job=\"snmp-mikrotik-access\", ifName=\"sfp-sfpplus2\"} == bool 1) or vector(0)",
+          "legendFormat": "macbeth",
+          "range": false,
+          "instant": true,
+          "refId": "B"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum(ifOperStatus{job=\"snmp-mikrotik-access\", ifName=\"sfp-sfpplus3\"} == bool 1) or vector(0)",
+          "legendFormat": "titania",
+          "range": false,
+          "instant": true,
+          "refId": "C"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum(ifOperStatus{job=\"snmp-mikrotik-access\", ifName=\"sfp-sfpplus4\"} == bool 1) or vector(0)",
+          "legendFormat": "zoness",
+          "range": false,
+          "instant": true,
+          "refId": "D"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum(ifOperStatus{job=\"snmp-mikrotik-access\", ifName=\"sfp-sfpplus5\"} == bool 1) or vector(0)",
+          "legendFormat": "fortuna",
+          "range": false,
+          "instant": true,
+          "refId": "E"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum(ifOperStatus{job=\"snmp-mikrotik-access\", ifName=\"sfp-sfpplus6\"} == bool 1) or vector(0)",
+          "legendFormat": "eldarad",
+          "range": false,
+          "instant": true,
+          "refId": "F"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum(ifOperStatus{job=\"snmp-mikrotik-access\", ifName=\"sfp-sfpplus7\"} == bool 1) or vector(0)",
+          "legendFormat": "venom",
+          "range": false,
+          "instant": true,
+          "refId": "G"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum(ifOperStatus{job=\"snmp-mikrotik-access\", ifName=\"sfp-sfpplus9\"} == bool 1) or vector(0)",
+          "legendFormat": "greatfox",
+          "range": false,
+          "instant": true,
+          "refId": "H"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum(ifOperStatus{job=\"snmp-mikrotik-access\", ifName=\"sfp-sfpplus10\"} == bool 1) or vector(0)",
+          "legendFormat": "pbs",
+          "range": false,
+          "instant": true,
+          "refId": "I"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#ff6188",
+                "value": null
+              },
+              {
+                "color": "#ffa352",
+                "value": 1
+              },
+              {
+                "color": "#02E5A8",
+                "value": 2
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "DOWN",
+                  "color": "#ff6188",
+                  "index": 0
+                },
+                "1": {
+                  "text": "1 LEG",
+                  "color": "#ffa352",
+                  "index": 1
+                },
+                "2": {
+                  "text": "2/2",
+                  "color": "#02E5A8",
+                  "index": 2
+                }
+              }
+            }
+          ]
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "greatfox"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "0": {
+                        "text": "off",
+                        "color": "#606760",
+                        "index": 0
+                      },
+                      "1": {
+                        "text": "1 LEG",
+                        "color": "#ffa352",
+                        "index": 1
+                      },
+                      "2": {
+                        "text": "2/2",
+                        "color": "#02E5A8",
+                        "index": 2
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "#606760",
+                      "value": null
+                    },
+                    {
+                      "color": "#ffa352",
+                      "value": 1
+                    },
+                    {
+                      "color": "#02E5A8",
+                      "value": 2
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "wideLayout": true,
+        "showPercentChange": false,
+        "text": {
+          "titleSize": 11,
+          "valueSize": 14
+        }
+      },
+      "links": [
+        {
+          "title": "Mikrotik monitoring",
+          "url": "/d/mikrotik-snmp/mikrotik-monitoring?${__url_time_range}",
+          "targetBlank": false
+        }
+      ],
+      "id": 22,
+      "gridPos": {
+        "h": 6,
+        "w": 9,
+        "x": 11,
+        "y": 22
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Node-port errors",
+      "description": "Host ports sfp-sfpplus1-10 of both CRS317s, last hour. TX drops = egress microburst drops (baseline since MLAG ~2-12k/h, ~0.02 %); FCS = bad frames received (cable/DAC; baseline 2-7/h on m317-2 sfp6, eldarad).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum(increase(mtxrInterfaceStatsTxDrop{job=\"snmp-mikrotik-access\", ifName=~\"sfp-sfpplus([1-9]|10)\"}[1h])) or vector(0)",
+          "legendFormat": "TX drops/h",
+          "range": false,
+          "instant": true,
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum(increase(mtxrInterfaceStatsRxFCSError{job=\"snmp-mikrotik-access\", ifName=~\"sfp-sfpplus([1-9]|10)\"}[1h])) or vector(0)",
+          "legendFormat": "FCS errors/h",
+          "range": false,
+          "instant": true,
+          "refId": "B"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#02E5A8",
+                "value": null
+              }
+            ]
+          },
+          "mappings": [],
+          "decimals": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "TX drops/h"
+            },
+            "properties": [
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "#02E5A8",
+                      "value": null
+                    },
+                    {
+                      "color": "#ffa352",
+                      "value": 50000
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "FCS errors/h"
+            },
+            "properties": [
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "#02E5A8",
+                      "value": null
+                    },
+                    {
+                      "color": "#ffa352",
+                      "value": 50
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "links": [
+        {
+          "title": "Mikrotik monitoring",
+          "url": "/d/mikrotik-snmp/mikrotik-monitoring?${__url_time_range}",
+          "targetBlank": false
+        }
+      ],
+      "id": 23,
+      "gridPos": {
+        "h": 6,
+        "w": 4,
+        "x": 20,
+        "y": 22
+      }
+    },
+    {
+      "type": "row",
+      "title": "Proxmox",
+      "collapsed": false,
+      "id": 24,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 28
       },
       "panels": []
     },
@@ -2093,12 +2676,12 @@
           "targetBlank": false
         }
       ],
-      "id": 20,
+      "id": 25,
       "gridPos": {
         "h": 5,
         "w": 4,
         "x": 0,
-        "y": 22
+        "y": 29
       },
       "interval": "10s"
     },
@@ -2266,12 +2849,12 @@
           "targetBlank": false
         }
       ],
-      "id": 21,
+      "id": 26,
       "gridPos": {
         "h": 5,
         "w": 6,
         "x": 4,
-        "y": 22
+        "y": 29
       },
       "interval": "10s"
     },
@@ -2348,12 +2931,12 @@
           "targetBlank": false
         }
       ],
-      "id": 22,
+      "id": 27,
       "gridPos": {
         "h": 5,
         "w": 4,
         "x": 10,
-        "y": 22
+        "y": 29
       },
       "interval": "10s"
     },
@@ -2430,12 +3013,12 @@
           "targetBlank": false
         }
       ],
-      "id": 23,
+      "id": 28,
       "gridPos": {
         "h": 5,
         "w": 4,
         "x": 14,
-        "y": 22
+        "y": 29
       },
       "interval": "10s"
     },
@@ -2516,12 +3099,12 @@
           "targetBlank": false
         }
       ],
-      "id": 24,
+      "id": 29,
       "gridPos": {
         "h": 5,
         "w": 6,
         "x": 18,
-        "y": 22
+        "y": 29
       },
       "interval": "10s"
     },
@@ -2529,12 +3112,12 @@
       "type": "row",
       "title": "Edge (fw-wan)",
       "collapsed": false,
-      "id": 25,
+      "id": 30,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 27
+        "y": 34
       },
       "panels": []
     },
@@ -2621,12 +3204,12 @@
           "targetBlank": false
         }
       ],
-      "id": 26,
+      "id": 31,
       "gridPos": {
         "h": 5,
         "w": 3,
         "x": 0,
-        "y": 28
+        "y": 35
       }
     },
     {
@@ -2736,12 +3319,12 @@
           "targetBlank": false
         }
       ],
-      "id": 27,
+      "id": 32,
       "gridPos": {
         "h": 5,
         "w": 6,
         "x": 3,
-        "y": 28
+        "y": 35
       }
     },
     {
@@ -2827,12 +3410,12 @@
           "targetBlank": false
         }
       ],
-      "id": 28,
+      "id": 33,
       "gridPos": {
         "h": 5,
         "w": 6,
         "x": 9,
-        "y": 28
+        "y": 35
       }
     },
     {
@@ -2908,12 +3491,12 @@
           "targetBlank": false
         }
       ],
-      "id": 29,
+      "id": 34,
       "gridPos": {
         "h": 5,
         "w": 5,
         "x": 15,
-        "y": 28
+        "y": 35
       }
     },
     {
@@ -2990,24 +3573,24 @@
           "targetBlank": false
         }
       ],
-      "id": 30,
+      "id": 35,
       "gridPos": {
         "h": 5,
         "w": 4,
         "x": 20,
-        "y": 28
+        "y": 35
       }
     },
     {
       "type": "row",
       "title": "Targets and alerts",
       "collapsed": false,
-      "id": 31,
+      "id": 36,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 33
+        "y": 40
       },
       "panels": []
     },
@@ -3164,12 +3747,12 @@
           }
         }
       ],
-      "id": 32,
+      "id": 37,
       "gridPos": {
         "h": 10,
         "w": 7,
         "x": 0,
-        "y": 34
+        "y": 41
       }
     },
     {
@@ -3295,12 +3878,12 @@
           }
         }
       ],
-      "id": 33,
+      "id": 38,
       "gridPos": {
         "h": 10,
         "w": 9,
         "x": 7,
-        "y": 34
+        "y": 41
       }
     },
     {
@@ -3402,24 +3985,24 @@
           }
         }
       ],
-      "id": 34,
+      "id": 39,
       "gridPos": {
         "h": 10,
         "w": 8,
         "x": 16,
-        "y": 34
+        "y": 41
       }
     },
     {
       "type": "row",
       "title": "Probes and fabric",
       "collapsed": false,
-      "id": 35,
+      "id": 40,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 44
+        "y": 51
       },
       "panels": []
     },
@@ -3506,12 +4089,12 @@
           "targetBlank": false
         }
       ],
-      "id": 36,
+      "id": 41,
       "gridPos": {
         "h": 8,
         "w": 10,
         "x": 0,
-        "y": 45
+        "y": 52
       }
     },
     {
@@ -3634,12 +4217,12 @@
           "targetBlank": false
         }
       ],
-      "id": 37,
+      "id": 42,
       "gridPos": {
         "h": 8,
         "w": 7,
         "x": 10,
-        "y": 45
+        "y": 52
       }
     },
     {
@@ -3741,24 +4324,24 @@
           "targetBlank": false
         }
       ],
-      "id": 38,
+      "id": 43,
       "gridPos": {
         "h": 8,
         "w": 7,
         "x": 17,
-        "y": 45
+        "y": 52
       }
     },
     {
       "type": "row",
       "title": "Hosts and routers",
       "collapsed": false,
-      "id": 39,
+      "id": 44,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 53
+        "y": 60
       },
       "panels": []
     },
@@ -4291,24 +4874,24 @@
           }
         }
       ],
-      "id": 40,
+      "id": 45,
       "gridPos": {
         "h": 14,
         "w": 24,
         "x": 0,
-        "y": 54
+        "y": 61
       }
     },
     {
       "type": "row",
       "title": "Traffic",
       "collapsed": false,
-      "id": 41,
+      "id": 46,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 68
+        "y": 75
       },
       "panels": []
     },
@@ -4382,12 +4965,12 @@
           "sort": "desc"
         }
       },
-      "id": 42,
+      "id": 47,
       "gridPos": {
         "h": 9,
         "w": 12,
         "x": 0,
-        "y": 69
+        "y": 76
       }
     },
     {
@@ -4467,24 +5050,24 @@
           "targetBlank": false
         }
       ],
-      "id": 43,
+      "id": 48,
       "gridPos": {
         "h": 9,
         "w": 12,
         "x": 12,
-        "y": 69
+        "y": 76
       }
     },
     {
       "type": "row",
       "title": "Logs",
       "collapsed": false,
-      "id": 44,
+      "id": 49,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 78
+        "y": 85
       },
       "panels": []
     },
@@ -4567,12 +5150,12 @@
           "targetBlank": false
         }
       ],
-      "id": 45,
+      "id": 50,
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 79
+        "y": 86
       }
     },
     {
@@ -4641,12 +5224,12 @@
         "minVizWidth": 8,
         "maxVizHeight": 300
       },
-      "id": 46,
+      "id": 51,
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 79
+        "y": 86
       }
     }
   ]
