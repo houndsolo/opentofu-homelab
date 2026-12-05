@@ -1,0 +1,23 @@
+# Roles for the file-realm users (es-user-* Secrets, roles key). The elastic superuser stays ECK-managed
+# (Secret lylat-es-es-elastic-user). ECK merges this into the nodes' roles.yml.
+#   forgejo   Forgejo's code + issue indexers (REPO/ISSUE_INDEXER_NAME forgejo_codes / forgejo_issues; Forgejo
+#             adds .v<N> itself and creates the indices). cluster monitor: its Ping() reads _cluster/health.
+#   cfgbk     cfgbk's own indices and aliases (cfgbk-lines, cfgbk-commits, cfgbk-meta + their versioned
+#             indices): create, write, delete, manage aliases = all on cfgbk-*.
+#   exporter  prometheus elasticsearch_exporter: cluster/node/index stats, read-only.
+forgejo_indexer:
+  cluster: [monitor]
+  indices:
+    - names: ["forgejo_*"]
+      privileges: [all]
+cfgbk_indexer:
+  cluster: [monitor]
+  indices:
+    - names: ["cfgbk-*"]
+      privileges: [all]
+metrics_reader:
+  cluster: [monitor]
+  indices:
+    - names: ["*"]
+      privileges: [monitor, view_index_metadata]
+      allow_restricted_indices: true

@@ -1,0 +1,37 @@
+# prometheus-elasticsearch-exporter (prometheus-community, version in var.versions.es_exporter), namespace search.
+# One exporter for the whole cluster (es.all: every node's stats through the HTTP Service). The in-cluster Alloy
+# scrapes its port "http" (rule in manifests/monitoring/alloy-cluster.alloy) -> Mimir, job
+# search/prometheus-elasticsearch-exporter; the alert rules are in the Mimir ruler (monitoring-config).
+# Credentials: user "exporter" (role metrics_reader, read-only) from Secret es-user-exporter as ES_USERNAME /
+# ES_PASSWORD (the exporter reads both from the environment, so they never show in its args or logs).
+es:
+  uri: https://lylat-es-es-http.search.svc:9200
+  all: true
+  indices: true
+  indices_settings: false
+  indices_mappings: false
+  shards: false # one series per shard and node: noise for a 3-node cluster
+  snapshots: false # no snapshot repository
+  cluster_settings: true # the disk watermark settings (elasticsearch_clustersettings_allocation_watermark_*)
+  timeout: 20s
+  ssl:
+    enabled: true
+    useExistingSecrets: true
+    ca:
+      path: /ssl/ca.crt
+    client:
+      enabled: false
+secretMounts:
+  - name: es-ca
+    secretName: lylat-es-http-tls
+    path: /ssl
+extraEnvSecrets:
+  ES_USERNAME:
+    secret: es-user-exporter
+    key: username
+  ES_PASSWORD:
+    secret: es-user-exporter
+    key: password
+resources:
+  requests: { cpu: 10m, memory: 32Mi }
+  limits: { memory: 128Mi }

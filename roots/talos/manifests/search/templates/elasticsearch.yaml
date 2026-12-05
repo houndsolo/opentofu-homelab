@@ -1,0 +1,89 @@
+# Elasticsearch cluster lylat-es: 3 nodes, every node master-eligible + data + ingest (one nodeSet), one per
+# worker. HA: a master needs 2 of the 3 master-eligible votes, every index has 1 replica on another node, so one
+# node (or worker) can go away and the cluster stays writable (yellow, then green once the copies are rebuilt or
+# the node is back). ECK adds a PodDisruptionBudget (maxUnavailable 1 while green, 0 otherwise), so a drain
+# waits until the cluster is green again before it evicts the next ES pod.
+apiVersion: elasticsearch.k8s.elastic.co/v1
+kind: Elasticsearch
+metadata:
+  name: lylat-es
+  namespace: {{ .Release.Namespace }}
+spec:
+  version: {{ .Values.version }}
+  http:
+    tls:
+      # Our own CA (talos-addons tls_*), not ECK's self-signed one: ECK rotates its CA every year, and the copies
+      # of it in the clients' Secrets (cfgbk-es, forgejo-es) would go stale.
+      certificate:
+        secretName: {{ .Values.httpCertSecret }}
+  auth:
+    roles:
+      - secretName: es-roles
+    fileRealm:
+      {{- range .Values.userSecrets }}
+      - secretName: {{ . }}
+      {{- end }}
+  nodeSets:
+    - name: default
+      count: {{ .Values.nodes }}
+      config:
+        node.roles: [master, data, ingest]
+        # Talos workers keep the kernel default vm.max_map_count=65530; mmapfs needs 262144. niofs instead
+        # costs some read speed on big indices (ours are a few MB) and needs no node sysctl / privileged init.
+        node.store.allow_mmap: false
+        xpack.ml.enabled: false # no ML: saves the native controller's memory on 2 GiB pods
+      podTemplate:
+        metadata:
+          labels:
+            app: lylat-es
+        spec:
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            fsGroup: 1000
+            seccompProfile: { type: RuntimeDefault }
+          affinity:
+            nodeAffinity: # workers only: the control planes have 3.3 GiB
+              requiredDuringSchedulingIgnoredDuringExecution:
+                nodeSelectorTerms:
+                  - matchExpressions:
+                      - { key: node-role.kubernetes.io/control-plane, operator: DoesNotExist }
+            podAntiAffinity: # one ES node per worker: a worker loss takes one copy, never two
+              requiredDuringSchedulingIgnoredDuringExecution:
+                - topologyKey: kubernetes.io/hostname
+                  labelSelector:
+                    matchLabels:
+                      elasticsearch.k8s.elastic.co/cluster-name: lylat-es
+          # restricted Pod Security: ECK's own init containers get the same container securityContext (ECK
+          # merges podTemplate containers into its own by name).
+          initContainers:
+            - name: elastic-internal-init-filesystem
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities: { drop: [ALL] }
+                runAsNonRoot: true
+            - name: elastic-internal-suspend
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities: { drop: [ALL] }
+                runAsNonRoot: true
+          containers:
+            - name: elasticsearch
+              env:
+                - { name: ES_JAVA_OPTS, value: "-Xms{{ .Values.heap }} -Xmx{{ .Values.heap }}" }
+              resources:
+                requests: { cpu: "{{ .Values.cpuRequest }}", memory: "{{ .Values.memory }}" }
+                limits: { memory: "{{ .Values.memory }}" }
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities: { drop: [ALL] }
+                runAsNonRoot: true
+      volumeClaimTemplates:
+        - metadata:
+            name: elasticsearch-data # ECK's name: it mounts this one as the data path
+          spec:
+            accessModes: [ReadWriteOnce]
+            storageClassName: ceph-rbd
+            resources:
+              requests: { storage: "{{ .Values.storage }}" }

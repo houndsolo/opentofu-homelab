@@ -19,5 +19,9 @@ terraform {
       source  = "hashicorp/random"
       version = "~> 3.7" # as services-config
     }
+    tls = {
+      source  = "hashicorp/tls"
+      version = "~> 4.1" # lylat-es HTTP certificate + its CA (search.tf)
+    }
   }
 }

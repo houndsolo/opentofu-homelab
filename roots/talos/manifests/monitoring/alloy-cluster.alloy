@@ -61,11 +61,12 @@ discovery.relabel "metrics" {
     regex         = "10\\.100\\..*"
     action        = "drop"
   }
-  // Ports named metrics / http-metrics, and NetBox's /metrics on its http port. Not kube-state-metrics' own
-  // telemetry port (mon01/02 scrape kube-state-metrics itself).
+  // Ports named metrics / http-metrics, and /metrics on the http port of NetBox, the Elasticsearch exporter
+  // (search/prometheus-elasticsearch-exporter) and cfgbk-web (cfgbk/cfgbk-web, both pods). Not kube-state-metrics'
+  // own telemetry port (mon01/02 scrape kube-state-metrics itself).
   rule {
     source_labels = ["__meta_kubernetes_namespace", "__meta_kubernetes_pod_container_name", "__meta_kubernetes_pod_container_port_name"]
-    regex         = "[^;]*;[^;]*;(metrics|http-metrics)|netbox;netbox;http"
+    regex         = "[^;]*;[^;]*;(metrics|http-metrics)|netbox;netbox;http|search;exporter;http|cfgbk;web;http"
     action        = "keep"
   }
   rule {

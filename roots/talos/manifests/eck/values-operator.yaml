@@ -1,0 +1,17 @@
+# eck-operator (helm.elastic.co, version in talos-addons var.versions.eck_operator), namespace elastic-system.
+# Watches only namespace search (the ES cluster). Its CRDs come with the chart (installCRDs, kept by helm on
+# uninstall: deleting them would delete every Elasticsearch object).
+managedNamespaces: [search]
+# restricted Pod Security: the chart sets runAsNonRoot and a locked-down container, but no seccomp profile.
+podSecurityContext:
+  runAsNonRoot: true
+  seccompProfile: { type: RuntimeDefault }
+resources:
+  requests: { cpu: 50m, memory: 150Mi }
+  limits: { memory: 512Mi }
+telemetry:
+  disabled: true # no usage reports to Kibana (there is no Kibana)
+config:
+  # Plain /metrics on a port named "metrics": the in-cluster Alloy scrapes it (job elastic-system/elastic-operator).
+  metrics:
+    port: "9090"

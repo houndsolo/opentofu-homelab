@@ -115,7 +115,7 @@ resource "kubernetes_manifest" "object" {
   for_each = local.objects
   manifest = each.value
 
-  depends_on = [kubernetes_manifest.namespace, helm_release.ceph_csi_rbd, helm_release.ceph_csi_cephfs, kubernetes_secret_v1.s3_credentials, kubernetes_config_map_v1.homepage_site, kubernetes_secret_v1.valkey_auth, kubernetes_secret_v1.app, kubernetes_secret_v1.cephfs_static, kubernetes_config_map_v1.app, kubernetes_secret_v1.n8n, kubernetes_config_map_v1.searxng, kubernetes_secret_v1.searxng]
+  depends_on = [kubernetes_manifest.namespace, helm_release.ceph_csi_rbd, helm_release.ceph_csi_cephfs, kubernetes_secret_v1.s3_credentials, kubernetes_config_map_v1.homepage_site, kubernetes_secret_v1.valkey_auth, kubernetes_secret_v1.app, kubernetes_secret_v1.cephfs_static, kubernetes_config_map_v1.app, kubernetes_secret_v1.n8n, kubernetes_config_map_v1.searxng, kubernetes_secret_v1.searxng, kubernetes_secret_v1.forgejo_es, kubernetes_secret_v1.cfgbk_es]
 }
 
 # --- homepage ------------------------------------------------------------------------------------------------
@@ -422,6 +422,7 @@ locals {
   # namespace/name => { key = file under manifests/ }
   app_config_maps = {
     "forgejo/forgejo-config"     = { "app.ini" = "forgejo/files/app.ini" }
+    "forgejo/forgejo-es-proxy"   = { "nginx.conf" = "forgejo/files/es-proxy.conf" }
     "matrix/continuwuity-config" = { "continuwuity.toml" = "matrix/files/continuwuity.toml" }
     "matrix/ntfy-config"         = { "server.yml" = "matrix/files/ntfy-server.yml" }
     "nextcloud/nextcloud-config" = { "lylat.config.php" = "nextcloud/files/lylat.config.php" }

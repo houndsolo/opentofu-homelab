@@ -18,6 +18,9 @@ variable "versions" {
     node_exporter      = optional(string, "6.0.0")  # prometheus-node-exporter, app 1.13.1
     kube_state_metrics = optional(string, "9.1.0")  # app 2.20.0
     alloy              = optional(string, "1.16.0") # grafana.github.io/helm-charts, app v1.22.0 (as the VMs)
+    # 2026-12-05: helm.elastic.co eck-operator (ECK 3.5.0; Elasticsearch itself: manifests/search values.yaml)
+    eck_operator = optional(string, "3.5.0")
+    es_exporter  = optional(string, "8.3.0") # prometheus-elasticsearch-exporter, app v1.11.0
   })
   default = {}
 }

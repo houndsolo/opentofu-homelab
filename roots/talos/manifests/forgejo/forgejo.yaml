@@ -8,6 +8,8 @@
 #   CephFS    /forgejo (client.forgejo) at /var/lib/gitea: repositories, LFS, attachments, avatars, packages,
 #             the SSH host keys (clients' known_hosts stay valid) and custom/.
 # app.ini = files/app.ini (ConfigMap forgejo-config) without secrets; the secrets are env vars from Secrets.
+# Search: Elasticsearch lylat-es (namespace search) through the es-proxy sidecar on 127.0.0.1:9200
+# (files/es-proxy.conf, Secret forgejo-es from talos-addons search.tf): Forgejo itself holds no ES credentials.
 # HTTPS: an HTTPRoute on the cluster Gateway (manifests/edge values.yaml routes) to Service forgejo:80.
 # SSH: Service forgejo-ssh shares the Gateway's IP (10.101.0.20) on :2222, so git.lylat.space can be a CNAME
 # to the Gateway for both 443 and 2222 (needs the Gateway's infrastructure annotations, see forgejo-ssh).
@@ -91,6 +93,30 @@ spec:
           volumeMounts:
             - { name: config, mountPath: /config, readOnly: true }
             - { name: etc, mountPath: /etc/gitea }
+        # es-proxy: a native sidecar (init container with restartPolicy Always: started before Forgejo, kept
+        # running beside it). Forgejo -> http://127.0.0.1:9200 -> https://lylat-es-es-http.search.svc:9200 with
+        # the Authorization header from Secret forgejo-es and our CA (files/es-proxy.conf has the why).
+        - name: es-proxy
+          image: docker.io/nginxinc/nginx-unprivileged:1.31.7-alpine # same tag as manifests/homepage
+          restartPolicy: Always
+          command: [nginx, -g, "daemon off;", -c, /etc/nginx-es/nginx.conf]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          startupProbe: # Forgejo starts only once the proxy listens (its indexer init needs it). exec, not
+            # tcpSocket: it listens on loopback only, and Pod Security forbids a probe host.
+            exec: { command: [nc, -z, 127.0.0.1, "9200"] }
+            periodSeconds: 2
+            failureThreshold: 30
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { memory: 64Mi }
+          volumeMounts:
+            - { name: es-proxy-conf, mountPath: /etc/nginx-es, readOnly: true }
+            - { name: es, mountPath: /etc/es, readOnly: true }
+            - { name: es-proxy-tmp, mountPath: /tmp }
+            - { name: es-proxy-tmp, mountPath: /var/cache/nginx, subPath: cache }
       containers:
         - name: forgejo
           image: codeberg.org/forgejo/forgejo:17.0.2-rootless # same tag as software-versions containers.forgejo
@@ -158,6 +184,12 @@ spec:
           emptyDir: { medium: Memory, sizeLimit: 1Mi } # app.ini with the secrets merged in: RAM only
         - name: tmp
           emptyDir: { sizeLimit: 5Gi }
+        - name: es-proxy-conf
+          configMap: { name: forgejo-es-proxy } # files/es-proxy.conf
+        - name: es # auth.conf (the Authorization header) + ca.crt (lylat-es CA)
+          secret: { secretName: forgejo-es, defaultMode: 292 } # 0444 (decimal: yamldecode is YAML 1.2)
+        - name: es-proxy-tmp
+          emptyDir: { sizeLimit: 64Mi }
 ---
 apiVersion: v1
 kind: Service

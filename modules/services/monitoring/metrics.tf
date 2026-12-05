@@ -113,9 +113,15 @@ locals {
         data_dir      = "/data/compactor"
         sharding_ring = { instance_addr = vm.ha_address }
       }
-      # The ruler runs (it's part of "all") but has no rules: alerting stays in Prometheus.
-      ruler         = { rule_path = "/data/ruler", ring = { instance_addr = vm.ha_address } }
-      ruler_storage = { backend = "filesystem", filesystem = { dir = "/data/rules" } }
+      # The ruler evaluates the rule files in /data/rules/anonymous/ (mimir-rules.tf; backend "local" reads plain
+      # YAML, read-only, polled every minute) for metrics only Mimir has (lylat-k8s pod metrics from the in-cluster
+      # Alloy). Its alerts go to both Alertmanagers (one URL per group). Prometheus keeps all other alerting.
+      ruler = {
+        rule_path        = "/data/ruler"
+        ring             = { instance_addr = vm.ha_address }
+        alertmanager_url = join(",", [for t in local.alertmanager_targets : "http://${t}"])
+      }
+      ruler_storage = { backend = "local", local = { directory = "/data/rules" } }
 
       blocks_storage = {
         backend = "s3"
@@ -213,6 +219,8 @@ locals {
       [
         { path = "${local.metrics_conf}/haproxy/haproxy.cfg", content = local.metrics_haproxy_cfg[name], units = ["haproxy"], restart = true },
         { path = "${local.metrics_conf}/mimir/mimir.yaml", content = local.mimir_yml[name], units = ["mimir"], restart = true },
+        # No unit: the ruler re-reads the directory every minute.
+        { path = "${local.metrics_data}/mimir/rules/anonymous/lylat-k8s.yaml", content = local.mimir_ruler_rules_yml },
         { path = "${local.metrics_conf}/mimir.env", mode = "0600", content = local.mimir_env, units = ["mimir"], restart = true },
         { path = "${local.metrics_conf}/guard.nft", content = local.metrics_guard_nft, units = ["metrics-guard"], restart = true },
         { path = "/etc/systemd/system/metrics-guard.service", content = file("${path.module}/templates/metrics-guard.service"), units = ["metrics-guard"] },
@@ -315,9 +323,9 @@ module "metrics_deploy" {
   images   = [var.images.haproxy, var.images.mimir, var.images.alloy, var.images.node_exporter]
   packages = ["keepalived"]
   # The mimir image runs as root. compactor: block-upload validation needs it, but Mimir only creates
-  # it at the first compaction; rules: ruler_storage (empty).
+  # it at the first compaction; rules: ruler_storage (anonymous = the single tenant, mimir-rules.tf).
   dirs = concat(
-    [for d in ["", "/tokens", "/rules", "/compactor"] : { path = "${local.metrics_data}/mimir${d}", mode = "0750", owner = "0:0" }],
+    [for d in ["", "/tokens", "/rules", "/rules/anonymous", "/compactor"] : { path = "${local.metrics_data}/mimir${d}", mode = "0750", owner = "0:0" }],
     local.alloy_dirs,
   )
   files = local.metrics_files[each.key]

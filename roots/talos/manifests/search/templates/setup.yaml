@@ -1,0 +1,74 @@
+# Roles for the file-realm users (files/roles.yml). ECK only reads roles from Secrets; nothing secret in it.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: es-roles
+  namespace: {{ .Release.Namespace }}
+stringData:
+  roles.yml: |
+{{ .Files.Get "files/roles.yml" | indent 4 }}
+---
+# es-setup: puts the index template(s) Forgejo's indices need, once the cluster answers. Forgejo creates its
+# indices itself with a fixed mapping whose `content` field uses the standard analyzer, which keeps
+# "vm.swappiness" or "lylat-app" as ONE token: a search for "swappiness" finds nothing. The template gives
+# forgejo_codes.* a default analyzer that also indexes the parts (vm.swappiness -> vm.swappiness, vm, swappiness)
+# and searches by whitespace tokens. It applies only when an index is CREATED: after changing it, delete the
+# index and let Forgejo rebuild it (README, "Reindex").
+# The Job name carries the files' hash: a changed template = a new Job (Jobs are immutable).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: es-setup
+  namespace: {{ .Release.Namespace }}
+data:
+  forgejo-codes.json: |
+{{ .Files.Get "files/forgejo-codes-template.json" | indent 4 }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: es-setup-{{ .Files.Get "files/forgejo-codes-template.json" | sha256sum | trunc 10 }}
+  namespace: {{ .Release.Namespace }}
+spec:
+  backoffLimit: 20
+  template:
+    metadata:
+      labels: { app: es-setup }
+    spec:
+      restartPolicy: OnFailure
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 100
+        runAsGroup: 101
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: setup
+          image: {{ .Values.setupImage }}
+          command:
+            - /bin/sh
+            - -ec
+            - |
+              u="https://lylat-es-es-http.{{ .Release.Namespace }}.svc:9200"
+              c="--cacert /certs/ca.crt -u elastic:$(cat /auth/elastic) -sS --fail-with-body --max-time 30"
+              until curl $c "$u/_cluster/health?wait_for_status=yellow&timeout=20s" >/dev/null; do sleep 10; done
+              curl $c -X PUT -H 'Content-Type: application/json' --data-binary @/setup/forgejo-codes.json "$u/_index_template/forgejo-codes"
+              echo; echo "index template forgejo-codes ok"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { memory: 64Mi }
+          volumeMounts:
+            - { name: setup, mountPath: /setup, readOnly: true }
+            - { name: certs, mountPath: /certs, readOnly: true }
+            - { name: auth, mountPath: /auth, readOnly: true }
+      volumes:
+        - name: setup
+          configMap: { name: es-setup }
+        - name: certs
+          secret: { secretName: {{ .Values.httpCertSecret }}, items: [{ key: ca.crt, path: ca.crt }] }
+        - name: auth # created by ECK with the cluster; the pod waits for it
+          secret: { secretName: lylat-es-es-elastic-user }

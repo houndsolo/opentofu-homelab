@@ -127,6 +127,29 @@ run "objects" {
   }
   assert {
     condition = (
+      helm_release.eck_operator.namespace == "elastic-system" && length(helm_release.search) == 1 && length(helm_release.es_exporter) == 1 &&
+      kubernetes_namespace_v1.search[0].metadata[0].labels["pod-security.kubernetes.io/enforce"] == "restricted" &&
+      kubernetes_namespace_v1.elastic_system.metadata[0].labels["pod-security.kubernetes.io/enforce"] == "restricted" &&
+      join(",", sort(keys(kubernetes_secret_v1.es_user))) == "cfgbk,exporter,forgejo" &&
+      kubernetes_secret_v1.es_user["forgejo"].type == "kubernetes.io/basic-auth" &&
+      kubernetes_secret_v1.cfgbk_es[0].metadata[0].namespace == "cfgbk" && nonsensitive(kubernetes_secret_v1.cfgbk_es[0].data["url"]) == "https://lylat-es-es-http.search.svc:9200" &&
+      kubernetes_secret_v1.forgejo_es[0].metadata[0].namespace == "forgejo" &&
+      join(",", yamldecode(helm_release.search[0].values[0]).userSecrets) == "es-user-cfgbk,es-user-exporter,es-user-forgejo"
+    )
+    error_message = "search: ECK operator (elastic-system) + the lylat-es chart + exporter in restricted namespaces, one basic-auth user Secret per client, cfgbk-es and forgejo-es client Secrets."
+  }
+  assert {
+    condition = (
+      local.objects["Deployment/forgejo/forgejo"].spec.template.spec.initContainers[1].name == "es-proxy" &&
+      local.objects["Deployment/forgejo/forgejo"].spec.template.spec.initContainers[1].restartPolicy == "Always" &&
+      contains(keys(kubernetes_config_map_v1.app), "forgejo/forgejo-es-proxy") &&
+      strcontains(kubernetes_config_map_v1.app["forgejo/forgejo-config"].data["app.ini"], "REPO_INDEXER_CONN_STR   = http://127.0.0.1:9200") &&
+      !strcontains(kubernetes_config_map_v1.app["forgejo/forgejo-config"].data["app.ini"], "@")
+    )
+    error_message = "Forgejo searches through its es-proxy sidecar (native sidecar, loopback, no credentials in app.ini)."
+  }
+  assert {
+    condition = (
       length(helm_release.cert_manager) == 1 && length(kubernetes_secret_v1.cloudflare) == 1 && length(helm_release.edge) == 1 &&
       var.acme_issuer == "letsencrypt" && helm_release.edge[0].namespace == "gateway"
     )
@@ -146,7 +169,7 @@ run "no_secrets_no_storage" {
     netbox_cephfs_key = null
   }
   assert {
-    condition     = length(helm_release.ceph_csi_rbd) == 0 && length(helm_release.snapshot_controller) == 0 && length(helm_release.edge) == 0 && length(helm_release.cert_manager) == 0 && !contains(keys(local.objects), "EndpointSlice/s3-example/rgw-1")
+    condition     = length(helm_release.search) == 0 && length(kubernetes_secret_v1.es_user) == 0 && length(helm_release.ceph_csi_rbd) == 0 && length(helm_release.snapshot_controller) == 0 && length(helm_release.edge) == 0 && length(helm_release.cert_manager) == 0 && !contains(keys(local.objects), "EndpointSlice/s3-example/rgw-1")
     error_message = "Without the Ceph key and S3 user, ceph-csi, snapshots and the S3 example are skipped."
   }
   assert {
@@ -188,7 +211,7 @@ run "apps_off_until_cutover" {
       local.objects["StatefulSet/matrix/continuwuity"].spec.replicas == 0 &&
       local.objects["Deployment/nextcloud/nextcloud"].spec.replicas == 0 &&
       local.objects["CronJob/nextcloud/nextcloud-cron"].spec.suspend == true &&
-      length(kubernetes_secret_v1.app) == 5 && length(kubernetes_config_map_v1.app) == 7 &&
+      length(kubernetes_secret_v1.app) == 5 && length(kubernetes_config_map_v1.app) == 8 &&
       contains(keys(kubernetes_secret_v1.valkey_auth), "nextcloud")
     )
     error_message = "With apps_live empty every moved app is at replicas 0 (cron suspended); its Secrets and ConfigMaps exist."

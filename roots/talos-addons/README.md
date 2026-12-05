@@ -12,6 +12,7 @@ the cluster's API server at plan time.
 | S3 example (RGW Service/EndpointSlice, rclone CronJob) | `kubernetes_manifest`, `kubernetes_secret_v1` | `manifests/rgw-example/` + `k8s_s3` |
 | Sample app on `10.101.0.10` | `kubernetes_manifest` | `manifests/hello/hello.yaml` |
 | metrics-server | `helm_release` 3.14.0 | `manifests/metrics-server/values.yaml` |
+| Elasticsearch `lylat-es` (ns `search`, 3 nodes, in-cluster only) for Forgejo search + cfgbk; ECK operator (ns `elastic-system`), exporter | `helm_release` eck-operator, local chart `search`, prometheus-elasticsearch-exporter; users/CA/client Secrets in `search.tf` | `manifests/search/`, `manifests/eck/` |
 
 ```sh
 tofu -chdir=roots/talos output -raw kubeconfig > ~/.kube/lylat-k8s && chmod 600 ~/.kube/lylat-k8s

@@ -1,0 +1,17 @@
+# Values of the search chart. talos-addons passes chartFiles (a hash of every chart file, so an edit makes the
+# release upgrade; see helm_release.edge) and the names of the Secrets it creates.
+#
+# version: Elasticsearch 9.5 (checked 2026-12-05: 9.5.7 newest, 8.19.26 the last 8.x). Forgejo 17's indexers use
+# the olivere/elastic v7 client (plain REST, no version check); tested locally against 9.5.7 with TLS + basic auth:
+# index create, bulk, search and the issue indexer all work. cfgbk uses plain REST over urllib.
+version: 9.5.7
+nodes: 3
+heap: 1g # -Xms = -Xmx; about half the container memory, the rest is page cache + off-heap
+memory: 2Gi # request = limit (Guaranteed memory: the kubelet never evicts it first)
+cpuRequest: 250m
+storage: 10Gi # per node, StorageClass ceph-rbd (Ceph already keeps 3 copies; ES keeps 1 replica on top)
+# Secrets made by talos-addons (search.tf).
+httpCertSecret: lylat-es-http-tls # tls.crt / tls.key / ca.crt: the HTTP layer certificate (stable CA)
+userSecrets: [es-user-forgejo, es-user-cfgbk, es-user-exporter] # kubernetes.io/basic-auth with roles
+setupImage: docker.io/curlimages/curl:8.23.0
+chartFiles: ""

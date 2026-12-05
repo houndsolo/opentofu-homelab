@@ -1,0 +1,24 @@
+{
+  "index_patterns": ["forgejo_codes.*"],
+  "priority": 100,
+  "_meta": { "managed_by": "roots/talos-addons manifests/search (es-setup Job)" },
+  "template": {
+    "settings": {
+      "analysis": {
+        "filter": {
+          "config_split": {
+            "type": "word_delimiter_graph",
+            "preserve_original": true,
+            "split_on_numerics": false,
+            "split_on_case_change": false,
+            "stem_english_possessive": false
+          }
+        },
+        "analyzer": {
+          "default": { "type": "custom", "tokenizer": "whitespace", "filter": ["config_split", "lowercase"] },
+          "default_search": { "type": "custom", "tokenizer": "whitespace", "filter": ["lowercase"] }
+        }
+      }
+    }
+  }
+}

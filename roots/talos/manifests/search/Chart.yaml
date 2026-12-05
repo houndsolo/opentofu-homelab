@@ -1,0 +1,9 @@
+# Local chart (helm_release.search in roots/talos-addons): the Elasticsearch cluster lylat-es (namespace search)
+# and its setup. A chart, not kubernetes_manifest, because Elasticsearch is an ECK CRD kind (plan-time schema
+# problem, as for the db and edge charts). The ECK operator itself is helm_release.eck_operator (chart
+# eck-operator from helm.elastic.co); the users' passwords and the HTTP certificate are made in talos-addons.
+apiVersion: v2
+name: lylat-search
+description: Elasticsearch cluster lylat-es (3 nodes, ECK) for Forgejo code/issue search and cfgbk
+type: application
+version: 0.1.0
