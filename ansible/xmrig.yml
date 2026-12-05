@@ -24,10 +24,14 @@
         port: 18088
         restricted: true
         access-token: "{{ lookup('file', playbook_dir + '/../inventory/auto.tfvars.secret/xmr-api-token.txt') }}"
-      cpu: { enabled: true, huge-pages: true, max-threads-hint: 100 }
+      cpu:
+        enabled: true
+        huge-pages: true
+        # One mining thread per vCPU. xmrig's auto-detect misreads the VM's cache layout and stops at 8-10 threads.
+        rx: { threads: "{{ ansible_facts['processor_vcpus'] }}", intensity: 1, affinity: -1 }
       opencl: false
       cuda: false
-      randomx: { 1gb-pages: false, wrmsr: false, rdmsr: false } # no MSR access inside a VM
+      randomx: { 1gb-pages: true, wrmsr: false, rdmsr: false } # dataset in 1 GB pages (grub task below); no MSR access inside a VM
       pools:
         - url: pool.supportxmr.com:443
           tls: true
@@ -58,10 +62,18 @@
         mode: "0640"
       notify: restart xmrig
 
-    - name: 2 MB hugepages for RandomX (2.5 GB)
+    # 1 GB pages can only be reserved at boot: 3 x 1 GB holds the 2080 MB RandomX dataset. Takes effect on the next reboot.
+    - name: 1 GB hugepages for the RandomX dataset (kernel cmdline)
+      ansible.builtin.copy:
+        dest: /etc/default/grub.d/60-xmrig.cfg
+        content: |
+          GRUB_CMDLINE_LINUX_DEFAULT="$GRUB_CMDLINE_LINUX_DEFAULT hugepagesz=1G hugepages=3"
+      notify: update-grub
+
+    - name: 2 MB hugepages for the RandomX cache (256 MB) and one 2 MB scratchpad per thread (384 MB)
       ansible.posix.sysctl:
         name: vm.nr_hugepages
-        value: "1280"
+        value: "192"
         sysctl_file: /etc/sysctl.d/60-xmrig.conf
       notify: restart xmrig
 
@@ -93,6 +105,9 @@
         state: "{{ xmrig_state }}"
 
   handlers:
+    - name: update-grub
+      ansible.builtin.command: update-grub
+
     - name: restart xmrig
       ansible.builtin.systemd_service:
         name: xmrig

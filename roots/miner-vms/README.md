@@ -13,7 +13,7 @@ Everything about the VMs is in [main.tf](main.tf). The addresses are in
 | eth0 | 10.20.99.17/16 on vmbr0 | management, no gateway |
 | eth1 | 10.99.0.17/24 on vmbr4000 VLAN 999, gw 10.99.0.1 | VRF `lylat-miner`: internet out through fw-wan (NAT rule 990) |
 | vCPUs | 16 | `floor(node.cpus * 2 * 0.5)` = 50% of the host threads (`cpus` = physical cores in `nodes.auto.tfvars`, 2 threads each) |
-| Rest | CPU type host, 4 GB RAM, 10 GB disk, Debian 13, user `mechanic` | |
+| Rest | CPU type host, 6 GB RAM, 10 GB disk, Debian 13, user `mechanic` | |
 
 ## Changing things
 

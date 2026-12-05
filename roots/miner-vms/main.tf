@@ -19,7 +19,7 @@ locals {
       config = {
         cpu_cores    = floor(node.cpus * 2 * 0.5) # 50% of the host threads: node.cpus = physical cores, 2 threads each
         cpu_type     = "host"                     # RandomX needs the real CPU flags (AES, AVX2)
-        memory_mb    = 4096                       # RandomX takes ~2.3 GB of hugepages
+        memory_mb    = 6144                       # RandomX: 3 GB of 1 GB hugepages + 384 MB of 2 MB ones (ansible/xmrig.yml)
         disk_size_gb = 10
         started      = true  # running after create; note an apply also starts a VM you stopped by hand
         on_boot      = false # autostart is handled outside tofu
