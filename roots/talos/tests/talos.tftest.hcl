@@ -48,8 +48,8 @@ run "nodes_and_placement" {
     error_message = "Node IP = the zone NIC with the gateway, Talos API = the management address."
   }
   assert {
-    condition     = length(distinct([for vm in values(local.control_plane) : vm.node])) == 4 && length(distinct([for vm in values(local.workers) : vm.node])) == 3 && module.vm["k8s-cp05"].node_name == "fichina"
-    error_message = "Five control planes on four NVMe hosts (cp01 + cp05 on fichina), the three workers on three hosts."
+    condition     = length(distinct([for vm in values(local.control_plane) : vm.node])) == 5 && length(distinct([for vm in values(local.workers) : vm.node])) == 3 && module.vm["k8s-cp05"].node_name == "fortuna"
+    error_message = "The five control planes start on five different Proxmox hosts (cp05 on fortuna), the three workers on three."
   }
   assert {
     condition = (
