@@ -54,7 +54,7 @@ spec:
             matchLabels: { app: cfgbk-web }
       containers:
         - name: web
-          image: git.lylat.space/houndsolo/cfgbk-web:e06e9df
+          image: git.lylat.space/houndsolo/cfgbk-web:954dc12
           ports:
             - { name: http, containerPort: 8080 }
           env:
