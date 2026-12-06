@@ -89,6 +89,15 @@ variable "syslog" {
   }
 }
 
+variable "static_mappings" {
+  description = "Static reservations: host => { mac, ip }. Each lands in the scope whose subnet holds ip; ip must be outside that scope's dynamic ranges."
+  type = map(object({
+    mac = string
+    ip  = string
+  }))
+  default = {}
+}
+
 variable "ha_interface" {
   description = "VyOS interface of the Kea HA NIC (its own L2VNI). Addressed, but Kea doesn't listen for clients there. null = none."
   type        = string

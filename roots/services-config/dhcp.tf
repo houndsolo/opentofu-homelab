@@ -53,6 +53,7 @@ module "dhcp" {
   ntp                  = { servers = var.fabric.settings.ntp_servers, vrf = var.fabric.settings.leaf_ntp_vrf } # as the leaves: fw-wan
   ha                   = each.value
   ha_interface         = module.dhcp_macs.ha_interfaces[each.key]
+  static_mappings      = var.static_dhcp # static-dhcp.tf
   interface_addresses = merge(
     {
       for index, nic in module.dhcp_macs.data_network_devices[each.key] :

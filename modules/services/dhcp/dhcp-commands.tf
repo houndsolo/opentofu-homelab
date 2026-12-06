@@ -40,6 +40,39 @@ locals {
     "service dhcp-server shared-network-name ${name} subnet ${network.subnet}"
   }
 
+  # Static reservations: each goes into the one scope whose subnet holds its address (guard in main.tf).
+  dhcp_static_networks = {
+    for host, mapping in var.static_mappings : host => [
+      for name, network in local.dhcp_networks : name if cidrcontains(network.subnet, mapping.ip)
+    ]
+  }
+  dhcp_addresses = distinct(concat(
+    [for mapping in values(var.static_mappings) : mapping.ip],
+    flatten([for network in values(local.dhcp_networks) : [for pool in values(network.ranges) : [pool.start, pool.stop]]]),
+  ))
+  dhcp_address_numbers = {
+    for address in local.dhcp_addresses : address => sum([for i, octet in split(".", address) : tonumber(octet) * pow(256, 3 - i)])
+  }
+  # Hosts that match no scope (or several), or sit inside a dynamic range.
+  dhcp_static_problems = sort([
+    for host, mapping in var.static_mappings : host
+    if length(local.dhcp_static_networks[host]) != 1 || anytrue(flatten([
+      for name in local.dhcp_static_networks[host] : [
+        for pool in values(local.dhcp_networks[name].ranges) :
+        local.dhcp_address_numbers[mapping.ip] >= local.dhcp_address_numbers[pool.start] &&
+        local.dhcp_address_numbers[mapping.ip] <= local.dhcp_address_numbers[pool.stop]
+      ]
+    ]))
+  ])
+  dhcp_static_commands = flatten([
+    for host, mapping in var.static_mappings : [
+      for name in local.dhcp_static_networks[host] : [
+        "set ${local.dhcp_subnet_paths[name]} static-mapping ${host} ip-address '${mapping.ip}'",
+        "set ${local.dhcp_subnet_paths[name]} static-mapping ${host} mac '${mapping.mac}'",
+      ]
+    ]
+  ])
+
   dhcp_pool_commands = flatten([
     for name, network in local.dhcp_networks : concat(
       network.authoritative ? ["set service dhcp-server shared-network-name ${name} authoritative"] : [],

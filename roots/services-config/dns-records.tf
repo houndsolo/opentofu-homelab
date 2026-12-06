@@ -10,6 +10,7 @@ module "leaves" {
 #   <vm>.mgmt       the VM's management address (10.20.x.x)
 #   <vip>           every keepalived VIP in inventory/auto.tfvars/vips.auto.tfvars
 #   <node>, <node>.mgmt, leaf-<id>(.mgmt), spine-<id>(.mgmt)   Proxmox hosts and the fabric
+#   <name>          every static DHCP reservation (static-dhcp.auto.tfvars)
 # Everything with a management address is also under mgmt.lylat.space, so "search mgmt.lylat.space"
 # on an admin box makes plain names reach the management network. dns-records.auto.tfvars keeps only
 # what the inventory doesn't know (aliases, outside hosts, MX/TXT/SRV); a name there that is also
@@ -78,7 +79,8 @@ locals {
     keys(local.proxmox_dns_hosts), keys(local.spine_dns_hosts), keys(local.leaf_dns_hosts), keys(local.vm_dns_hosts), keys(local.vip_dns_hosts),
   )))
 
-  generated_dns_hosts = merge(local.proxmox_dns_hosts, local.spine_dns_hosts, local.leaf_dns_hosts, local.vm_dns_hosts, local.vip_dns_hosts, local.proxy_dns_hosts)
+  # static_dhcp first: on a name clash the inventory record wins (check in static-dhcp.tf).
+  generated_dns_hosts = merge(local.static_dhcp_dns_hosts, local.proxmox_dns_hosts, local.spine_dns_hosts, local.leaf_dns_hosts, local.vm_dns_hosts, local.vip_dns_hosts, local.proxy_dns_hosts)
 
   # Merged per record type: a hand-made entry can add other types to a generated name (an AAAA
   # next to the generated A), but can't redefine a generated type (check below).

@@ -183,3 +183,84 @@ run "ntp_replaces_vyos_defaults" {
     error_message = "Poll only the configured servers, in the mgmt VRF."
   }
 }
+
+run "static_mapping_in_its_scope" {
+  command = plan
+  variables {
+    vnis = [{
+      roles     = ["proxmox"]
+      vni       = 6200
+      vrf       = "test"
+      vrf_table = 6200
+      vlan_id   = 62
+      l2 = {
+        "10" = {
+          vni             = 9010
+          vlan_id         = 10
+          anycast_gw_ip   = "10.10.0.1"
+          anycast_gw_cidr = 16
+          anycast_mac     = "bc:24:11:00:62:10"
+          dhcp            = { scope = { ranges = { "0" = { start = "10.10.5.1", stop = "10.10.5.99" } } } }
+        }
+      }
+    }]
+    static_mappings = { arwing = { mac = "9c:29:76:f2:a5:e4", ip = "10.10.10.10" } }
+  }
+  assert {
+    condition = (
+      contains(output.commands, "set service dhcp-server shared-network-name l2vni9010 subnet 10.10.0.0/16 static-mapping arwing ip-address '10.10.10.10'") &&
+      contains(output.commands, "set service dhcp-server shared-network-name l2vni9010 subnet 10.10.0.0/16 static-mapping arwing mac '9c:29:76:f2:a5:e4'")
+    )
+    error_message = "Put a static mapping into the scope whose subnet holds its address."
+  }
+}
+
+run "reject_static_mapping_outside_scopes" {
+  command = plan
+  variables {
+    vnis = [{
+      roles     = ["proxmox"]
+      vni       = 6200
+      vrf       = "test"
+      vrf_table = 6200
+      vlan_id   = 62
+      l2 = {
+        "10" = {
+          vni             = 9010
+          vlan_id         = 10
+          anycast_gw_ip   = "10.10.0.1"
+          anycast_gw_cidr = 16
+          anycast_mac     = "bc:24:11:00:62:10"
+          dhcp            = { scope = { ranges = { "0" = { start = "10.10.5.1", stop = "10.10.5.99" } } } }
+        }
+      }
+    }]
+    static_mappings = { stray = { mac = "02:00:00:00:00:01", ip = "10.99.0.5" } }
+  }
+  expect_failures = [vyoscmd_commands.this]
+}
+
+run "reject_static_mapping_in_dynamic_range" {
+  command = plan
+  variables {
+    vnis = [{
+      roles     = ["proxmox"]
+      vni       = 6200
+      vrf       = "test"
+      vrf_table = 6200
+      vlan_id   = 62
+      l2 = {
+        "10" = {
+          vni             = 9010
+          vlan_id         = 10
+          anycast_gw_ip   = "10.10.0.1"
+          anycast_gw_cidr = 16
+          anycast_mac     = "bc:24:11:00:62:10"
+          dhcp            = { scope = { ranges = { "0" = { start = "10.10.5.1", stop = "10.10.5.99" } } } }
+        }
+      }
+    }]
+    static_mappings = { clash = { mac = "02:00:00:00:00:02", ip = "10.10.5.50" } }
+  }
+  expect_failures = [vyoscmd_commands.this]
+}

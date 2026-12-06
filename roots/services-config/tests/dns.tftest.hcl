@@ -440,3 +440,17 @@ run "two_gateway_nics_record_falls_back_to_mgmt" {
     error_message = "A VM with two gateway NICs gets its management address as <vm> record."
   }
 }
+
+run "static_dhcp_reservation" {
+  command = plan
+  variables {
+    static_dhcp = { arwing = { mac = "9c:29:76:f2:a5:e4", ip = "10.10.10.10" } }
+  }
+  assert {
+    condition = alltrue([
+      for name in ["dhcp01", "dhcp02"] :
+      contains(module.dhcp[name].commands, "set service dhcp-server shared-network-name l2vni9010 subnet 10.10.0.0/16 static-mapping arwing ip-address '10.10.10.10'")
+    ]) && local.generated_dns_hosts["arwing"].A == "10.10.10.10"
+    error_message = "A static_dhcp entry is reserved on both DHCP servers and gets its A record."
+  }
+}
