@@ -6,11 +6,27 @@
   hosts: pbs-bm # the bare-metal one (gf.pbs is in group pbs too)
   gather_facts: false
   tasks:
-    - name: Debian's prometheus-node-exporter
+    # No recommends: they chain collectors -> ipmitool -> openipmi, and this consumer board has no BMC
+    # (openipmi.service failed on every boot). The textfile collectors (apt/nvme/smartmon timers) are wanted,
+    # so they are listed explicitly with their non-IPMI helpers.
+    - name: Debian's prometheus-node-exporter + textfile collectors
       ansible.builtin.apt:
-        name: prometheus-node-exporter
+        name: [prometheus-node-exporter, prometheus-node-exporter-collectors, smartmontools, nvme-cli, jq]
+        install_recommends: false
         state: present
         # no cache update: pbs has the enterprise repo enabled without a subscription (401), which fails apt update
+
+    - name: no IPMI stack (no BMC on this board)
+      ansible.builtin.apt:
+        name: [openipmi, ipmitool, libopenipmi0t64, freeipmi-common, libfreeipmi17]
+        state: absent
+        purge: true
+
+    - name: no ipmitool textfile timer (it would only fail)
+      ansible.builtin.systemd_service:
+        name: prometheus-node-exporter-ipmitool-sensor.timer
+        enabled: false
+        masked: true
 
     # ZFS pool state/IO from node_exporter's zfs collector (on by default); systemd for the PBS services.
     - name: collectors
