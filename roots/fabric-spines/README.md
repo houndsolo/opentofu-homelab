@@ -41,6 +41,12 @@ default route), the Proxmox corosync ports ether1–7, system settings (identity
 SNMP). `/interface ethernet switch l3hw-settings set ipv6-hw=yes` has no provider resource: set it by
 hand on a new spine.
 
+**pbs L2 extension (hand-made, also not managed here):** bond `m317-bond` (sfp-sfpplus1+2, 802.3ad) to the
+spine's CRS317 (m326-1 to m317-1, m326-2 to m317-2) carries the storage VLANs 22/27 tagged into the spine's
+bridge, plus `ether23` (22/27 tagged) as an RJ45 port for pbs. Bridge filters drop STP BPDUs on m317-bond so the
+317 pair and the spines stay separate STP domains (they also meet through switch-1's mgmt network). Everything is
+commented `pbs L2 ext`. Details: TOPOLOGY.md.
+
 ## Credentials
 
 `routeros.secret.auto.tfvars` (linked from `inventory/auto.tfvars.secret/`): `routeros_password`,
