@@ -1,0 +1,373 @@
+---
+# Nightly backup of the Ceph data that no vzdump sees into the bare-metal pbs (pbs-bm), datastore `backup`,
+# namespace `ceph`:
+#   host/rgw    = RGW buckets (one .pxar each), mirrored to the pbs's root disk with rclone first
+#   host/cephfs = CephFS app dirs, read from the newest snap_schedule snapshot (<dir>/.snap/scheduled-*)
+# Retention = the datastore's existing prune job (prune-backup covers every namespace). Script:
+# files/pbs-ceph-backup.sh, timer 02:30 local (after the vzdump jobs, before GC 03:00 and the Sunday 03:30 job).
+#
+# Everything on the Ceph side is read-only for pbs: cephx client.pbs-backup has `r` on the dirs only, RGW user
+# pbs-backup gets Get/List through one Sid per bucket policy (set with the owner's keys, other statements kept).
+# The play also creates those (on ceph_admin), the snap schedules, the pbs's VLAN 27 address, the PBS user/token
+# (lylat-ceph@pbs!client, DatastoreBackup on the namespace only) and the units. No secret is stored in the repo:
+# the keys go straight from the Ceph node to files under /etc/pbs-ceph-backup and /etc/ceph on pbs (0600).
+#
+#   ansible-playbook pbs-ceph-backup.yml --check --diff   # preview (Ceph/PBS probes are skipped in check mode)
+#   ansible-playbook pbs-ceph-backup.yml                  # second run must show changed=0
+#   ssh root@10.20.8.1 'systemctl start pbs-ceph-backup; journalctl -u pbs-ceph-backup -n 50'
+#
+# Adding a dir later: list it in cephfs_dirs AND re-cap the client by hand (`ceph fs authorize` refuses to change
+# the caps of an existing client): `ceph auth caps client.pbs-backup mon 'allow r fsname=cephfs'
+# mds 'allow r fsname=cephfs path=/a, allow r fsname=cephfs path=/b' osd 'allow r tag cephfs data=cephfs'`.
+# Adding a bucket: list it in rgw_buckets (the policy task handles it).
+- name: Ceph data -> pbs
+  hosts: pbs-bm
+  gather_facts: false
+  vars:
+    ceph_admin: macbeth # any Ceph node with the admin keyring and radosgw-admin
+    ceph_fs: cephfs
+    ceph_public_address: 10.27.8.1/16 # bond0.27; the 317s already tag VLAN 27 on p10-bond
+    ceph_mons: [10.27.0.12, 10.27.0.13, 10.27.0.14, 10.27.0.16, 10.27.0.17]
+    ceph_client: pbs-backup
+    cephfs_dirs: [nextcloud, forgejo, netbox]
+    cephfs_root: /mnt/cephfs # mounted read-only only while the backup runs (StopWhenUnneeded)
+    snap_start: "2026-12-07T06:00:00" # UTC: daily 01:00 EST / 02:00 EDT, before the 02:30 timer
+    snap_keep_days: 7
+    rgw_user: pbs-backup
+    rgw_buckets: [loki, mimir, postgres, cnpg-backups]
+    rgw_endpoints: ["http://10.27.0.12:7480", "http://10.27.0.13:7480", "http://10.27.0.17:7480"]
+    pbs_datastore: backup
+    pbs_ns: ceph
+    pbs_user: lylat-ceph@pbs
+    pbs_token: client
+    backup_calendar: "*-*-* 02:30:00"
+    mirror_dir: /var/lib/pbs-ceph-backup/s3-mirror
+    max_snap_age_h: 26
+    # /mnt/cephfs/<dir> -> mnt-cephfs-<dir>.mount
+    mount_units: "{{ cephfs_dirs | map('regex_replace', '^(.*)$', (cephfs_root[1:] | replace('/', '-')) ~ '-\\1.mount') | list }}"
+  tasks:
+    # ---- network: Ceph public VLAN 27 -------------------------------------------------------------------------
+    - name: bond0.27 (interfaces.d is sourced by /etc/network/interfaces)
+      ansible.builtin.copy:
+        dest: /etc/network/interfaces.d/ceph-public
+        content: |
+          # Managed by ansible/pbs-ceph-backup.yml
+          # Ceph public network (VLAN 27): CephFS + RGW for pbs-ceph-backup
+          auto bond0.27
+          iface bond0.27 inet static
+              address {{ ceph_public_address }}
+              mtu 9600
+        mode: "0644"
+      register: vlan27
+
+    - name: bring bond0.27 up
+      ansible.builtin.command: ifup bond0.27
+      when: vlan27.changed and not ansible_check_mode
+
+    - name: jumbo frames reach a mon over VLAN 27
+      ansible.builtin.command: ping -c2 -W2 -M do -s 8972 {{ ceph_mons[0] }}
+      changed_when: false
+      when: not ansible_check_mode
+
+    # ---- Ceph side (on ceph_admin) ----------------------------------------------------------------------------
+    - name: cephx client.{{ ceph_client }} (read-only on the dirs)
+      ansible.builtin.shell: >-
+        ceph auth get client.{{ ceph_client }} >/dev/null 2>&1 ||
+        { ceph fs authorize {{ ceph_fs }} client.{{ ceph_client }}
+        {% for d in cephfs_dirs %}/{{ d }} r {% endfor %}>/dev/null && echo created; }
+      delegate_to: "{{ ceph_admin }}"
+      run_once: true
+      register: cephx
+      changed_when: "'created' in cephx.stdout"
+      when: not ansible_check_mode
+
+    - name: cephx key
+      ansible.builtin.command: ceph auth print-key client.{{ ceph_client }}
+      delegate_to: "{{ ceph_admin }}"
+      run_once: true
+      register: cephx_key
+      changed_when: false
+      when: not ansible_check_mode
+      no_log: true
+
+    - name: mgr module snap_schedule
+      ansible.builtin.shell: >-
+        ceph mgr module ls -f json | python3 -c 'import json,sys;
+        sys.exit("snap_schedule" not in json.load(sys.stdin)["enabled_modules"])' ||
+        { ceph mgr module enable snap_schedule && echo enabled; }
+      delegate_to: "{{ ceph_admin }}"
+      run_once: true
+      register: snapmod
+      changed_when: "'enabled' in snapmod.stdout"
+      when: not ansible_check_mode
+
+    - name: daily snapshot schedule + retention per dir
+      ansible.builtin.shell: |
+        p=/{{ item }}
+        ceph fs snap-schedule list $p --fs {{ ceph_fs }} -f json 2>/dev/null | grep -q '"1d"' ||
+          { ceph fs snap-schedule add $p 1d {{ snap_start }} --fs {{ ceph_fs }} >/dev/null && echo changed; }
+        ceph fs snap-schedule status $p --fs {{ ceph_fs }} -f json | grep -q '"retention": {"d": {{ snap_keep_days }}}' ||
+          { ceph fs snap-schedule retention add $p d {{ snap_keep_days }} --fs {{ ceph_fs }} >/dev/null && echo changed; }
+      loop: "{{ cephfs_dirs }}"
+      delegate_to: "{{ ceph_admin }}"
+      run_once: true
+      register: snapsched
+      changed_when: "'changed' in snapsched.stdout"
+      when: not ansible_check_mode
+
+    - name: RGW user {{ rgw_user }} (may not create buckets)
+      ansible.builtin.shell: >-
+        radosgw-admin user info --uid={{ rgw_user }} >/dev/null 2>&1 ||
+        { radosgw-admin user create --uid={{ rgw_user }} --display-name="pbs: read-only bucket backup"
+        --max-buckets=-1 >/dev/null && echo created; }
+      delegate_to: "{{ ceph_admin }}"
+      run_once: true
+      register: rgwuser
+      changed_when: "'created' in rgwuser.stdout"
+      when: not ansible_check_mode
+
+    - name: RGW keys of {{ rgw_user }} and of each bucket's owner
+      ansible.builtin.shell: |
+        python3 - <<'EOF'
+        import json, subprocess
+        def j(*a): return json.loads(subprocess.check_output(["radosgw-admin", *a]))
+        def key(uid):
+            k = j("user", "info", "--uid=" + uid)["keys"][0]
+            return {"a": k["access_key"], "s": k["secret_key"]}
+        owners = {b: j("bucket", "stats", "--bucket=" + b)["owner"] for b in {{ rgw_buckets | to_json }}}
+        print(json.dumps({"reader": key("{{ rgw_user }}"), "owners": {b: key(o) for b, o in owners.items()}}))
+        EOF
+      delegate_to: "{{ ceph_admin }}"
+      run_once: true
+      register: rgw_keys_raw
+      changed_when: false
+      when: not ansible_check_mode
+      no_log: true
+
+    - name: parse keys
+      ansible.builtin.set_fact:
+        rgw_keys: "{{ rgw_keys_raw.stdout | from_json }}"
+      when: not ansible_check_mode
+      no_log: true
+
+    # ---- packages, Ceph client config, mounts ---------------------------------------------------------------
+    - name: packages
+      ansible.builtin.apt:
+        name: [ceph-common, rclone, python3-boto3]
+        state: present
+        install_recommends: false
+        # no cache update: the pbs-enterprise repo without a subscription 401s (see pbs.yml)
+
+    - name: directories
+      ansible.builtin.file:
+        path: "{{ item.p }}"
+        state: directory
+        mode: "{{ item.m }}"
+      loop:
+        - { p: /etc/ceph, m: "0755" }
+        - { p: /etc/pbs-ceph-backup, m: "0700" }
+        - { p: /usr/local/lib/pbs-ceph-backup, m: "0755" }
+        - { p: "{{ mirror_dir }}", m: "0700" }
+
+    - name: mount points
+      ansible.builtin.file:
+        path: "{{ cephfs_root }}/{{ item }}"
+        state: directory
+        mode: "0755"
+      loop: "{{ cephfs_dirs }}"
+
+    - name: /etc/ceph/ceph.conf
+      ansible.builtin.copy:
+        dest: /etc/ceph/ceph.conf
+        content: |
+          # Managed by ansible/pbs-ceph-backup.yml (client only)
+          [global]
+          mon_host = {{ ceph_mons | join(',') }}
+        mode: "0644"
+
+    - name: cephx secret
+      ansible.builtin.copy:
+        dest: /etc/ceph/{{ ceph_client }}.secret
+        content: "{{ cephx_key.stdout }}\n"
+        mode: "0600"
+      when: not ansible_check_mode
+      no_log: true
+
+    - name: read-only mount units (pulled in by the backup service, stopped when it ends)
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/{{ item.1 }}
+        content: |
+          # Managed by ansible/pbs-ceph-backup.yml
+          [Unit]
+          Description=CephFS /{{ item.0 }} read-only for pbs-ceph-backup
+          After=network-online.target
+          Wants=network-online.target
+          StopWhenUnneeded=yes
+
+          [Mount]
+          What={{ ceph_mons | map('regex_replace', '$', ':6789') | join(',') }}:/{{ item.0 }}
+          Where={{ cephfs_root }}/{{ item.0 }}
+          Type=ceph
+          Options=name={{ ceph_client }},secretfile=/etc/ceph/{{ ceph_client }}.secret,mds_namespace={{ ceph_fs }},ro,noatime,_netdev
+          TimeoutSec=60
+        mode: "0644"
+      loop: "{{ cephfs_dirs | zip(mount_units) | list }}"
+      register: mounts
+
+    # ---- RGW: rclone config + bucket policies ---------------------------------------------------------------
+    - name: rclone.conf (reader keys)
+      ansible.builtin.copy:
+        dest: /etc/pbs-ceph-backup/rclone.conf
+        content: |
+          # Managed by ansible/pbs-ceph-backup.yml; the script overrides endpoint per attempt (--s3-endpoint)
+          [rgw]
+          type = s3
+          provider = Ceph
+          access_key_id = {{ rgw_keys.reader.a }}
+          secret_access_key = {{ rgw_keys.reader.s }}
+          endpoint = {{ rgw_endpoints[0] }}
+        mode: "0600"
+      when: not ansible_check_mode
+      no_log: true
+
+    - name: bucket policy helper
+      ansible.builtin.copy:
+        src: files/rgw-bucket-policy.py
+        dest: /usr/local/lib/pbs-ceph-backup/rgw-bucket-policy.py
+        mode: "0755"
+
+    - name: read-only statement for {{ rgw_user }} in each bucket policy
+      ansible.builtin.command: /usr/local/lib/pbs-ceph-backup/rgw-bucket-policy.py
+      environment:
+        ENDPOINT: "{{ rgw_endpoints[0] }}"
+        BUCKET: "{{ item }}"
+        OWNER_ACCESS_KEY: "{{ rgw_keys.owners[item].a }}"
+        OWNER_SECRET_KEY: "{{ rgw_keys.owners[item].s }}"
+        READER_UID: "{{ rgw_user }}"
+        SID: "{{ rgw_user }}-read"
+      loop: "{{ rgw_buckets }}"
+      register: policies
+      changed_when: policies.stdout == 'changed'
+      when: not ansible_check_mode
+      no_log: true # the environment holds the owners' secret keys
+
+    - name: policy results (no secrets)
+      ansible.builtin.debug:
+        msg: "{{ policies.results | map(attribute='item') | zip(policies.results | map(attribute='stdout')) | list }}"
+      when: not ansible_check_mode
+
+    # ---- PBS: namespace, user, token, ACL -------------------------------------------------------------------
+    # (--output-format json on create too: its default text table panics "not implemented" in PBS 4.2)
+    - name: namespace {{ pbs_ns }}
+      ansible.builtin.shell: >-
+        proxmox-backup-debug api get /admin/datastore/{{ pbs_datastore }}/namespace --output-format json |
+        python3 -c 'import json,sys; sys.exit("{{ pbs_ns }}" not in [n["ns"] for n in json.load(sys.stdin)])' ||
+        { proxmox-backup-debug api create /admin/datastore/{{ pbs_datastore }}/namespace --name {{ pbs_ns }}
+        --output-format json >/dev/null && echo created; }
+      register: ns
+      changed_when: "'created' in ns.stdout"
+      when: not ansible_check_mode
+
+    - name: user {{ pbs_user }}
+      ansible.builtin.shell: >-
+        proxmox-backup-manager user list --output-format json | grep -q '"{{ pbs_user }}"' ||
+        { proxmox-backup-manager user create {{ pbs_user }} --comment "pbs-ceph-backup (Ceph RGW + CephFS)"
+        && echo created; }
+      register: pbsuser
+      changed_when: "'created' in pbsuser.stdout"
+      when: not ansible_check_mode
+
+    - name: token -> /etc/pbs-ceph-backup/pbs.env (only when the file is missing; replaces the token)
+      ansible.builtin.shell: |
+        set -euo pipefail
+        umask 077
+        proxmox-backup-manager user delete-token {{ pbs_user }} {{ pbs_token }} >/dev/null 2>&1 || true
+        # generate-token has no --output-format; it prints "Result: {json}"
+        secret=$(proxmox-backup-manager user generate-token {{ pbs_user }} {{ pbs_token }} |
+          python3 -c 'import json,sys; print(json.loads(sys.stdin.read().split("Result:", 1)[1])["value"])')
+        fp=$(proxmox-backup-manager cert info | sed -n 's/^Fingerprint (sha256): //p')
+        cat > /etc/pbs-ceph-backup/pbs.env <<EOF
+        # Managed by ansible/pbs-ceph-backup.yml (delete this file and re-run the play to rotate the token)
+        PBS_REPOSITORY='{{ pbs_user }}!{{ pbs_token }}@localhost:8007:{{ pbs_datastore }}'
+        PBS_PASSWORD='$secret'
+        PBS_FINGERPRINT='$fp'
+        EOF
+      args:
+        executable: /bin/bash
+        creates: /etc/pbs-ceph-backup/pbs.env
+      no_log: true
+
+    - name: DatastoreBackup on the namespace (user and token; a token never exceeds its user)
+      ansible.builtin.shell: >-
+        proxmox-backup-manager acl list --output-format json | python3 -c 'import json,sys;
+        sys.exit(not any(a["ugid"] == "{{ item }}" and a["path"] == "/datastore/{{ pbs_datastore }}/{{ pbs_ns }}"
+        and a["roleid"] == "DatastoreBackup" for a in json.load(sys.stdin)))' ||
+        { proxmox-backup-manager acl update /datastore/{{ pbs_datastore }}/{{ pbs_ns }} DatastoreBackup
+        --auth-id '{{ item }}' && echo added; }
+      loop: ["{{ pbs_user }}", "{{ pbs_user }}!{{ pbs_token }}"]
+      register: acl
+      changed_when: "'added' in acl.stdout"
+      when: not ansible_check_mode
+
+    # ---- script + units ----------------------------------------------------------------------------------------
+    - name: config.env
+      ansible.builtin.copy:
+        dest: /etc/pbs-ceph-backup/config.env
+        content: |
+          # Managed by ansible/pbs-ceph-backup.yml
+          BUCKETS="{{ rgw_buckets | join(' ') }}"
+          ENDPOINTS="{{ rgw_endpoints | join(' ') }}"
+          MIRROR={{ mirror_dir }}
+          DIRS="{{ cephfs_dirs | join(' ') }}"
+          CEPHFS_ROOT={{ cephfs_root }}
+          MAX_SNAP_AGE_H={{ max_snap_age_h }}
+          NS={{ pbs_ns }}
+        mode: "0600"
+
+    - name: script
+      ansible.builtin.copy:
+        src: files/pbs-ceph-backup.sh
+        dest: /usr/local/sbin/pbs-ceph-backup
+        mode: "0755"
+
+    - name: service + timer
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/{{ item.n }}
+        content: "{{ item.c }}"
+        mode: "0644"
+      loop:
+        - n: pbs-ceph-backup.service
+          c: |
+            # Managed by ansible/pbs-ceph-backup.yml
+            [Unit]
+            Description=Back up Ceph RGW buckets + CephFS dirs into PBS namespace {{ pbs_ns }}
+            After=network-online.target proxmox-backup-proxy.service {{ mount_units | join(' ') }}
+            Wants=network-online.target {{ mount_units | join(' ') }}
+
+            [Service]
+            Type=oneshot
+            ExecStart=/usr/local/sbin/pbs-ceph-backup
+            Nice=10
+            IOSchedulingClass=idle
+            TimeoutStartSec=12h
+        - n: pbs-ceph-backup.timer
+          c: |
+            # Managed by ansible/pbs-ceph-backup.yml
+            [Unit]
+            Description=Nightly pbs-ceph-backup
+
+            [Timer]
+            OnCalendar={{ backup_calendar }}
+            Persistent=true
+
+            [Install]
+            WantedBy=timers.target
+      register: units
+
+    - name: timer enabled
+      ansible.builtin.systemd_service:
+        name: pbs-ceph-backup.timer
+        enabled: true
+        state: started
+        daemon_reload: "{{ units.changed or mounts.changed }}"
+      when: not ansible_check_mode
