@@ -1,5 +1,8 @@
 # OpenTofu homelab
 
+Coding agents: start with [AGENTS.md](AGENTS.md) (repo layout, apply order, house rules).
+Whole-lab picture (hosts, switching, fabric, addressing, storage, services): [TOPOLOGY.md](TOPOLOGY.md).
+
 Builds and configures the lylat.space homelab with [OpenTofu](https://opentofu.org/). The lab is
 described once in [`inventory/`](inventory/README.md) (hosts and IDs, VRFs and VLANs, VMs, VIPs,
 DNS records, software versions); independent **roots** read it and build one layer each:
