@@ -1238,7 +1238,7 @@
     {
       "type": "timeseries",
       "title": "Recursion",
-      "description": "Client queries that needed recursion, and the queries named sent to the forwarders (1.1.1.1/1.0.0.1, 10.0.1.110 for haylett.lan) for them.",
+      "description": "Client queries that needed recursion, and the queries named sent to the forwarders (1.1.1.1/1.0.0.1, 10.0.1.110 for the vpn_peer .lan zone) for them.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -1603,7 +1603,7 @@
     {
       "type": "timeseries",
       "title": "DNSSEC validation",
-      "description": "Validations of forwarded answers (dnssec-validation auto). Failures turn into SERVFAIL for the client; haylett.lan is exempt (validate-except).",
+      "description": "Validations of forwarded answers (dnssec-validation auto). Failures turn into SERVFAIL for the client; the vpn_peer .lan zone is exempt (validate-except).",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"

@@ -131,7 +131,7 @@ Redeploys on a change of any rendered file or the image, the VM's management add
 - Everything else is forwarded (forward only) to `1.1.1.1`/`1.0.0.1`, DNSSEC validation `auto`.
 - `lylat.space` and `10.in-addr.arpa`: dns01 primary (accepts signed updates, notifies with the
   key), dns02 secondary; transfers always need the key.
-- `haylett.lan` is forwarded to `10.0.1.110` (hard-coded) and exempt from DNSSEC validation.
+- vpn_peer's `.lan` zone is forwarded to `10.0.1.110` (hard-coded) and exempt from DNSSEC validation.
 - Being authoritative for `lylat.space`, the servers answer NXDOMAIN for names that exist only in
   the public `lylat.space` zone.
 

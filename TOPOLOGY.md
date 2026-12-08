@@ -39,7 +39,7 @@ RouterOS/VyOS/FS show commands). greatfox was powered off during the check. Anyt
 | greatfox | Standalone PVE (not in the cluster), id 20, 16 cores. **Often powered off, esp. at night.** Runs leaf-20 (VM 720), gf.pbs (VM 100), xmr-greatfox (VM 9920), the owner's Arch VM `arch-6800xt-nvme` (VM 777, 10.20.20.69) and Windows VMs (**UNVERIFIED** ids). Host networking by hand. | 10.20.7.20; vmbr22 10.22/16, vmbr27 10.27/16, vmbr4000 trunk to leaf-20 |
 | pbs | Bare-metal Proxmox Backup Server (MSI B550, Ryzen 7 1700, needs its GT 1030 to POST). Datastore `backup`. | mgmt 10.20.8.1 (switch-1 g0/14, trunk 5,20), 10.5.8.1 (VLAN 5, UI via proxy), bond0 to the 317 pair: 10.22.8.1, 10.27.8.1 |
 | gf.pbs | PBS VM 100 on greatfox, datastore `pbs8tb` (ZFS mirror of 2x 8 TB passed through). Off when greatfox is off. | 10.20.8.20, 10.2.8.20, 10.22.8.20 |
-| x370-c6e (v100, haygi) | Bare-metal Ubuntu 26.04, Tesla V100 (PG500-216) 32 GB, llama-server :8080 | 10.12.0.10 (lylat-ai) |
+| x370-c6e (v100) | Bare-metal Ubuntu 26.04, Tesla V100 (PG500-216) 32 GB, llama-server :8080 | 10.12.0.10 (lylat-ai) |
 | rtx3080 | GPU VM 1211 on zoness, Ubuntu 26.04, RTX 3080, llama-server :8081 | 10.12.0.11; Ceph 10.27.12.11 (**UNVERIFIED**) |
 | rx6800xt | GPU VM 1212 on eldarad, Ubuntu 26.04, RX 6800 XT, llama-server :8080 | 10.12.0.12; Ceph 10.27.12.12 (**UNVERIFIED**) |
 | a0-nix (automation0) | NixOS LXC 7001 on venom: this repo, tofu state, secrets, `lylat` CLI, kubectl/talosctl, n8n job runner; jumphost to the GPU hosts | eth0 10.20.250.255, eth2 10.2.250.255, eth5 10.5.250.255 |
@@ -160,10 +160,10 @@ Bare-metal VyOS (hand-managed), AS 420, NTP server for the fabric (10.20.10.255)
 | --- | --- | --- |
 | `mgmt` | eth0 10.20.10.255/16 | management |
 | `lylat-external` | eth1.1000 (leaf-18), eth2.1000 (leaf-19), eth3.5 10.5.0.255/16, dum69 | eBGP to the border leaves (AS 718/719), default route into the fabric; gateway of the VLAN 5 monitoring net |
-| `wan_vrf` | eth5 (WAN, Spectrum) | internet; source NAT per internal prefix (e.g. rule 330 hay-k8s, 990 miners, 1000 lylat-k8s) |
+| `wan_vrf` | eth5 (WAN, Spectrum) | internet; source NAT per internal prefix (e.g. rule 330 vpn_peer-k8s, 990 miners, 1000 lylat-k8s) |
 | `guest_vrf` | eth3.4 10.4.0.5/24 | Wi-Fi guest VLAN 4, internet only (Kea on fw-wan) |
 | `vpn_me` | wg77 (WireGuard, UDP 56969, 10.69.77.0/31 pairs per device), vti1 (IPsec to a VPS, BGP AS 477, 10.248.0.0/31) | owner's phones/laptops; access limited by firewall chain `vpn_me_FW` |
-| `vpn_hay` | vti69 (IPsec, 10.69.69.68/31, BGP AS 69) | friend's network "haystack"; exports filtered by `PL_HAY_EXPORT` |
+| `vpn_peer` | vti69 (IPsec, 10.69.69.68/31, BGP AS 69) | vpn_peer's network; exports filtered by the vpn_peer export prefix-list |
 
 eth4 (`link-to-Guest-PVE`) was down at check time. fw-wan's firewall/NAT details are deliberately not in
 this public repo.
@@ -197,7 +197,7 @@ this public repo.
 | lylat-lan | 6900 | proxmox, external_l2 | 9: 10.9.0.0/16; 10: 10.10.0.0/16 (Wi-Fi sector-z); 11: 10.11.0.0/16 | 9, 10 | workstation, laptops, LAN clients |
 | lylat-ai | 6700 | proxmox, external_l2 | 12: 10.12.0.0/16 (9012) | yes | GPU / local-AI hosts |
 | lylat-k8s | 6500 | proxmox | 100: 10.100.0.0/16 (9100), gw 10.100.0.1 | - | Talos nodes; LB pool 10.101.0.0/16 via BGP |
-| hay-k8s | 6400 | proxmox | 33: 10.33.0.0/16 (9033) | - | second Talos cluster reachable from haystack; ebgptest11/15 (10.33.99.11/15) |
+| vpn_peer-k8s | 6400 | proxmox | 33: 10.33.0.0/16 (9033) | - | second Talos cluster reachable from vpn_peer; ebgptest11/15 (10.33.99.11/15) |
 | lylat-miner | 5990 | proxmox | 999: 10.99.0.0/24 (5999), gw 10.99.0.1 | - | xmr-<node> miners (10.99.0.<id>), outbound only |
 
 Zone VRFs (51-56): L3VNI Z00, segment VLAN Z01 / VNI Z01, `10.Z.0.0/16`, IPv6 `fd69:Z01::1/64`. Older VLANs:
@@ -219,7 +219,7 @@ ha_logging 1018, ha_dns 1053.
 | 10.22.0.0/16 | VLAN 22 on the 317s (+ 326 extension) | Ceph cluster network, PVE migration network, NFS `vmbackups` (10.22.0.12), pbs 10.22.8.1, gf.pbs 10.22.8.20 |
 | 10.27.0.0/16 | VLAN 27 on the 317s (+ 326 extension) | Ceph public: nodes 10.27.0.<id> (mons .12/.13/.14/.16/.17), pbs 10.27.8.1, in-guest clients loki/mim 10.27.11.34-39, k8s workers 10.27.100.21-23, arr01 10.27.7.8, torrent 10.27.7.7 |
 | 10.255.240.0/24, fd69:255:240::/64 | loopbacks | spines .1/.2, leaves .<id>, fw-wan fd69:255:240::255 |
-| 10.69.77.0/24, 10.69.69.68/31, 10.248.0.0/31 | fw-wan tunnels | wg77 peers, haystack IPsec, VPS IPsec |
+| 10.69.77.0/24, 10.69.69.68/31, 10.248.0.0/31 | fw-wan tunnels | wg77 peers, vpn_peer IPsec, VPS IPsec |
 | 10.101.0.0/16 | lylat-k8s LB pool (BGP /32s) | Gateway 10.101.0.20 (`gateway.lylat.space`, the cluster's HTTPS entry), postgres (CNPG) 10.101.0.40, whoami 10.101.0.12, hello 10.101.0.10 |
 | 10.102.0.0/16, 10.103.0.0/16 | inside lylat-k8s only | pods, Services (cluster DNS 10.103.0.10); never routed by the fabric |
 
@@ -242,7 +242,7 @@ wlc-telemetry-vip 10.5.11.102, dns-vip 10.8.53.53, dns-zone-vip 10.53.53.53.
 
 - Ceph: 15 x 10.9 TiB HDD OSDs, 164 TiB raw, all pools replicated size 3 / min_size 2. Other pools: RGW
   (`.rgw.root`, `default.rgw.*`; S3 at 10.27.0.x:7480 for Mimir/Loki and k8s), `lylat-k8s` (RBD for
-  ceph-csi, 3 TiB quota), `haypool` (friend's hay-k8s cluster).
+  ceph-csi, 3 TiB quota), a pool for vpn_peer's cluster (vpn_peer-k8s).
 - In-guest CephFS: the `/media` share for arr01 and torrent (hardlinks); the GPU VMs read models from
   CephFS (**UNVERIFIED**). Host-side librbd (VM disks) uses the node's own 10.27 address.
 - Backup jobs (Proxmox, not tofu): family `pbs-<freq>-<class>`: daily-lxc 00:30 (660, 7001), daily-stateful-a/-b/-c
@@ -354,12 +354,12 @@ flowchart LR
     ai[lylat-ai 6700<br/>VLAN 12]
     k8s[lylat-k8s 6500<br/>10.100/16 + LB 10.101/16]
     miner[lylat-miner 5990<br/>10.99.0/24]
-    hay[hay-k8s 6400<br/>10.33/16]
+    peer[vpn_peer-k8s 6400<br/>10.33/16]
   end
   fw[fw-wan lylat-external] -->|default route| ext
   fw --- wan[wan_vrf: internet + NAT]
-  fw --- vpn[vpn_me wg77 / vpn_hay haystack]
-  ext --- edge & app & dns & obs & lan & ai & k8s & miner & hay
+  fw --- vpn[vpn_me wg77 / vpn_peer]
+  ext --- edge & app & dns & obs & lan & ai & k8s & miner & peer
   lan <-->|direct import| k8s
   obs <-->|direct import| k8s
   dns ---|imports every client VRF| lan

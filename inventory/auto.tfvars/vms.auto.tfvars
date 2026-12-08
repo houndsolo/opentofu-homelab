@@ -893,7 +893,7 @@ vms = {
   }
 
   ebgptest11 = {
-    # Test host behind leaf-11 (VLAN 33, hay-k8s L2VNI 9033) used to verify the eBGP fabric, no HA. Remove with commit 15eac25.
+    # Test host behind leaf-11 (VLAN 33, vpn_peer-k8s L2VNI 9033) used to verify the eBGP fabric, no HA. Remove with commit 15eac25.
     owner              = "workloads"
     node               = "fichina"
     vm_id              = 9011
@@ -917,7 +917,7 @@ vms = {
     }
   }
   ebgptest15 = {
-    # Test host behind leaf-15 (VLAN 33, hay-k8s L2VNI 9033) used to verify the eBGP fabric, no HA. Remove with commit 15eac25.
+    # Test host behind leaf-15 (VLAN 33, vpn_peer-k8s L2VNI 9033) used to verify the eBGP fabric, no HA. Remove with commit 15eac25.
     owner              = "workloads"
     node               = "fortuna"
     vm_id              = 9015

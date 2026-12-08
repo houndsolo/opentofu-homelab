@@ -28,7 +28,7 @@ options {
     forward only;
     forwarders { 1.1.1.1; 1.0.0.1; };
     dnssec-validation auto;
-    # haylett.lan is a forward zone under .lan, which the signed root proves doesn't exist:
+    # vpn_peer's zone is a forward zone under .lan, which the signed root proves doesn't exist:
     # without this the forwarder's (unsigned) answers fail validation and every name SERVFAILs.
     validate-except { "haylett.lan"; };
     pid-file "/run/named/named.pid";

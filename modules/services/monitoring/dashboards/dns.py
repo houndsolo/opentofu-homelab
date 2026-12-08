@@ -122,7 +122,7 @@ def dns():
         q(f"sum by (host) (rate(bind_resolver_queries_total{{{VIEW}}}{RATE}))", "{{host}} queries to forwarders/s"),
     ], unit="qps", fill=0, calcs=("mean", "max"), no_value=NEED_EXP,
         desc="Client queries that needed recursion, and the queries named sent to the forwarders "
-             "(1.1.1.1/1.0.0.1, 10.0.1.110 for haylett.lan) for them."), 8, 8)
+             "(1.1.1.1/1.0.0.1, 10.0.1.110 for the vpn_peer .lan zone) for them."), 8, 8)
     b.add(timeseries("Forwarder round-trip p50 / p95", [
         q(f"histogram_quantile(0.5, sum by (host, le) (rate(bind_resolver_query_duration_seconds_bucket{{{VIEW}}}{RATE})))",
           "{{host}} p50"),
@@ -150,7 +150,7 @@ def dns():
         q(f"sum by (host) (rate(bind_resolver_dnssec_validation_errors_total{{{VIEW}}}{RATE}))", "{{host}} failed"),
     ], unit="ops", fill=0, calcs=("mean", "max"), no_value=NEED_EXP,
         desc="Validations of forwarded answers (dnssec-validation auto). Failures turn into SERVFAIL for the "
-             "client; haylett.lan is exempt (validate-except).",
+             "client; the vpn_peer .lan zone is exempt (validate-except).",
         overrides=[override(".*failed", {"color": {"mode": "fixed", "fixedColor": ERROR}}, regex=True)]), 8, 8)
     b.add(timeseries("Cache RRsets", [
         q(f"sum by (host) (bind_resolver_cache_rrsets{{{VIEW}}})", "{{host}}")],

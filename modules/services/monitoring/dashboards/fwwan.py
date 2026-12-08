@@ -424,7 +424,7 @@ def overview():
 
     b.add(described(bgp_summary(f"{{{FW}}}"),
                     "IPv4 unicast BGP sessions from frr_exporter: BORDER-LEAF-18/19 (VRF lylat_service, BGP unnumbered "
-                    "over eth1.1000/eth2.1000) and the haystack peer (VRF vpn_hay). If the exporter is down, all three "
+                    "over eth1.1000/eth2.1000) and the vpn_peer session (VRF vpn_peer). If the exporter is down, all three "
                     "show 0; check the Exporters stat."), 5, 5)
     b.add(stat("VPN tunnels", [
         q(f"vyos_ipsec_ike_up{{{FW}}}", "{{connection}}"),
@@ -744,7 +744,7 @@ def vpn():
                mappings=UP_MAP, thresholds=UP_STEPS, orientation="horizontal"), 6, 6)
     b.col(4,
           (described(bgp_summary(f'{{{FW}, vrf=~"vpn_.*"}}'),
-                     "BGP sessions in the VPN VRFs (vpn_*) from frr_exporter: the haystack peer in vpn_hay. Drops to "
+                     "BGP sessions in the VPN VRFs (vpn_*) from frr_exporter: the vpn_peer session. Drops to "
                      "0 if the exporter is down."), 3),
           (stat("vpn-metrics.py", [
               q(f"vyos_vpn_metrics_ipsec_ok{{{FW}}}", "IPsec"), q(f"vyos_vpn_metrics_wireguard_ok{{{FW}}}", "WG"),
@@ -842,7 +842,7 @@ def vpn():
     b.add(timeseries("Matches per chain", [
         q(f"sum by (chain) ({fw(**vpn_chains)})", "{{chain}}"),
     ], unit="pps", fill=10, calcs=("mean", "max"),
-        desc="ipsec (IKE/ESP to fw-wan, input filter 500-502), haystack* (forwarded from vpn_hay), vpn_me_FW "
+        desc="ipsec (IKE/ESP to fw-wan, input filter 500-502), the vpn_peer chains (forwarded from vpn_peer), vpn_me_FW "
              "(from vpn_me), wg70_fw and bgp_peers.", links=[go("fw-wan firewall", "firewall")]), 12, 8)
     b.add(timeseries("Drops and rejects", [
         q(f"sum by (chain, rule) ({only(fw(**vpn_chains), 'action', 'drop', 'reject')})",

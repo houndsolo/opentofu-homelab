@@ -299,7 +299,7 @@ vnis = [
   },
 
   # lylat-k8s: the Talos Kubernetes cluster (roots/talos). Own address block 10.100.0.0/13: L2 segment 10.100/16
-  # (VLAN 100, L2VNI 9000 + VLAN like hay-k8s, gw 10.100.0.1), nodes 10.100.100.<h>; LoadBalancer pool 10.101.0.0/16
+  # (VLAN 100, L2VNI 9000 + VLAN like vpn_peer-k8s, gw 10.100.0.1), nodes 10.100.100.<h>; LoadBalancer pool 10.101.0.0/16
   # advertised by Cilium over BGP (bgp_listen) as /32s; pods 10.102/16 and Services 10.103/16 stay inside the cluster
   # (native routing on VLAN 100, masqueraded when leaving; never advertised); 10.104-10.107 reserved. L3VNI/table/RT
   # 6500 / 6500 / 700:6500 (L3 VLAN 2500 = VNI - 4000, as in the other zones). The pool is not an L2 subnet: bgp_listen also adds it to the VRF's local leak
@@ -421,8 +421,8 @@ vnis = [
     }
   },
 
-  # hay-k8s: a second Talos Kubernetes cluster (parallel to lylat-k8s), reachable from haystack (fw-wan
-  # PL_HAY_EXPORT) with internet egress (fw-wan nat source rule 330). One flat /16, legacy numbering:
+  # vpn_peer-k8s: a second Talos Kubernetes cluster (parallel to lylat-k8s), reachable from vpn_peer (fw-wan
+  # vpn_peer export prefix-list) with internet egress (fw-wan nat source rule 330). One flat /16, legacy numbering:
   # L2VNI 9000 + VLAN, gateway 10.<vlan>.0.1. Imports lylat-external (default) and lylat-dns.
   {
     vlan_id         = 64
@@ -456,7 +456,7 @@ vnis = [
 
   # lylat-miner: the Monero miner VMs (roots/miner-vms, xmr-<node>), one per Proxmox host. Outbound only: default
   # route from lylat-external (fw-wan nat source rule 990) and DNS from lylat-dns; no other VRF imports it, and
-  # haystack gets no export. Owner's numbering: segment VLAN 999 / L2VNI 5999, 10.99.0.0/24, gateway 10.99.0.1,
+  # vpn_peer gets no export. Owner's numbering: segment VLAN 999 / L2VNI 5999, 10.99.0.0/24, gateway 10.99.0.1,
   # hosts .<node id>; L3VNI/table/RT 5990 / 5990 / 700:5990 (L3 VLAN 1990 = VNI - 4000).
   {
     vlan_id         = 1990
