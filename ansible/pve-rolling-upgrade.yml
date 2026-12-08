@@ -1,0 +1,251 @@
+---
+# Rolling upgrade of the Proxmox cluster, one node at a time (apt dist-upgrade + restart of every node, so
+# new Ceph daemons, QEMU and kernel all go live).
+#
+#   cd ansible && ansible-playbook pve-rolling-upgrade.yml            # whole cluster, node id order, venom last
+#   ansible-playbook pve-rolling-upgrade.yml --limit fichina,macbeth   # a subset (the controller node still goes last)
+#
+# Per node: no-nag hook -> apt update + dist-upgrade (keep local conffiles) -> note running non-HA guests ->
+# wait until no vzdump runs anywhere -> restart (datacenter ha shutdown_policy=migrate moves HA guests away and
+# back) -> wait for quorum, the node's OSDs and every PG active+clean, HA node back out of maintenance ->
+# start the non-HA guests that were running before and didn't come back by onboot.
+#
+# The controller (a0-nix) is an HA container on venom, so venom can't be waited on from here: for that node the
+# playbook upgrades it, hands the post-checks to a transient systemd unit on `finisher_node`
+# (/root/pve-upgrade-finish.sh, log /root/pve-upgrade-finish.log), schedules the restart and ends.
+# Ceph noout stays set until that finisher (or the last waited-on node, when venom isn't in the run) clears it.
+# Progress/failures go to ntfy topic lylat-ops.
+
+- name: Pre-flight (quorum, Ceph health, no vzdump) and Ceph noout
+  hosts: cluster
+  gather_facts: false
+  run_once: true
+  vars:
+    ntfy_url: https://ntfy.lylat.space/lylat-ops
+  tasks:
+  - name: Cluster is quorate
+    ansible.builtin.command: pvecm status
+    register: pvecm
+    changed_when: false
+    check_mode: false
+    failed_when: pvecm.stdout is not search('Quorate:\s+Yes')
+
+  - name: Ceph is HEALTH_OK (noout/OSDMAP_FLAGS alone tolerated)
+    ansible.builtin.shell: |
+      ceph health detail -f json | python3 -c '
+      import json,sys
+      h=json.load(sys.stdin); checks=set(h.get("checks",{}))-{"OSDMAP_FLAGS"}
+      print(h["status"], sorted(checks)); sys.exit(1 if checks else 0)'
+    changed_when: false
+    check_mode: false
+
+  - name: Set Ceph noout
+    ansible.builtin.command: ceph osd set noout
+    changed_when: true
+
+  - name: Notify start
+    ansible.builtin.uri:
+      url: "{{ ntfy_url }}"
+      method: POST
+      body: "PVE rolling upgrade started: {{ ansible_play_hosts_all | join(', ') }}"
+      headers: { Title: "PVE upgrade started", Tags: "arrows_counterclockwise" }
+      status_code: [200]
+    delegate_to: localhost
+    failed_when: false
+
+- name: Upgrade and restart, one node at a time
+  hosts: cluster
+  order: inventory
+  serial: 1
+  any_errors_fatal: true
+  gather_facts: true
+  vars:
+    ntfy_url: https://ntfy.lylat.space/lylat-ops
+    controller_node: venom      # a0-nix (the ansible controller) runs on it: restarted last, without waiting
+    finisher_node: macbeth      # runs the post-checks for controller_node
+    node: "{{ inventory_hostname }}"
+  pre_tasks:
+  - name: Run the controller's node last (it ends the playbook)
+    ansible.builtin.assert:
+      that: node != controller_node or ansible_play_hosts_all | last == controller_node
+      fail_msg: "{{ controller_node }} must be last in the run (inventory order puts it last; don't reorder)"
+    run_once: true
+  tasks:
+  - name: Proxmox no-subscription popup hook (re-patches after the upgrade)
+    ansible.builtin.import_tasks: tasks/no-subscription-nag.yml
+
+  - name: apt update + dist-upgrade (keep local config files)
+    ansible.builtin.apt:
+      update_cache: true
+      upgrade: dist
+      dpkg_options: force-confdef,force-confold
+    environment:
+      DEBIAN_FRONTEND: noninteractive
+    register: upg
+
+  - name: Upgrade summary
+    ansible.builtin.debug:
+      msg: "{{ (upg.stdout_lines | default([])) | select('search', '^(Setting up|[0-9]+ upgraded)') | list | length }} packages set up; {{ (upg.stdout_lines | default([]) | select('search', 'upgraded,') | list | first) | default('nothing to do') }}"
+
+  - name: Running guests that HA doesn't manage (restarted by hand if onboot doesn't bring them back)
+    ansible.builtin.shell: |
+      python3 - <<'EOF'
+      import json, subprocess
+      def get(p): return json.loads(subprocess.check_output(["pvesh", "get", p, "--output-format", "json"]))
+      ha = {r["sid"] for r in get("/cluster/ha/resources")}
+      out = []
+      for kind, pre in (("qemu", "vm"), ("lxc", "ct")):
+          for g in get(f"/nodes/{{ node }}/{kind}"):
+              if g["status"] == "running" and f"{pre}:{g['vmid']}" not in ha:
+                  out.append(f"{kind}/{g['vmid']}")
+      print(json.dumps(sorted(out)))
+      EOF
+    register: running_json
+    changed_when: false
+    check_mode: false
+
+  - name: Wait until no backup (vzdump) runs anywhere in the cluster
+    ansible.builtin.shell: |
+      pvesh get /cluster/tasks --output-format json | python3 -c '
+      import json,sys
+      busy=[t["upid"] for t in json.load(sys.stdin) if t.get("type")=="vzdump" and not t.get("endtime")]
+      print(busy); sys.exit(1 if busy else 0)'
+    register: vz
+    until: vz.rc == 0
+    retries: 120
+    delay: 30
+    changed_when: false
+    check_mode: false
+
+  # ---- controller node: hand off, restart, end ------------------------------------------------------------
+  - name: Controller node hand-off
+    when: node == controller_node
+    block:
+    - name: Write the finisher script on {{ finisher_node }}
+      ansible.builtin.copy:
+        dest: /root/pve-upgrade-finish.sh
+        mode: "0700"
+        content: |
+          #!/bin/bash
+          # Written by pve-rolling-upgrade.yml: post-checks for {{ node }} after its restart.
+          exec >>/root/pve-upgrade-finish.log 2>&1
+          echo "=== $(date) waiting for {{ node }}"
+          node={{ node }}; guests='{{ running_json.stdout | from_json | join(" ") }}'
+          ok=0
+          for i in $(seq 1 120); do
+            sleep 30
+            online=$(pvesh get /cluster/resources --type node --output-format json | python3 -c "import json,sys; print(any(n['node']=='$node' and n['status']=='online' for n in json.load(sys.stdin)))")
+            clean=$(ceph pg stat -f json | python3 -c "import json,sys; d=json.load(sys.stdin)['pg_summary']; print(sum(s['num'] for s in d['num_pg_by_state'] if s['name'].startswith('active+clean'))==d['num_pgs'])")
+            down=$(ceph osd stat -f json | python3 -c "import json,sys; d=json.load(sys.stdin); print(d['num_osds']-d['num_up_osds'])")
+            echo "$(date +%T) online=$online clean=$clean osds_down=$down"
+            [ "$online" = True ] && [ "$clean" = True ] && [ "$down" = 0 ] && { ok=1; break; }
+          done
+          sleep 60
+          started=""
+          for g in $guests; do
+            kind=${g%/*}; id=${g#*/}
+            st=$(pvesh get /nodes/$node/$kind/$id/status/current --output-format json | python3 -c "import json,sys; print(json.load(sys.stdin)['status'])")
+            [ "$st" = running ] || { pvesh create /nodes/$node/$kind/$id/status/start && started="$started $g"; }
+          done
+          if [ $ok = 1 ]; then ceph osd unset noout; msg="$node back, Ceph clean, noout unset. Started by hand:${started:- none}"
+          else msg="$node NOT healthy after 60 min (online=$online clean=$clean osds_down=$down); noout LEFT SET. Started:${started:- none}"; fi
+          echo "$msg"; ceph -s | head -12
+          curl -s -H "Title: PVE upgrade finished" -d "$msg" {{ ntfy_url }} >/dev/null
+          echo "=== $(date) done"
+      delegate_to: "{{ finisher_node }}"
+
+    - name: Start the finisher on {{ finisher_node }} (transient unit)
+      ansible.builtin.command: >-
+        systemd-run --unit=pve-upgrade-finish --description="pve-rolling-upgrade post-checks for {{ node }}"
+        --on-active=60 /root/pve-upgrade-finish.sh
+      delegate_to: "{{ finisher_node }}"
+
+    - name: Notify hand-off
+      ansible.builtin.uri:
+        url: "{{ ntfy_url }}"
+        method: POST
+        body: "Upgraded {{ node }}; restarting it now. The controller goes down with it; {{ finisher_node }} does the post-checks (/root/pve-upgrade-finish.log)."
+        headers: { Title: "PVE upgrade: last node" }
+      delegate_to: localhost
+      failed_when: false
+
+    - name: Schedule the restart of {{ node }} in 20 s (detached, so this task returns)
+      ansible.builtin.command: systemd-run --unit=pve-upgrade-restart --on-active=20 /usr/bin/systemctl reboot
+
+    - name: Done here; the finisher takes over
+      ansible.builtin.meta: end_play
+
+  # ---- every other node: restart and wait -----------------------------------------------------------------
+  - name: Restart the node (HA guests migrate away first) and wait for it
+    ansible.builtin.reboot:
+      reboot_timeout: 1800
+      connect_timeout: 30
+      post_reboot_delay: 30
+      test_command: pvecm status
+
+  - name: Wait for quorum
+    ansible.builtin.command: pvecm status
+    register: quorum
+    until: quorum.stdout is search('Quorate:\s+Yes')
+    retries: 30
+    delay: 10
+    changed_when: false
+    check_mode: false
+
+  - name: Wait for every OSD up and every PG active+clean
+    ansible.builtin.shell: |
+      ceph pg stat -f json | python3 -c '
+      import json,sys,subprocess
+      d=json.load(sys.stdin)["pg_summary"]
+      clean=sum(s["num"] for s in d["num_pg_by_state"] if s["name"].startswith("active+clean"))
+      o=json.loads(subprocess.check_output(["ceph","osd","stat","-f","json"]))
+      down=o["num_osds"]-o["num_up_osds"]; n=d["num_pgs"]
+      print(f"{clean}/{n} active+clean, {down} OSDs down"); sys.exit(0 if clean==n and down==0 else 1)'
+    register: pg
+    until: pg.rc == 0
+    retries: 90
+    delay: 20
+    changed_when: false
+    check_mode: false
+
+  - name: Wait for the node's HA LRM to leave maintenance (HA guests then move back)
+    ansible.builtin.shell: ha-manager status | grep -E '^lrm {{ node }} '
+    register: lrm
+    until: lrm.stdout is search('\(active') or lrm.stdout is search('\(idle')
+    retries: 60
+    delay: 10
+    changed_when: false
+    check_mode: false
+
+  - name: Start non-HA guests that were running before and aren't now
+    ansible.builtin.shell: |
+      started=""
+      for g in {{ running_json.stdout | from_json | join(' ') }}; do
+        kind=${g%/*}; id=${g#*/}
+        st=$(pvesh get /nodes/{{ node }}/$kind/$id/status/current --output-format json | python3 -c 'import json,sys; print(json.load(sys.stdin)["status"])')
+        [ "$st" = running ] || { pvesh create /nodes/{{ node }}/$kind/$id/status/start >/dev/null && started="$started $g"; }
+      done
+      echo "started:${started:- none}"
+    register: started
+    changed_when: "'started: none' not in started.stdout"
+
+  - name: Node done
+    ansible.builtin.uri:
+      url: "{{ ntfy_url }}"
+      method: POST
+      body: "{{ node }}: upgraded + restarted, quorate, Ceph clean ({{ pg.stdout }}), {{ started.stdout | default('started: n/a') }}"
+      headers: { Title: "PVE upgrade: {{ node }} done" }
+    delegate_to: localhost
+    failed_when: false
+
+- name: Unset Ceph noout (only reached when the controller node wasn't part of the run)
+  hosts: cluster
+  gather_facts: false
+  run_once: true
+  vars:
+    controller_node: venom
+  tasks:
+  - ansible.builtin.command: ceph osd unset noout
+    changed_when: true
+    # with the controller node in the run, the finisher on finisher_node unsets it once that node is back
+    when: controller_node not in ansible_play_hosts_all

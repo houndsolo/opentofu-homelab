@@ -14,6 +14,7 @@ monitoring in `monitoring-config`. Moved here from `~/network_automation/ansible
 | `update-packages.yml` | `apt update` + `apt dist-upgrade` (never plain `apt upgrade`), then says whether a reboot is needed for a new kernel. |
 | `xmrig.yml` | Monero miner on `miners`: our 0%-fee xmrig from `~/xmrig-dist/v<version>/`, SupportXMR over TLS (worker = hostname), 1 GB hugepages for the dataset (grub, needs a reboot) + 2 MB ones, systemd `xmrig.service`. Wallet in the git-ignored `inventory/auto.tfvars.secret/xmr-wallet.txt`. `-e xmrig_state=stopped` stops it. |
 | `reboot.yml` | Rolling reboot of `cluster`, one node at a time in id order, Ceph `noout`, waits for quorum and `active+clean` between nodes. |
+| `pve-rolling-upgrade.yml` | Upgrade + restart of `cluster`, one node at a time (venom last): dist-upgrade (keep conffiles), wait for no vzdump, restart (HA `shutdown_policy=migrate` moves HA guests away and back), wait for quorum, all OSDs up + every PG active+clean, LRM out of maintenance, restart non-HA guests that were running. venom hosts the controller (a0-nix), so its post-checks run as a transient unit on macbeth (`/root/pve-upgrade-finish.log`), which also unsets `noout`. Progress on ntfy `lylat-ops`. |
 
 Run from this folder, in the repo shell (direnv or `nix-shell`, which provides `ansible` and python-hcl2):
 
